@@ -123,12 +123,19 @@ class HtmlConverterTest extends TestCase
         // adjacent span must keep its own instead of merging (issue #252).
         $this->assertHtmlGivesMarkdown('<strong> </strong><strong>hello</strong>', ' **hello**');
         $this->assertHtmlGivesMarkdown('<em> </em><em>hello</em>', ' *hello*');
-        $this->assertHtmlGivesMarkdown('<strong>hello</strong><strong> </strong>', '**hello** ');
-        $this->assertHtmlGivesMarkdown('<em>hello</em><em> </em>', '*hello* ');
+        // A lone trailing space at the end of the document is dropped by TextConverter.
+        $this->assertHtmlGivesMarkdown('<strong>hello</strong><strong> </strong>', '**hello**');
+        $this->assertHtmlGivesMarkdown('<em>hello</em><em> </em>', '*hello*');
+        $this->assertHtmlGivesMarkdown('<strong>hello</strong><strong> </strong>x', '**hello** x');
+        $this->assertHtmlGivesMarkdown('<em>hello</em><em> </em>x', '*hello* x');
         // A same-type neighbour whose trimmed content is falsy (e.g. "0") also
         // emits no markers, so the adjacent span must keep its own (issue #252).
         $this->assertHtmlGivesMarkdown('<em>0</em><em>hello</em>', '0*hello*');
         $this->assertHtmlGivesMarkdown('<em>hello</em><em>0</em>', '*hello*0');
+        // A neighbour whose Markdown comes from a child element still merges (issue #252).
+        $this->assertHtmlGivesMarkdown('<em>foo</em><em><img src="x" alt="a"></em>', '*foo![a](x)*');
+        $this->assertHtmlGivesMarkdown('<em><img src="x" alt="a"></em><em>foo</em>', '*![a](x)foo*');
+        $this->assertHtmlGivesMarkdown('<em>a</em><em> </em><em>b</em>', '*a* *b*');
     }
 
     public function testNesting(): void

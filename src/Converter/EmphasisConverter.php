@@ -39,14 +39,15 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
         $tag   = $this->getNormTag($element);
         $value = $element->getValue();
 
-        if (! \trim($value)) {
-            return $value;
-        }
-
         if ($tag === 'em') {
             $style = $this->config->getOption('italic_style');
         } else {
             $style = $this->config->getOption('bold_style');
+        }
+
+        if (! \trim($value)) {
+            // No markers of our own, but close a preceding span that left its end to us.
+            return ($this->emitsMarkers($element->getPreviousSibling(), $tag) ? $style : '') . $value;
         }
 
         $prefix = \ltrim($value) !== $value ? ' ' : '';
@@ -56,21 +57,18 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
          * the start or end $style, respectively. This prevents <em>foo</em><em>bar</em> from
          * being converted to *foo**bar* which is incorrect. We want *foobar* instead.
          */
-        $preStyle  = $this->isMergeableSibling($element->getPreviousSibling(), $tag) ? '' : $style;
-        $postStyle = $this->isMergeableSibling($element->getNextSibling(), $tag) ? '' : $style;
+        $preStyle  = $this->emitsMarkers($element->getPreviousSibling(), $tag) ? '' : $style;
+        $postStyle = $this->getNormTag($element->getNextSibling()) === $tag ? '' : $style;
 
         return $prefix . $preStyle . \trim($value) . $postStyle . $suffix;
     }
 
     /**
-     * A same-type sibling only emits emphasis markers when its trimmed content is
-     * truthy; a sibling whose trimmed value is falsy (whitespace-only, or "0")
-     * returns its bare value (see the early return in convert()) and emits none.
-     * Suppressing our marker is only correct in the former case, otherwise the
-     * output is left unbalanced (issue #252). The truthiness check mirrors
-     * convert()'s `! \trim($value)` guard so the two stay consistent.
+     * Whether an already converted same-type previous sibling emitted markers. It does
+     * not when its trimmed content is falsy (whitespace-only, or "0"), see the early
+     * return in convert(), so its neighbour must then keep its own (issue #252).
      */
-    private function isMergeableSibling(?ElementInterface $sibling, string $tag): bool
+    private function emitsMarkers(?ElementInterface $sibling, string $tag): bool
     {
         return $sibling !== null
             && $this->getNormTag($sibling) === $tag
