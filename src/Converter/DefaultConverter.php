@@ -31,7 +31,16 @@ class DefaultConverter implements ConverterInterface, ConfigurationAwareInterfac
                 return (new TextConverter())->convert($element);
             }
 
-            return $element->getValue();
+            $markdown = $element->getValue();
+
+            // The text of a block would otherwise run into the text which follows it.
+            // Scripts and styles only start an HTML block, but don't break up the text around them.
+            $tag = $element->getTagName();
+            if (RawHtml::isBlockTag($tag) && ! \in_array($tag, ['script', 'style'], true) && \trim($markdown) !== '') {
+                return \rtrim($markdown) . "\n\n";
+            }
+
+            return $markdown;
         }
 
         $markdown = RawHtml::fromElement($element);
