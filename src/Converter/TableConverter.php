@@ -34,9 +34,26 @@ class TableConverter implements ConverterInterface, PreConverterInterface, Confi
     /** @var string|null */
     private $caption = null;
 
+    /** @var int */
+    private $rowIndex = 0;
+
+    /** @var int */
+    private $columnIndex = 0;
+
+    /**
+     * The index of the row after the last one that each column is taken up in by a cell with a rowspan
+     *
+     * @var array<int, int>
+     */
+    private $rowSpans = [];
+
     public function preConvert(ElementInterface $element): void
     {
         $tag = $element->getTagName();
+        if ($tag === 'table') {
+            $this->resetSpans();
+        }
+
         // Only table cells and caption are allowed to contain content.
         // Remove all text between other table elements.
         if ($tag === 'th' || $tag === 'td' || $tag === 'caption') {
@@ -76,6 +93,17 @@ class TableConverter implements ConverterInterface, PreConverterInterface, Confi
 
                 return '';
             case 'tr':
+                // Any columns before the last one taken up from above which the row doesn't reach are filled in as well
+                $lastSpannedColumn = $this->rowSpans === [] ? -1 : \max(\array_keys($this->rowSpans));
+                $value            .= \str_repeat('|  ', \max($lastSpannedColumn + 1 - $this->columnIndex, 0));
+
+                $this->rowIndex++;
+                $this->columnIndex = 0;
+                $rowIndex          = $this->rowIndex;
+                $this->rowSpans    = \array_filter($this->rowSpans, static function (int $endRow) use ($rowIndex): bool {
+                    return $endRow > $rowIndex;
+                });
+
                 $value .= "|\n";
                 if ($this->columnAlignments !== null) {
                     $value .= '|' . \implode('|', $this->columnAlignments) . "|\n";
@@ -86,10 +114,25 @@ class TableConverter implements ConverterInterface, PreConverterInterface, Confi
                 return $value;
             case 'th':
             case 'td':
+                // Columns taken up by cells with a rowspan in rows above get an empty cell, and so do the extra ones
+                // of a colspan, so that the cells after them stay in their columns
+                $skipped = $this->skipSpannedColumns();
+                $colspan = \min(\max((int) $element->getAttribute('colspan'), 1), 1000);
+                $rowspan = \min(\max((int) $element->getAttribute('rowspan'), 1), 65534);
+                for ($i = 0; $i < $colspan; $i++) {
+                    if ($rowspan > 1) {
+                        $this->rowSpans[$this->columnIndex] = $this->rowIndex + $rowspan;
+                    }
+
+                    $this->columnIndex++;
+                }
+
                 if ($this->columnAlignments !== null) {
                     $align = $element->getAttribute('align');
 
-                    $this->columnAlignments[] = self::$alignments[$align] ?? '---';
+                    for ($i = 0; $i < $colspan; $i++) {
+                        $this->columnAlignments[] = self::$alignments[$align] ?? '---';
+                    }
                 }
 
                 $value  = \str_replace("\n", ' ', $value);
@@ -100,16 +143,38 @@ class TableConverter implements ConverterInterface, PreConverterInterface, Confi
                 }, $value);
                 \assert($value !== null);
 
-                return '| ' . NoBreakSpaces::trim($value) . ' ';
+                return $skipped . '| ' . NoBreakSpaces::trim($value) . ' ' . \str_repeat('|  ', $colspan - 1);
             case 'thead':
             case 'tbody':
             case 'tfoot':
+                // A rowspan doesn't reach past the end of its row group
+                $this->resetSpans();
+
+                return $value;
             case 'colgroup':
             case 'col':
                 return $value;
             default:
                 return '';
         }
+    }
+
+    private function skipSpannedColumns(): string
+    {
+        $cells = '';
+        while (($this->rowSpans[$this->columnIndex] ?? 0) > $this->rowIndex) {
+            $cells .= '|  ';
+            $this->columnIndex++;
+        }
+
+        return $cells;
+    }
+
+    private function resetSpans(): void
+    {
+        $this->rowIndex    = 0;
+        $this->columnIndex = 0;
+        $this->rowSpans    = [];
     }
 
     /**
