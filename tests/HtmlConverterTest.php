@@ -143,6 +143,15 @@ class HtmlConverterTest extends TestCase
         yield 'blank line in raw HTML' => ["<b>Hello<style>b{}\n\nc{}</style>World</b>", "**Hello<style>b{}\n\nc{}</style>World**"];
     }
 
+    public function testEmphasisWithConsecutiveBreaksAndPreservedCommentsContainingBackticks(): void
+    {
+        $html     = '<b><!-- ` -->Hello<br><br>World<!-- ` --></b>';
+        $expected = '**<!-- ` -->Hello<br><br>World<!-- ` -->**';
+
+        $this->assertHtmlGivesMarkdown($html, $expected, ['preserve_comments' => true]);
+        $this->assertHtmlGivesMarkdown($html, $expected, ['preserve_comments' => true, 'hard_break' => true]);
+    }
+
     public function testConsecutiveSpans(): void
     {
         $this->assertHtmlGivesMarkdown('<em>Foo</em><em>Bar</em>', '*FooBar*');

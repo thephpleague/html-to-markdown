@@ -96,8 +96,8 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
         }
 
         // A blank line would end the paragraph before the closing emphasis delimiter.
-        // Code spans and the text of raw HTML elements are left as they are.
-        $content = \preg_replace_callback('~(`++)(?:[^`]++|(?!\1(?!`))`++)*+\1(?!`)(*SKIP)(*FAIL)|<(script|style)\b.*?</\2>(*SKIP)(*FAIL)|(?<![ \t])[ \t]*+\n(?:[ \t]*+\n)++~is', static function (array $matches): string {
+        // Comments, code spans and the text of raw HTML elements are left as they are.
+        $content = \preg_replace_callback('~<!--.*?-->(*SKIP)(*FAIL)|(`++)(?:[^`]++|(?!\1(?!`))`++)*+\1(?!`)(*SKIP)(*FAIL)|<(script|style)\b.*?</\2>(*SKIP)(*FAIL)|(?<![ \t])[ \t]*+\n(?:[ \t]*+\n)++~is', static function (array $matches): string {
             return \str_repeat('<br>', \substr_count($matches[0], "\n"));
         }, $content);
         \assert($content !== null);
