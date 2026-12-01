@@ -491,7 +491,8 @@ EOT;
         // Only one blank line where one was already put before the block
         $this->assertHtmlGivesMarkdown('<img src="a.png"><pre>code</pre>', "![](a.png)\n\n```\ncode\n```");
         $this->assertHtmlGivesMarkdown('<img src="a.png"><blockquote>q</blockquote>', "![](a.png)\n\n> q");
-        $this->assertHtmlGivesMarkdown('a<br><h1>H</h1>', "a\n\nH\n=");
+        // Bare text before the <br> would be wrapped in a <p> by libxml before 2.14 but not after
+        $this->assertHtmlGivesMarkdown('<img src="a.png"><br><h1>H</h1>', "![](a.png)  \n\nH\n=");
 
         // Markdown isn't parsed on the same line as raw HTML, and link text can't contain blocks
         $this->assertHtmlGivesMarkdown('<div>a<p>b</p></div>', "<div>ab\n\n</div>");
@@ -523,7 +524,9 @@ EOT;
 
         $this->assertHtmlGivesMarkdown('<body class="home"><p>Use <code>' . $script . '</code></p></body>', '<body class="home">Use ' . $encoded);
         $this->assertHtmlGivesMarkdown('<html lang="en"><body><p>Use <code>' . $script . '</code></p></body></html>', '<html lang="en"><body>Use ' . $encoded);
-        $this->assertHtmlGivesMarkdown('<p>a</p><p><source src="x"><code>' . $script . '</code></p>', "a\n\n<source src=\"x\">" . $encoded . '</source>');
+        // <source> isn't used here since only libxml 2.14+ knows it's a void element
+        $this->assertHtmlGivesMarkdown('<p>a</p><p><param name="x"><code>' . $script . '</code></p>', "a\n\n<param name=\"x\"></param>" . $encoded);
+        $this->assertHtmlGivesMarkdown('<p>a</p><section><code>' . $script . '</code></section>', "a\n\n<section>" . $encoded . '</section>');
 
         // These blocks aren't ended by a blank line
         $this->assertHtmlGivesMarkdown("<p>a</p><style>b{}\n\nc{}</style><code>" . $script . '</code>', "a\n\n<style>b{}\n\nc{}</style>" . $encoded);
@@ -857,6 +860,11 @@ EOT;
         $this->assertHtmlGivesMarkdown('<p>Test</p><!-- more -->', "Test\n\n<!-- more -->", ['preserve_comments' => ['more']]);
         $this->assertHtmlGivesMarkdown('<p>Test</p><!-- Test comment --><!-- more -->', "Test\n\n<!-- more -->", ['preserve_comments' => ['more']]);
         $this->assertHtmlGivesMarkdown('<!-- Test comment --><p>Test</p><!-- Test comment -->', "<!-- Test comment -->Test\n\n<!-- Test comment -->", ['preserve_comments' => true]);
+    }
+
+    public function testCommentMatchingEncodingHintIsPreserved(): void
+    {
+        $this->assertHtmlGivesMarkdown('<!--?xml encoding="UTF-8"--><p>café</p>', '<!--?xml encoding="UTF-8"-->café', ['preserve_comments' => true]);
     }
 
     public function testCommentsWhichBrowsersWouldEndEarlyAreNotPreserved(): void

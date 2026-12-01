@@ -21,6 +21,8 @@ use League\HTMLToMarkdown\Converter\LinkConverter;
  */
 class HtmlConverter implements HtmlConverterInterface
 {
+    private const ENCODING_HINT = '<?xml encoding="UTF-8">';
+
     /** @var Environment */
     protected $environment;
 
@@ -166,10 +168,11 @@ class HtmlConverter implements HtmlConverterInterface
         }
 
         try {
-            // Hack to load utf-8 HTML (from http://bit.ly/pVDyCt)
-            $document->loadHTML('<?xml encoding="UTF-8">' . $html);
+            // Without this, libxml decodes the input as Latin-1 (from http://bit.ly/pVDyCt)
+            $document->loadHTML(self::ENCODING_HINT . $html);
             $document->encoding = 'UTF-8';
 
+            $this->removeEncodingHint($document);
             $this->replaceMisplacedComments($document);
         } finally {
             if ($suppressErrors) {
@@ -179,6 +182,25 @@ class HtmlConverter implements HtmlConverterInterface
         }
 
         return $document;
+    }
+
+    /**
+     * libxml 2.14+ parses HTML per HTML5, which turns the hint into a comment rather than a processing instruction
+     */
+    private function removeEncodingHint(\DOMDocument $document): void
+    {
+        foreach ($document->childNodes as $node) {
+            /** @psalm-suppress RedundantCondition */
+            \assert($node instanceof \DOMNode);
+            if (
+                ($node->nodeType === XML_PI_NODE && $node->nodeName === 'xml')
+                || ($node->nodeType === XML_COMMENT_NODE && $node->nodeValue === '?xml encoding="UTF-8"')
+            ) {
+                $document->removeChild($node);
+
+                return;
+            }
+        }
     }
 
     /**
@@ -666,7 +688,7 @@ class HtmlConverter implements HtmlConverterInterface
          * Removing unwanted tags. Tags should be added to the array in the order they are expected.
          * XML, html and body opening tags should be in that order. Same case with closing tags
          */
-        $unwanted = ['<?xml encoding="UTF-8">', '<html>', '</html>', '<body>', '</body>', '<head>', '</head>', '&#xD;'];
+        $unwanted = ['<html>', '</html>', '<body>', '</body>', '<head>', '</head>', '&#xD;'];
 
         foreach ($unwanted as $tag) {
             if (\strpos($tag, '/') === false) {
