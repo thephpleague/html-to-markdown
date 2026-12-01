@@ -130,7 +130,8 @@ class HtmlConverterTest extends TestCase
         yield 'italic' => ['<i>Hello<br><br>World</i>', '*Hello<br><br>World*'];
         yield 'emphasis' => ['<em>Hello<br><br>World</em>', '*Hello<br><br>World*'];
         yield 'three breaks' => ['<b>Hello<br><br><br>World</b>', '**Hello<br><br><br>World**'];
-        yield 'whitespace between breaks' => ["<b>Hello<br> \t\n<br>World</b>", '**Hello<br> <br>World**'];
+        yield 'whitespace between breaks' => ["<b>Hello<br> \t\n<br>World</b>", '**Hello<br><br>World**'];
+        yield 'comment between breaks' => ['<b>Hello<br><!--x--><br>World</b>', '**Hello<br><br>World**'];
         yield 'nested emphasis' => ['<b>Hello<br><br><em>World</em></b>', '**Hello<br><br>*World***'];
         yield 'merged emphasis' => ['<b>Hello<br></b><strong><br>World</strong>', '**Hello<br><br>World**'];
         yield 'list item' => ['<ul><li><b>Hello<br><br>World</b></li></ul>', '- **Hello<br><br>World**'];
