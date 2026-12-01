@@ -139,6 +139,7 @@ class HtmlConverterTest extends TestCase
         yield 'link and code' => ['<b><a href="x">Hello</a><br><br><code>World</code></b>', '**[Hello](x)<br><br>`World`**'];
         yield 'outer whitespace' => ['before<b> Hello<br><br>World </b>after', 'before **Hello<br><br>World** after'];
         yield 'escaped tags' => ['<b>Hello&lt;br&gt;&lt;br&gt;World</b>', '**Hello&lt;br&gt;&lt;br&gt;World**'];
+        yield 'tags in code spans' => ['<b><code>&lt;script&gt;</code>Hello<br><br>World<code>&lt;/script&gt;</code></b>', '**`<script>`Hello<br><br>World`</script>`**'];
         yield 'blank line in raw HTML' => ["<b>Hello<style>b{}\n\nc{}</style>World</b>", "**Hello<style>b{}\n\nc{}</style>World**"];
     }
 
