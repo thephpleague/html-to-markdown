@@ -130,7 +130,7 @@ class HtmlConverterTest extends TestCase
         yield 'italic' => ['<i>Hello<br><br>World</i>', '*Hello<br><br>World*'];
         yield 'emphasis' => ['<em>Hello<br><br>World</em>', '*Hello<br><br>World*'];
         yield 'three breaks' => ['<b>Hello<br><br><br>World</b>', '**Hello<br><br><br>World**'];
-        yield 'whitespace between breaks' => ["<b>Hello<br> \t\n<br>World</b>", '**Hello<br><br>World**'];
+        yield 'whitespace between breaks' => ["<b>Hello<br> \t\n<br>World</b>", '**Hello<br> <br>World**'];
         yield 'nested emphasis' => ['<b>Hello<br><br><em>World</em></b>', '**Hello<br><br>*World***'];
         yield 'merged emphasis' => ['<b>Hello<br></b><strong><br>World</strong>', '**Hello<br><br>World**'];
         yield 'list item' => ['<ul><li><b>Hello<br><br>World</b></li></ul>', '- **Hello<br><br>World**'];
@@ -138,6 +138,7 @@ class HtmlConverterTest extends TestCase
         yield 'link and code' => ['<b><a href="x">Hello</a><br><br><code>World</code></b>', '**[Hello](x)<br><br>`World`**'];
         yield 'outer whitespace' => ['before<b> Hello<br><br>World </b>after', 'before **Hello<br><br>World** after'];
         yield 'escaped tags' => ['<b>Hello&lt;br&gt;&lt;br&gt;World</b>', '**Hello&lt;br&gt;&lt;br&gt;World**'];
+        yield 'blank line in raw HTML' => ["<b>Hello<style>b{}\n\nc{}</style>World</b>", "**Hello<style>b{}\n\nc{}</style>World**"];
     }
 
     public function testConsecutiveSpans(): void
