@@ -26,7 +26,14 @@ class DefaultConverter implements ConverterInterface, ConfigurationAwareInterfac
         // If strip_tags is false (the default), preserve tags that don't have Markdown equivalents,
         // such as <span> nodes on their own.
         if ($this->config->getOption('strip_tags', false)) {
-            return $element->getValue();
+            $markdown = $element->getValue();
+
+            // The text of a block would otherwise run into the text which follows it
+            if (RawHtml::isBlockTag($element->getTagName()) && \trim($markdown) !== '') {
+                return \rtrim($markdown) . "\n\n";
+            }
+
+            return $markdown;
         }
 
         $markdown = RawHtml::fromElement($element);
