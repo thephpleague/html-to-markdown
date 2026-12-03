@@ -386,6 +386,12 @@ EOT;
         $this->assertHtmlGivesMarkdown("<pre><code class=\"language-php\">&lt;?php //Some multiline php code\n\$myVar = 2; ?&gt;</code></pre>", "```php\n<?php //Some multiline php code\n\$myVar = 2; ?>\n```");
         $this->assertHtmlGivesMarkdown("<pre><code>&lt;p&gt;Multiline HTML&lt;/p&gt;\n&lt;p&gt;Here's the second line&lt;/p&gt;</code></pre>", "```\n<p>Multiline HTML</p>\n<p>Here's the second line</p>\n```");
         $this->assertHtmlGivesMarkdown("<pre><code>&lt;p&gt;Multiline HTML&lt;/p&gt;\n&lt;p&gt;Here's the second line&lt;/p&gt;</code></pre>\n<p>line</p>", "```\n<p>Multiline HTML</p>\n<p>Here's the second line</p>\n```\n\nline");
+        $this->assertHtmlGivesMarkdown("<pre><code>a\nb\n</code></pre>", "```\na\nb\n```");
+        $this->assertHtmlGivesMarkdown("<pre><code class=\"language-php\">a\r\n</code></pre>", "```php\na\n```");
+        $this->assertHtmlGivesMarkdown("<pre><code>a\n\n</code></pre>", "```\na\n\n```");
+        $this->assertHtmlGivesMarkdown('<pre><code></code></pre>', "```\n```");
+        $this->assertHtmlGivesMarkdown("<ul><li><pre><code>a\n</code></pre></li></ul>", "- ```\n    a\n    ```");
+        $this->assertHtmlGivesMarkdown("<blockquote><pre><code>a\n</code></pre></blockquote>", "> ```\n> a\n> ```");
     }
 
     public function testPreformat(): void
