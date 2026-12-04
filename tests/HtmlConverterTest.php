@@ -202,6 +202,7 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<a href="https://www.google.com">https://www.google.com</a>', '[https://www.google.com](https://www.google.com)', ['use_autolinks' => false]);
         $this->assertHtmlGivesMarkdown('<a href="https://www.google.com">Google</a>', '[Google](https://www.google.com)', ['use_autolinks' => false]);
         $this->assertHtmlGivesMarkdown('<a href="google.com">google.com</a>', '[google.com](google.com)', ['use_autolinks' => false]);
+        $this->assertHtmlGivesMarkdown('<a href="mailto:test@example.com">test@example.com</a>', '[test@example.com](mailto:test@example.com)', ['use_autolinks' => false]);
     }
 
     public function testZeroLinkDestination(): void

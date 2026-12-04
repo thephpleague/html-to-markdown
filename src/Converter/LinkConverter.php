@@ -30,7 +30,7 @@ class LinkConverter implements ConverterInterface, ConfigurationAwareInterface
             $markdown = '[' . $text . '](' . $href . ' "' . $title . '")';
         } elseif (($label = $this->getPlainText($text)) !== null && $this->isSameUrl($href, $label) && $this->isValidAutolink($href)) {
             $markdown = '<' . $href . '>';
-        } elseif ($href === 'mailto:' . $text && $this->isValidEmail($text) && \strpbrk($text[0], '!?') === false) {
+        } elseif ($this->useAutolinks() && $href === 'mailto:' . $text && $this->isValidEmail($text) && \strpbrk($text[0], '!?') === false) {
             $markdown = '<' . $text . '>';
         } else {
             $markdown = '[' . $text . '](' . $href . ')';
@@ -80,10 +80,13 @@ class LinkConverter implements ConverterInterface, ConfigurationAwareInterface
 
     private function isValidAutolink(string $href): bool
     {
-        $useAutolinks = $this->config->getOption('use_autolinks');
-
         // A table could escape a `|` as an entity, which isn't decoded in an autolink
-        return $useAutolinks && \strpos($href, '|') === false && (\preg_match('/^[A-Za-z][A-Za-z0-9.+-]{1,31}:[^<>\x00-\x20]*/i', $href) === 1);
+        return $this->useAutolinks() && \strpos($href, '|') === false && (\preg_match('/^[A-Za-z][A-Za-z0-9.+-]{1,31}:[^<>\x00-\x20]*/i', $href) === 1);
+    }
+
+    private function useAutolinks(): bool
+    {
+        return \boolval($this->config->getOption('use_autolinks'));
     }
 
     private function isValidEmail(string $email): bool
