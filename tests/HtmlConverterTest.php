@@ -111,9 +111,9 @@ class HtmlConverterTest extends TestCase
     }
 
     /**
-     * @param array<string, mixed> $options
-     *
      * @dataProvider provideEmphasisWithConsecutiveBreaks
+     *
+     * @param array<string, mixed> $options
      */
     #[DataProvider('provideEmphasisWithConsecutiveBreaks')]
     public function testEmphasisWithConsecutiveBreaks(string $html, string $expected, array $options = []): void

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace League\HTMLToMarkdown\Converter;
 
-use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\Coerce;
+use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\Element;
 use League\HTMLToMarkdown\ElementInterface;
