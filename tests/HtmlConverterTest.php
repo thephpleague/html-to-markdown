@@ -153,6 +153,15 @@ class HtmlConverterTest extends TestCase
         yield 'blank line in raw HTML' => ["<b>Hello<style>b{}\n\nc{}</style>World</b>", "**Hello<style>b{}\n\nc{}</style>World**"];
         yield 'outside of emphasis' => ['Hello<br><br>World', "Hello  \n  \nWorld"];
         yield 'block after a list' => ['<b><ul><li>A</li></ul>X</b>', "**- A\n\nX**"];
+        yield 'breaks in nested emphasis' => ['<b>Hello<i><br><br></i>World</b>', '**Hello<br><br>World**'];
+        yield 'break in nested emphasis after a break' => ['<b>A<br><i><br></i>B</b>', "**A  \n<br>B**"];
+        yield 'break in nested emphasis before a break' => ['<b>Hello<i><br></i><br>World</b>', "**Hello  \n<br>World**"];
+        yield 'break in a stripped tag after a break' => ['<b>Hello<br><span><br></span>World</b>', "**Hello  \n<br>World**", ['strip_tags' => true]];
+        yield 'breaks in separate stripped tags' => ['<b>Hello<span><br></span><span><br></span>World</b>', "**Hello  \n<br>World**", ['strip_tags' => true]];
+        yield 'trailing breaks before empty emphasis' => ['<b>A<br><br><i><!--c--></i></b>after', '**A** after'];
+        yield 'trailing breaks before an empty stripped tag' => ['<b>A<br><br><span><!--c--></span></b>after', '**A** after', ['strip_tags' => true]];
+        yield 'trailing breaks before a preserved comment' => ['<b>A<br><br><!--c--></b> x', '**A<br><br><!--c-->** x', ['preserve_comments' => true]];
+        yield 'nested runs' => ['<i>A<br><br><b>B<br><br>C</b><br><br>D</i>', '*A<br><br>**B<br><br>C**<br><br>D*'];
     }
 
     public function testConsecutiveSpans(): void
