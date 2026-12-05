@@ -79,11 +79,12 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
 
         // Delimiters next to any Unicode whitespace, including non-breaking spaces, wouldn't be recognized.
         // Neither match can backtrack through the content, which could otherwise run out of the limit for it.
-        \preg_match('~^\s*+~u', $value, $matches);
+        // Breaks kept as HTML at either end are taken out along with the whitespace, as they would be next to them too.
+        \preg_match('~^(?:\s|<br>)*+~u', $value, $matches);
         $start = \strlen($matches[0] ?? '');
 
         // The lookbehind keeps the trailing whitespace from being tried at every position within a long run of it
-        if ($start === \strlen($value) || \preg_match('~(?<!\s)\s*+\z~u', $value, $matches, \PREG_OFFSET_CAPTURE, $start) !== 1) {
+        if ($start === \strlen($value) || \preg_match('~(?<!\s)(?<!<br>)(?:\s|<br>)*+\z~u', $value, $matches, \PREG_OFFSET_CAPTURE, $start) !== 1) {
             return $value;
         }
 
@@ -101,8 +102,8 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
             $style = Coerce::toString($this->config->getOption('bold_style'));
         }
 
-        $prefix = $this->getOuterWhitespace($leading);
-        $suffix = $this->getOuterWhitespace($trailing);
+        $prefix = $this->getOuterWhitespace(\str_replace('<br>', ' ', $leading));
+        $suffix = $this->getOuterWhitespace(\str_replace('<br>', ' ', $trailing));
 
         return $prefix . $style . $content . $style . $suffix;
     }

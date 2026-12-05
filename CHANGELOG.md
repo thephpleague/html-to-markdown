@@ -10,6 +10,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ### Fixed
 
+- Fixed consecutive line breaks inside of bold or italic text making a blank line, which ended the paragraph and broke the formatting, such as `<b>Hello<br><br>World</b>`. They're now kept as HTML, giving `**Hello<br><br>World**` (#217)
 - Fixed email links whose text is the email address still being output as autolinks, such as `<test@example.com>`, when `use_autolinks` is `false`
 - Fixed `<!--?xml encoding="UTF-8"-->` appearing at the start of the output with libxml 2.14 or newer, when comments are kept with `preserve_comments` or the start of the document is kept as HTML (#298)
 - Fixed comments kept with `preserve_comments` letting HTML in them through. A comment after other text in a paragraph was escaped, so that it was output as text, along with anything inside of it. A comment could also be ended early by a blank line or the end of a heading, or by text which browsers or Markdown parsers end comments at, such as `<!-->` or `--`. Comments are no longer escaped, are kept apart from a backslash before them, are put on one line, and are left out if they would end early (#289)

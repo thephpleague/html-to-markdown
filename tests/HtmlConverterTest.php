@@ -110,6 +110,60 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('Emphasis preserves<em><br/></em>HTML breaks', "Emphasis preserves  \nHTML breaks");
     }
 
+    /**
+     * @dataProvider provideEmphasisWithConsecutiveBreaks
+     *
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('provideEmphasisWithConsecutiveBreaks')]
+    public function testEmphasisWithConsecutiveBreaks(string $html, string $expected, array $options = []): void
+    {
+        $this->assertHtmlGivesMarkdown($html, $expected, $options);
+        $this->assertHtmlGivesMarkdown($html, \str_replace("  \n", "\n", $expected), $options + ['hard_break' => true]);
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: string, 2?: array<string, mixed>}>
+     */
+    public static function provideEmphasisWithConsecutiveBreaks(): iterable
+    {
+        yield 'bold' => ['<b>Hello<br><br>World</b>', '**Hello<br><br>World**'];
+        yield 'strong' => ['<strong>Hello<br><br>World</strong>', '**Hello<br><br>World**'];
+        yield 'italic' => ['<i>Hello<br><br>World</i>', '*Hello<br><br>World*'];
+        yield 'emphasis' => ['<em>Hello<br><br>World</em>', '*Hello<br><br>World*'];
+        yield 'three breaks' => ['<b>Hello<br><br><br>World</b>', '**Hello<br><br><br>World**'];
+        yield 'single break' => ['<b>Hello<br>World</b>', "**Hello  \nWorld**"];
+        yield 'whitespace between breaks' => ["<b>Hello<br> \t\n<br>World</b>", '**Hello<br> <br>World**'];
+        yield 'comment between breaks' => ['<b>Hello<br><!--x--><br>World</b>', '**Hello<br><br>World**'];
+        yield 'preserved comments between breaks' => ['<b>Hello<br><!--x--><!--y--><br>World</b>', '**Hello<br><!--x--><!--y--><br>World**', ['preserve_comments' => true]];
+        yield 'removed node between breaks' => ['<b>Hello<br><span>x</span><br>World</b>', '**Hello<br><br>World**', ['remove_nodes' => 'span']];
+        yield 'stripped tag between breaks' => ['<b>Hello<br><foo></foo><br>World</b>', '**Hello<br><br>World**', ['strip_tags' => true]];
+        yield 'nested emphasis' => ['<b>Hello<br><br><em>World</em></b>', '**Hello<br><br>*World***'];
+        yield 'inside nested emphasis' => ['<b>A<i>Hello<br><br>World</i>B</b>', '**A*Hello<br><br>World*B**'];
+        yield 'merged emphasis' => ['<b>Hello<br></b><strong><br>World</strong>', '**Hello<br><br>World**'];
+        yield 'inside a link' => ['<b><a href="x">Hello<br><br>World</a></b>', '**[Hello<br><br>World](x)**'];
+        yield 'list item' => ['<ul><li><b>Hello<br><br>World</b></li></ul>', '- **Hello<br><br>World**'];
+        yield 'blockquote' => ['<blockquote><b>Hello<br><br>World</b></blockquote>', '> **Hello<br><br>World**'];
+        yield 'link and code' => ['<b><a href="x">Hello</a><br><br><code>World</code></b>', '**[Hello](x)<br><br>`World`**'];
+        yield 'image after' => ['<b>Hello<br><br><img src="x"></b>', '**Hello<br><br>![](x)**'];
+        yield 'outer whitespace' => ['before<b> Hello<br><br>World </b>after', 'before **Hello<br><br>World** after'];
+        yield 'leading breaks' => ['before<b><br><br>Hello</b>', 'before **Hello**'];
+        yield 'trailing breaks' => ['<b>Hello<br><br></b>after', '**Hello** after'];
+        yield 'trailing breaks in a span' => ['<b><span>Hello<br><br></span>World</b>', '**<span>Hello<br><br></span>World**'];
+        yield 'blank line in raw HTML' => ["<b>Hello<style>b{}\n\nc{}</style>World</b>", "**Hello<style>b{}\n\nc{}</style>World**"];
+        yield 'outside of emphasis' => ['Hello<br><br>World', "Hello  \n  \nWorld"];
+        yield 'block after a list' => ['<b><ul><li>A</li></ul>X</b>', "**- A\n\nX**"];
+        yield 'breaks in nested emphasis' => ['<b>Hello<i><br><br></i>World</b>', '**Hello<br><br>World**'];
+        yield 'break in nested emphasis after a break' => ['<b>A<br><i><br></i>B</b>', "**A  \n<br>B**"];
+        yield 'break in nested emphasis before a break' => ['<b>Hello<i><br></i><br>World</b>', "**Hello  \n<br>World**"];
+        yield 'break in a stripped tag after a break' => ['<b>Hello<br><span><br></span>World</b>', "**Hello  \n<br>World**", ['strip_tags' => true]];
+        yield 'breaks in separate stripped tags' => ['<b>Hello<span><br></span><span><br></span>World</b>', "**Hello  \n<br>World**", ['strip_tags' => true]];
+        yield 'trailing breaks before empty emphasis' => ['<b>A<br><br><i><!--c--></i></b>after', '**A** after'];
+        yield 'trailing breaks before an empty stripped tag' => ['<b>A<br><br><span><!--c--></span></b>after', '**A** after', ['strip_tags' => true]];
+        yield 'trailing breaks before a preserved comment' => ['<b>A<br><br><!--c--></b> x', '**A<br><br><!--c-->** x', ['preserve_comments' => true]];
+        yield 'nested runs' => ['<i>A<br><br><b>B<br><br>C</b><br><br>D</i>', '*A<br><br>**B<br><br>C**<br><br>D*'];
+    }
+
     public function testConsecutiveSpans(): void
     {
         $this->assertHtmlGivesMarkdown('<em>Foo</em><em>Bar</em>', '*FooBar*');
