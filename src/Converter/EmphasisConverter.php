@@ -95,6 +95,12 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
             return $value;
         }
 
+        // A blank line would end the paragraph before the closing emphasis delimiter.
+        // Comments, code spans and the text of raw HTML elements are left as they are.
+        $content = \preg_replace_callback('~<!--[^-]*+(?:-(?!->)[^-]*+)*+-->(*SKIP)(*FAIL)|(`++)(?:[^`]++|(?!\1(?!`))`++)*+\1(?!`)(*SKIP)(*FAIL)|<(script|style)\b.*?</\2>(*SKIP)(*FAIL)|(?<![ \t])[ \t]*+\n(?:[ \t]*+\n)++~is', static function (array $matches): string {
+            return \str_repeat('<br>', \substr_count($matches[0], "\n"));
+        }, $content) ?? $content;
+
         if ($tag === 'em') {
             $style = Coerce::toString($this->config->getOption('italic_style'));
         } else {
