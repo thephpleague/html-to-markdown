@@ -343,6 +343,12 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<table><tr><th align="right">A</th></tr></table>', "| A |\n|--:|", $opt, $conv);
         $this->assertHtmlGivesMarkdown('<table><tr><th align="center">A</th></tr></table>', "| A |\n|:-:|", $opt, $conv);
         $this->assertHtmlGivesMarkdown('<table><tr><th align="wrong">A</th></tr></table>', "| A |\n|---|", $opt, $conv);
+        $this->assertHtmlGivesMarkdown('<table><tr><th>A</th><th>B</th><th>C</th></tr><tr><td>a</td><td rowspan="2">b</td><td>c</td></tr><tr><td>d</td><td>e</td></tr></table>', "| A | B | C |\n|---|---|---|\n| a | b | c |\n| d |  | e |", $opt, $conv);
+        $this->assertHtmlGivesMarkdown('<table><tr><th>A</th><th>B</th></tr><tr><td>a</td><td rowspan="2">b</td></tr><tr><td>c</td></tr><tr><td>d</td></tr></table>', "| A | B |\n|---|---|\n| a | b |\n| c |  |\n| d |", $opt, $conv);
+        $this->assertHtmlGivesMarkdown('<table><tr><th>A</th><th>B</th></tr><tr><td colspan="2">a</td></tr><tr><td>b</td><td>c</td></tr></table>', "| A | B |\n|---|---|\n| a |  |\n| b | c |", $opt, $conv);
+        $this->assertHtmlGivesMarkdown('<table><tr><th colspan="2" align="right">A</th></tr><tr><td>a</td><td>b</td></tr></table>', "| A |  |\n|--:|--:|\n| a | b |", $opt, $conv);
+        $this->assertHtmlGivesMarkdown('<table><thead><tr><th rowspan="2">A</th><th>B</th></tr><tr><th>C</th></tr></thead><tbody><tr><td>a</td><td>b</td></tr></tbody></table>', "| A | B |\n|---|---|\n|  | C |\n| a | b |", $opt, $conv);
+        $this->assertHtmlGivesMarkdown('<table><tr><td rowspan="0" colspan="0">a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>', "| a | b |\n|---|---|\n| c | d |", $opt, $conv);
         $html = <<<'EOT'
 <table>
     <colgroup>
