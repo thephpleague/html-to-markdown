@@ -32,6 +32,11 @@ class TextConverter implements ConverterInterface
         $markdown = \preg_replace('~^#~u', '\\\\#', $markdown);
         \assert(\is_string($markdown));
 
+        // A `!` right before a link would turn the link into an image
+        if ($isEscaped && \substr($markdown, -1) === '!' && $this->isFollowedByLink($element)) {
+            $markdown = \substr_replace($markdown, '\\!', -1);
+        }
+
         if ($this->isOwnLineAfterBreak($element) && ! $this->isInsideRawHtmlBlock($parent) && ! HardBreakConverter::escapesListMarker($parent, $element->getValue())) {
             // It would otherwise underline the line before it as a setext heading
             $markdown = \preg_replace('~^( *+)(?=(?:=++|-++)\s*+\z)~u', '$1\\\\', $markdown);
@@ -75,6 +80,20 @@ class TextConverter implements ConverterInterface
         $tag = $parent->getTagName();
 
         return RawHtml::isBlockTag($tag) && ! \in_array($tag, ['blockquote', 'body', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'html', 'li', 'p'], true);
+    }
+
+    /**
+     * Whether a link comes next, with nothing in between that would separate it from this text in the output:
+     * a comment that is dropped, or an inline element that is stripped
+     */
+    private function isFollowedByLink(ElementInterface $element): bool
+    {
+        $next = $element->getNext();
+        while ($next !== null && ($next->getTagName() === '#comment' || (! $next->isText() && ! $next->isBlock() && $next->getTagName() !== 'a' && $next->hasChildren()))) {
+            $next = $next->getNext();
+        }
+
+        return $next !== null && $next->getTagName() === 'a';
     }
 
     private function isOwnLineAfterBreak(ElementInterface $element): bool
