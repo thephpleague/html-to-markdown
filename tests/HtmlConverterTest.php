@@ -606,6 +606,8 @@ EOT;
         $this->assertHtmlGivesMarkdown('<p>a\\!<a href="u">x</a></p>', 'a\\\\\\![x](u)');
         $this->assertHtmlGivesMarkdown('<p><em>Hello!</em><a href="u">x</a></p>', '*Hello\\!*[x](u)');
         $this->assertHtmlGivesMarkdown('<p>Hello! <a href="u">x</a> !</p>', 'Hello! [x](u) !');
+        $this->assertHtmlGivesMarkdown('<p>Hello!<!-- c --><a href="u">x</a></p>', 'Hello\\![x](u)');
+        $this->assertHtmlGivesMarkdown('<p>Hello!<span><a href="u">x</a></span></p>', 'Hello\\![x](u)', ['strip_tags' => true]);
     }
 
     public function testCodeDelimitersCannotBeEscaped(): void
