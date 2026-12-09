@@ -34,7 +34,7 @@ class TextConverter implements ConverterInterface
 
         // A `!` right before a link would turn the link into an image
         if ($isEscaped && \substr($markdown, -1) === '!' && $this->isFollowedByLink($element)) {
-            $markdown = \substr($markdown, 0, -1) . '\\!';
+            $markdown = \substr_replace($markdown, '\\!', -1);
         }
 
         if ($this->isOwnLineAfterBreak($element) && ! $this->isInsideRawHtmlBlock($parent) && ! HardBreakConverter::escapesListMarker($parent, $element->getValue())) {
