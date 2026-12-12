@@ -91,7 +91,7 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
         $leading  = \substr($value, 0, $start);
         $content  = \substr($value, $start, $end - $start);
         $trailing = \substr($value, $end);
-        if (! $content) {
+        if ($content === '') {
             return $value;
         }
 
