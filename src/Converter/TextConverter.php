@@ -6,7 +6,9 @@ namespace League\HTMLToMarkdown\Converter;
 
 use League\HTMLToMarkdown\Backticks;
 use League\HTMLToMarkdown\ElementInterface;
+use League\HTMLToMarkdown\LineStart;
 use League\HTMLToMarkdown\NoBreakSpaces;
+use League\HTMLToMarkdown\PrecedingMarkdown;
 use League\HTMLToMarkdown\RawHtml;
 
 class TextConverter implements ConverterInterface
@@ -52,7 +54,14 @@ class TextConverter implements ConverterInterface
             $markdown = \str_replace('|', '&#124;', $markdown);
         }
 
-        return Backticks::escapeText($markdown);
+        $markdown = Backticks::escapeText($markdown);
+
+        // Paragraphs do this on their own
+        if ($this->startsItemOrQuote($element) && ($line = \ltrim($markdown, ' ')) !== '') {
+            return LineStart::escape($line);
+        }
+
+        return $markdown;
     }
 
     /**
@@ -75,6 +84,13 @@ class TextConverter implements ConverterInterface
         $tag = $parent->getTagName();
 
         return RawHtml::isBlockTag($tag) && ! \in_array($tag, ['blockquote', 'body', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'html', 'li', 'p'], true);
+    }
+
+    private function startsItemOrQuote(ElementInterface $element): bool
+    {
+        $parent = $element->getParent();
+
+        return $parent !== null && \in_array($parent->getTagName(), ['blockquote', 'li'], true) && ! PrecedingMarkdown::hasContent($element);
     }
 
     private function isOwnLineAfterBreak(ElementInterface $element): bool
