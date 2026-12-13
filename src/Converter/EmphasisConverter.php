@@ -9,6 +9,7 @@ use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\Element;
 use League\HTMLToMarkdown\ElementInterface;
+use League\HTMLToMarkdown\EmphasisNeighbors;
 use League\HTMLToMarkdown\NoBreakSpaces;
 use League\HTMLToMarkdown\PreConverterInterface;
 
@@ -88,9 +89,9 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
         }
 
         $end      = (int) $matches[0][1];
-        $leading  = \substr($value, 0, $start);
+        $leading  = (string) \substr($value, 0, $start);
         $content  = \substr($value, $start, $end - $start);
-        $trailing = \substr($value, $end);
+        $trailing = (string) \substr($value, $end);
         if (! $content) {
             return $value;
         }
@@ -103,6 +104,11 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
 
         $prefix = $this->getOuterWhitespace($leading);
         $suffix = $this->getOuterWhitespace($trailing);
+
+        // Kept as HTML if the delimiters wouldn't be recognized next to what's around them, such as in `**Note:**text`
+        if (! $this->config->getOption('strip_tags') && ! (new EmphasisNeighbors($this->config))->allowDelimiters($element, $leading, $content, $trailing, $style)) {
+            return $prefix . '<' . $element->getTagName() . '>' . $content . '</' . $element->getTagName() . '>' . $suffix;
+        }
 
         return $prefix . $style . $content . $style . $suffix;
     }

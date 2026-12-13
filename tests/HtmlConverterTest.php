@@ -136,6 +136,48 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<p><code><b>a</b><b>b</b></code></p>', '`<b>a</b><b>b</b>`');
     }
 
+    /**
+     * @dataProvider provideEmphasisNextToText
+     *
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('provideEmphasisNextToText')]
+    public function testEmphasisNextToText(string $html, string $expected, array $options = []): void
+    {
+        $this->assertHtmlGivesMarkdown($html, $expected, $options);
+    }
+
+    /**
+     * @return iterable<string, array<mixed>>
+     */
+    public static function provideEmphasisNextToText(): iterable
+    {
+        yield 'punctuation before text' => ['<p><strong>Note:</strong>text</p>', '<strong>Note:</strong>text'];
+        yield 'punctuation after text' => ['<p>foo<em>(bar)</em></p>', 'foo<em>(bar)</em>'];
+        yield 'symbol after text' => ['<p>Price<b>€5</b></p>', 'Price<b>€5</b>'];
+        yield 'attributes' => ['<p><b style="color: red">Note:</b>text</p>', '<b>Note:</b>text'];
+        yield 'whitespace inside' => ['<p>foo<em>(bar) </em>baz</p>', 'foo<em>(bar)</em> baz'];
+        yield 'line break inside' => ['<p>foo<em><br>(bar)</em>baz</p>', 'foo <em>(bar)</em>baz'];
+        yield 'text in a later element' => ['<p><b>Note:</b><!-- c --><span></span><i>text</i></p>', '**Note:**<span></span>*text*'];
+        yield 'text in another emphasis' => ['<p><strong>Note:</strong><em>text</em></p>', '<strong>Note:</strong>*text*'];
+        yield 'text in an earlier emphasis' => ['<p><em>text</em><strong>(note)</strong></p>', '*text*<strong>(note)</strong>'];
+        yield 'nested' => ['<p><em>foo <strong>bar.</strong></em>baz</p>', '<em>foo <strong>bar.</strong></em>baz'];
+        yield 'stripped tags around' => ['<p><b>Note:</b><span>text</span></p>', '**Note:**text', ['strip_tags' => true]];
+        yield 'underscores inside a word' => ['<p>foo<em>bar</em>baz <b>a</b>b</p>', 'foo<em>bar</em>baz <b>a</b>b', ['italic_style' => '_', 'bold_style' => '__']];
+
+        // These are recognized
+        yield 'asterisks inside a word' => ['<p>foo<em>bar</em>baz</p>', 'foo*bar*baz'];
+        yield 'whitespace before text' => ['<p><strong>Note:</strong> text</p>', '**Note:** text'];
+        yield 'whitespace at the end' => ['<p><strong>Note: </strong>text</p>', '**Note:** text'];
+        yield 'nothing around' => ['<p><strong>Note:</strong></p><p>text</p>', "**Note:**\n\ntext"];
+        yield 'line break after' => ['<p><strong>Note:</strong><br>text</p>', "**Note:**  \ntext"];
+        yield 'punctuation after' => ['<p>(<strong>"a"</strong>)</p>', '(**"a"**)'];
+        yield 'link after' => ['<p><strong>Note:</strong><a href="/a">text</a></p>', '**Note:**[text](/a)'];
+        yield 'inside of a link' => ['<p>a<a href="/a"><strong>Note:</strong></a>b</p>', 'a[**Note:**](/a)b'];
+        yield 'escaped punctuation' => ['<p>*<em>a*</em>.</p>', '\\**a\\**.'];
+        yield 'underscores' => ['<p><em>foo</em>, <b>"bar"</b></p>', '_foo_, __"bar"__', ['italic_style' => '_', 'bold_style' => '__']];
+    }
+
     public function testNesting(): void
     {
         $this->assertHtmlGivesMarkdown('<span><span>Test</span></span>', '<span><span>Test</span></span>');
