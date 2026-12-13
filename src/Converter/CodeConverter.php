@@ -32,9 +32,9 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
             // Since tags can have more than one class, we need to find the one that starts with 'language-'
             $classes = \preg_split('/\s+/', $classes, -1, PREG_SPLIT_NO_EMPTY) ?: [];
             foreach ($classes as $class) {
-                if (\strpos($class, 'language-') !== false) {
+                if (\strpos($class, 'language-') === 0) {
                     // Found one, save it as the selected language and stop looping over the classes.
-                    $language = \str_replace(['language-', '`'], '', $class);
+                    $language = \str_replace('`', '', \substr($class, \strlen('language-')));
                     break;
                 }
             }

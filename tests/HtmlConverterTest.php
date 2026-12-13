@@ -395,6 +395,12 @@ EOT;
         $this->assertHtmlGivesMarkdown("<blockquote><pre><code>a\n</code></pre></blockquote>", "> ```\n> a\n> ```");
     }
 
+    public function testCodeBlockLanguageClassPrefix(): void
+    {
+        $this->assertHtmlGivesMarkdown('<pre><code class="no-language-detection language-php">a</code></pre>', "```php\na\n```");
+        $this->assertHtmlGivesMarkdown('<pre><code class="language-example-language-name">a</code></pre>', "```example-language-name\na\n```");
+    }
+
     public function testPreformat(): void
     {
         $this->assertHtmlGivesMarkdown("<pre>test\ntest\r\ntest</pre>", "```\ntest\ntest\ntest\n```");
