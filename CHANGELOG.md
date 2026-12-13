@@ -6,7 +6,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ### Fixed
 
-- Fixed bold and italic text which starts or ends with punctuation right next to other text, such as `<strong>Note:</strong>text`, where `**Note:**text` wouldn't be recognized and the asterisks would be shown. Such text is now kept as HTML, unless `strip_tags` is used. The same goes for underscores inside of a word (#NNN)
+- Fixed bold and italic text which starts or ends with punctuation right next to other text, such as `<strong>Note:</strong>text`, where `**Note:**text` wouldn't be recognized and the asterisks would be shown. Such text is now kept as HTML, unless `strip_tags` is used. The same goes for underscores inside of a word (#305)
 
 ## [5.2.4] - 2026-12-05
 
