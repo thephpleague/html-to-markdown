@@ -87,6 +87,13 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<h1># Test</h1>', "\# Test\n=======");
         $this->assertHtmlGivesMarkdown('<h1># Test #</h1>', "\# Test #\n=========");
         $this->assertHtmlGivesMarkdown('<h3>Mismatched Tags</h4>', '### Mismatched Tags');
+        $this->assertHtmlGivesMarkdown('<h3>C #</h3>', '### C \#');
+        $this->assertHtmlGivesMarkdown('<h3>Test ##</h3>', '### Test \##');
+        $this->assertHtmlGivesMarkdown('<h3>Test #<br></h3>', '### Test \#  ');
+        $this->assertHtmlGivesMarkdown('<h1>Test #</h1>', '# Test \#', ['header_style' => 'atx']);
+        $this->assertHtmlGivesMarkdown('<blockquote><h2>Test #</h2></blockquote>', '> ## Test \#');
+        $this->assertHtmlGivesMarkdown('<h3>C#</h3>', '### C#');
+        $this->assertHtmlGivesMarkdown('<h3># Test</h3>', '### \# Test');
     }
 
     public function testSpans(): void
