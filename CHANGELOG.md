@@ -4,6 +4,15 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+## [5.2.5] - 2026-12-16
+
+### Fixed
+
+- Fixed emphasis around content that is just `0`, such as `<em>0</em>`, being left out (#304)
+- Fixed two blank lines being output before a nested list which follows a paragraph in a list item, such as `<li><p>Item</p><ul><li>Nested</li></ul></li>` (#241, #303)
+- Fixed the language of a code block being taken from any class containing `language-`, such as `no-language-detection`, rather than from the class starting with it (#307)
+- Fixed a run of `#` at the end of an ATX heading, such as in `<h3>C #</h3>`, being taken as its closing sequence and left out (#299)
+
 ## [5.2.4] - 2026-12-05
 
 ### Changed
@@ -432,7 +441,8 @@ not ideally set, so this releases fixes that. Moving forwards this should reduce
 ### Added
  - Initial release
 
-[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.2.4...master
+[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.2.5...master
+[5.2.5]: https://github.com/thephpleague/html-to-markdown/compare/5.2.4...5.2.5
 [5.2.4]: https://github.com/thephpleague/html-to-markdown/compare/5.2.3...5.2.4
 [5.2.3]: https://github.com/thephpleague/html-to-markdown/compare/5.2.2...5.2.3
 [5.2.2]: https://github.com/thephpleague/html-to-markdown/compare/5.2.1...5.2.2
