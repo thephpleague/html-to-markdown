@@ -178,6 +178,8 @@ class HtmlConverterTest extends TestCase
         yield 'no marker' => ['<ul><li>-5 degrees</li><li>3.5 kg</li></ul>', "- -5 degrees\n- 3.5 kg"];
         yield 'after other text' => ['<ul><li><b>foo</b> - bar</li></ul>', '- **foo** - bar'];
         yield 'inside of a paragraph' => ['<ul><li><p>- foo</p></li></ul>', '- \\- foo'];
+        yield 'after many empty siblings' => ['<ul><li>foo' . \str_repeat('<!-- c -->', 101) . ' bar</li></ul>', '- foo bar'];
+        yield 'after many empty siblings in a blockquote' => ['<blockquote>foo' . \str_repeat('<!-- c -->', 101) . ' bar</blockquote>', '> foo bar'];
     }
 
     public function testScript(): void

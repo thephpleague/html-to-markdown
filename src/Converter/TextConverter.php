@@ -58,7 +58,8 @@ class TextConverter implements ConverterInterface
 
         // Paragraphs do this on their own
         if ($this->startsItemOrQuote($element) && ($line = \ltrim($markdown, ' ')) !== '') {
-            return LineStart::escape($line);
+            // The item or quote trims these spaces where it really starts, but they're needed after text that wasn't found
+            return \str_repeat(' ', \strlen($markdown) - \strlen($line)) . LineStart::escape($line);
         }
 
         return $markdown;
