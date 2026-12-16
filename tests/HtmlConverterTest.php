@@ -108,6 +108,9 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('Emphasis with no<em> </em>text<strong> preserves</strong> spaces.', 'Emphasis with no text **preserves** spaces.');
         $this->assertHtmlGivesMarkdown("Emphasis discards<em> \n</em>line breaks", 'Emphasis discards line breaks');
         $this->assertHtmlGivesMarkdown('Emphasis preserves<em><br/></em>HTML breaks', "Emphasis preserves  \nHTML breaks");
+        $this->assertHtmlGivesMarkdown('<em>0</em>', '*0*');
+        $this->assertHtmlGivesMarkdown('<strong>0</strong>', '**0**');
+        $this->assertHtmlGivesMarkdown('<p>value <em>0</em> here</p>', 'value *0* here');
     }
 
     public function testConsecutiveSpans(): void
