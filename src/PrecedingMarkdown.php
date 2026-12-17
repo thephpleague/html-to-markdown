@@ -36,6 +36,29 @@ final class PrecedingMarkdown
     }
 
     /**
+     * Returns the last byte output before the given element, which can be outside of the inline elements it's in
+     * but never in a preceding block. It's empty where nothing was output, or after a long run of empty siblings.
+     */
+    public static function getEndOfInlineContent(ElementInterface $element): string
+    {
+        // Counted across every level, as each of many nested elements could otherwise have a long run of its own
+        $siblings = 0;
+        for ($node = $element; $node !== null && ! RawHtml::isBlockTag($node->getTagName()); $node = $node->getParent()) {
+            foreach (self::getSiblingValues($node) as $value) {
+                if ($value !== '') {
+                    return (string) \substr($value, -1);
+                }
+
+                if (++$siblings > 100) {
+                    return '';
+                }
+            }
+        }
+
+        return '';
+    }
+
+    /**
      * Whether anything other than whitespace has been output for the nearest earlier siblings of the given element
      */
     public static function hasContent(ElementInterface $element): bool

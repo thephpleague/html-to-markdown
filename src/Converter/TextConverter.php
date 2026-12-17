@@ -76,15 +76,9 @@ class TextConverter implements ConverterInterface
 
     private function needsWordSeparator(ElementInterface $element): bool
     {
-        // The previous word can be outside an inline wrapper, but never in a preceding block.
-        for ($node = $element; $node !== null && ! RawHtml::isBlockTag($node->getTagName()); $node = $node->getParent()) {
-            $before = PrecedingMarkdown::getEndOfSiblings($node);
-            if ($before !== '') {
-                return \rtrim($before) === $before;
-            }
-        }
+        $before = PrecedingMarkdown::getEndOfInlineContent($element);
 
-        return false;
+        return $before !== '' && \rtrim($before) === $before;
     }
 
     /**

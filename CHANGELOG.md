@@ -7,6 +7,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 ### Fixed
 
 - Fixed text at the start of a list item or blockquote not being escaped where it looks like a list marker, thematic break or code fence, such as `<li>1986. A great year</li>`, which made a nested list that starts at 1986 (#306)
+- Fixed a newline straight after inline content being dropped instead of separating the words around it, such as `<a href="/u">hello</a>\nworld` becoming `[hello](/u)world`, or `<strong>one</strong>\n<strong>two</strong>` becoming `**one****two**` (#309)
 
 ## [5.2.5] - 2026-12-16
 
