@@ -115,12 +115,24 @@ final class PrecedingMarkdown
     private static function getSiblingValues(ElementInterface $element): iterable
     {
         if ($element instanceof Element) {
-            return $element->getPrecedingSiblingValues();
+            yield from $element->getPrecedingSiblingValues();
+
+            return;
+        }
+
+        if ($element->isText()) {
+            for ($sibling = $element->getPreviousSibling(); $sibling !== null; $sibling = $sibling->getPreviousSibling()) {
+                if ($sibling->isText()) {
+                    yield $sibling->getValue();
+                }
+            }
+
+            return;
         }
 
         $parent = $element->getParent();
         if ($parent === null) {
-            return [];
+            return;
         }
 
         // Without access to the node itself, it can only be assumed to be the first child not yet converted to text
@@ -133,6 +145,6 @@ final class PrecedingMarkdown
             $values[] = $sibling->getValue();
         }
 
-        return \array_reverse($values);
+        yield from \array_reverse($values);
     }
 }

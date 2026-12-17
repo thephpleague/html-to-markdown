@@ -7,6 +7,7 @@ namespace League\HTMLToMarkdown\Converter;
 use League\HTMLToMarkdown\Backticks;
 use League\HTMLToMarkdown\ElementInterface;
 use League\HTMLToMarkdown\NoBreakSpaces;
+use League\HTMLToMarkdown\PrecedingMarkdown;
 use League\HTMLToMarkdown\RawHtml;
 
 class TextConverter implements ConverterInterface
@@ -15,8 +16,9 @@ class TextConverter implements ConverterInterface
     {
         $markdown = $element->getValue();
 
-        // Remove leftover \n at the beginning of the line
-        $markdown = \ltrim($markdown, "\n");
+        if (\strpos($markdown, "\n") === 0 && ! $this->needsWordSeparator($element)) {
+            $markdown = \ltrim($markdown, "\n");
+        }
 
         // Replace sequences of invisible characters with spaces, other than those which keep text on the same line
         $markdown = \preg_replace('~[^\S' . NoBreakSpaces::CHARACTERS . ']+~u', ' ', $markdown);
@@ -61,6 +63,19 @@ class TextConverter implements ConverterInterface
     public function getSupportedTags(): array
     {
         return ['#text'];
+    }
+
+    private function needsWordSeparator(ElementInterface $element): bool
+    {
+        // The previous word can be outside an inline wrapper, but never in a preceding block.
+        for ($node = $element; $node !== null && ! RawHtml::isBlockTag($node->getTagName()); $node = $node->getParent()) {
+            $before = PrecedingMarkdown::getEndOfSiblings($node);
+            if ($before !== '') {
+                return \rtrim($before) === $before;
+            }
+        }
+
+        return false;
     }
 
     /**

@@ -6,6 +6,7 @@ namespace League\HTMLToMarkdown\Test;
 
 use League\HTMLToMarkdown\Converter\ConverterInterface;
 use League\HTMLToMarkdown\Converter\TableConverter;
+use League\HTMLToMarkdown\Converter\TextConverter;
 use League\HTMLToMarkdown\ElementInterface;
 use League\HTMLToMarkdown\Environment;
 use League\HTMLToMarkdown\HtmlConverter;
@@ -960,6 +961,31 @@ EOT;
     public function testPreserveWhitespace(): void
     {
         $this->assertHtmlGivesMarkdown('<a href="google.com">google.com</a> <code>test</code>', '[google.com](google.com) `test`');
+    }
+
+    public function testLineFeedsSeparateInlineContent(): void
+    {
+        $this->assertHtmlGivesMarkdown("<p><a href='url'>hello</a>\nworld</p>", '[hello](url) world');
+        $this->assertHtmlGivesMarkdown("<p><strong>one</strong>\n<strong>two</strong></p>", '**one** **two**');
+        $this->assertHtmlGivesMarkdown("<p>hello<strong>\nworld</strong></p>", 'hello **world**');
+        $this->assertHtmlGivesMarkdown("<p><a href='url'>hello</a><span>\nworld</span></p>", '[hello](url) world', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown("<p>hello<br><strong>\nworld</strong></p>", "hello  \n**world**");
+        $this->assertHtmlGivesMarkdown("<ul><li>one</li><li><strong>\ntwo</strong></li></ul>", "- one\n- **two**");
+        $this->assertHtmlGivesMarkdown("<p>hello<!-- omitted --><strong>\nworld</strong></p>", 'hello **world**');
+    }
+
+    public function testLeadingNewlineAtTheStartOfACustomTextElement(): void
+    {
+        $parent = $this->createStub(ElementInterface::class);
+        $parent->method('getTagName')->willReturn('p');
+        $text = $this->createStub(ElementInterface::class);
+        $text->method('isText')->willReturn(true);
+        $text->method('getTagName')->willReturn('#text');
+        $text->method('getValue')->willReturn("\nworld");
+        $text->method('getParent')->willReturn($parent);
+        $parent->method('getChildren')->willReturn([$text]);
+
+        $this->assertSame('world', (new TextConverter())->convert($text));
     }
 
     public function testDeleteBlankP(): void
