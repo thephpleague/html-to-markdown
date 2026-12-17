@@ -106,15 +106,22 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
     /**
      * How what has been output before the break inside of the emphasis ends, ignoring whitespace on the same line:
      * in a line break, in a break kept as HTML, or with anything else including nothing at all. Everything before it
-     * has already been converted. Past a long run of empty siblings, it's taken to end in a line break, as a break
-     * kept as HTML never ends the paragraph.
+     * has already been converted, apart from what it's inside of. Past a long run of empty siblings, it's taken to
+     * end in a line break, as a break kept as HTML never ends the paragraph.
      *
      * @param int $levels How many levels up the emphasis is
      */
     private function getEndOfPrecedingOutput(Element $element, int $levels): string
     {
+        $stripsTags = (bool) $this->config->getOption('strip_tags');
+
         $siblings = 0;
         for ($node = $element; $node instanceof Element && $levels > 0; $node = $node->getParent(), $levels--) {
+            // Anything else it's the first thing inside of comes before it on the line, such as a tag kept as HTML
+            if (! $node->equals($element) && ! \in_array($node->getTagName(), self::EMPHASIS, true) && (! $stripsTags || $node->getTagName() === 'a')) {
+                return self::OTHER;
+            }
+
             foreach ($node->getPrecedingSiblingValues() as $value) {
                 $value = \rtrim($value, " \t");
                 if ($value !== '') {

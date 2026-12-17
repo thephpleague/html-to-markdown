@@ -195,6 +195,7 @@ class HtmlConverterTest extends TestCase
         yield 'break in nested emphasis after a break' => ['<b>A<br><i><br></i>B</b>', "**A  \n<br>B**"];
         yield 'break in nested emphasis before a break' => ['<b>Hello<i><br></i><br>World</b>', '**Hello<br><br>World**'];
         yield 'break in a stripped tag after a break' => ['<b>Hello<br><span><br></span>World</b>', "**Hello  \n<br>World**", ['strip_tags' => true]];
+        yield 'break in a kept tag after a break' => ['<b>Hello<br><u><br>World</u></b>', "**Hello  \n<u>  \nWorld</u>**"];
         yield 'breaks in separate stripped tags' => ['<b>Hello<span><br></span><span><br></span>World</b>', "**Hello  \n<br>World**", ['strip_tags' => true]];
         yield 'trailing breaks before empty emphasis' => ['<b>A<br><br><i><!--c--></i></b>after', '**A** after'];
         yield 'trailing breaks before an empty stripped tag' => ['<b>A<br><br><span><!--c--></span></b>after', '**A** after', ['strip_tags' => true]];
