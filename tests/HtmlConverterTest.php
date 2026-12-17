@@ -10,6 +10,7 @@ use League\HTMLToMarkdown\Converter\TextConverter;
 use League\HTMLToMarkdown\ElementInterface;
 use League\HTMLToMarkdown\Environment;
 use League\HTMLToMarkdown\HtmlConverter;
+use League\HTMLToMarkdown\PreConverterInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -986,6 +987,73 @@ EOT;
         $parent->method('getChildren')->willReturn([$text]);
 
         $this->assertSame('world', (new TextConverter())->convert($text));
+    }
+
+    public function testLineFeedsAfterLongRunsOfOmittedComments(): void
+    {
+        $comments = \str_repeat('<!---->', 101);
+        $link     = '<a href="url">hello</a>';
+
+        $this->assertHtmlGivesMarkdown('<p>' . $link . $comments . "\nworld</p>", '[hello](url) world');
+        $this->assertHtmlGivesMarkdown('<p>' . $link . $comments . "<strong>\nworld</strong></p>", '[hello](url) **world**');
+        $this->assertHtmlGivesMarkdown('<p>' . $link . $comments . "x<!---->\nworld</p>", '[hello](url)x world');
+        $this->assertHtmlGivesMarkdown('<p>' . $link . $comments . " <!---->\nworld</p>", '[hello](url) world');
+    }
+
+    public function testLineFeedsWithoutPrecedingWordsAfterOmittedComments(): void
+    {
+        $comments = \str_repeat('<!---->', 150);
+
+        $this->assertHtmlGivesMarkdown('<p>' . $comments . "\n# heading</p>", '\\# heading');
+        $this->assertHtmlGivesMarkdown('<p>' . $comments . "\n1. item</p>", '1\\. item');
+        $this->assertHtmlGivesMarkdown('<p>hello<br>' . $comments . "\nworld</p>", "hello  \nworld");
+        $this->assertHtmlGivesMarkdown('<p>hello ' . $comments . "<strong>\nworld</strong></p>", 'hello **world**');
+    }
+
+    public function testLineFeedAfterAPreConverterChangesAnEarlierSibling(): void
+    {
+        $converter = new class implements ConverterInterface, PreConverterInterface {
+            /** @return string[] */
+            public function getSupportedTags(): array
+            {
+                return ['span'];
+            }
+
+            public function preConvert(ElementInterface $element): void
+            {
+                $parent = $element->getParent();
+                \assert($parent !== null);
+                $index = (int) $element->getAttribute('data-index');
+                $parent->getChildren()[$index]->setFinalMarkdown($element->getAttribute('data-value'));
+            }
+
+            public function convert(ElementInterface $element): string
+            {
+                return $element->getValue();
+            }
+        };
+
+        foreach ([[0, 0, 'changed', 'changed world'], [130, 0, 'changed', 'changed world'], [130, 50, 'middle', 'prefix middle world']] as [$count, $index, $value, $expected]) {
+            // The removed element still converts its text, so the first newline looks through the comments.
+            $html = \sprintf("<p>prefix %s<drop>\nwarm</drop><span data-index=\"%d\" data-value=\"%s\">\nworld</span></p>", \str_repeat('<!---->', $count), $index, $value);
+            $this->assertHtmlGivesMarkdown($html, $expected, ['remove_nodes' => 'drop'], [$converter]);
+        }
+    }
+
+    public function testCustomConversionKeepsTheEmptyTextNodes(): void
+    {
+        $converter = new class extends HtmlConverter {
+            protected function convertToMarkdown(ElementInterface $element): string
+            {
+                if ($element->getTagName() === 'span') {
+                    return (string) \count($element->getChildren());
+                }
+
+                return parent::convertToMarkdown($element);
+            }
+        };
+
+        $this->assertSame('4', $converter->convert('<span>a<!--1--><!--2-->b</span>'));
     }
 
     public function testDeleteBlankP(): void
