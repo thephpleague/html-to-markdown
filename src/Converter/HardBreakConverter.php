@@ -66,41 +66,53 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
 
     /**
      * Whether the break is kept as HTML, as it's inside of emphasis and either a line break would make a blank line
-     * after what's been output before it, ending the paragraph before the closing delimiter, or it's one of a run of
-     * them, which is kept together. Any at the start or end of the emphasis are taken out of it again with whitespace.
+     * after what's been output before it, ending the paragraph before the closing delimiter, or it's followed by
+     * another one or by a comment. Any at the start or end of the emphasis are taken out of it again with whitespace.
      */
     private function isKeptAsHtml(Element $element): bool
     {
+        $tagsToRemove = \explode(' ', Coerce::toString($this->config->getOption('remove_nodes') ?? ''));
+
         // Inner emphasis with nothing else on the line has no delimiters of its own, so the outermost one counts.
         // Inside of a block inside of emphasis, the paragraph has already been ended.
-        $emphasis = null;
-        for ($parent = $element->getParent(); $parent !== null && ! $parent->isBlock(); $parent = $parent->getParent()) {
-            if (\in_array($parent->getTagName(), self::EMPHASIS, true)) {
-                $emphasis = $parent;
+        $nodes  = [$element];
+        $inside = 0;
+        for ($parent = $element->getParent(); $parent instanceof Element && ! $parent->isBlock(); $parent = $parent->getParent()) {
+            $tag = $parent->getTagName();
+
+            // Nothing inside of it is output, so nothing comes before any later break inside of it either
+            if (\in_array($tag, $tagsToRemove, true)) {
+                return false;
             }
+
+            if (\in_array($tag, self::EMPHASIS, true)) {
+                $inside = \count($nodes);
+            }
+
+            $nodes[] = $parent;
         }
 
-        if ($emphasis === null) {
+        if ($inside === 0) {
             return false;
         }
 
-        $end = $this->getEndOfPrecedingOutput($element, $emphasis);
-
-        return $end !== self::OTHER || $this->precedesBreak($element);
+        return $this->getEndOfPrecedingOutput(\array_slice($nodes, 0, $inside)) !== self::OTHER || $this->precedesBreakOrComment($element, $tagsToRemove);
     }
 
     /**
-     * How what has been output before the break inside of the emphasis ends, ignoring whitespace on the same line and
-     * comments: in a line break, in a break kept as HTML, or with anything else including nothing at all. Everything
-     * before it has already been converted. Past a long run of empty siblings, it's taken to end in a line break, as
-     * keeping a break as HTML is always safe.
+     * How what has been output before the break inside of the emphasis ends, ignoring whitespace on the same line:
+     * in a line break, in a break kept as HTML, or with anything else including nothing at all. Everything before it
+     * has already been converted. Past a long run of empty siblings, it's taken to end in a line break, as keeping a
+     * break as HTML is always safe.
+     *
+     * @param Element[] $nodes The break and each of its ancestors inside of the emphasis, nearest first
      */
-    private function getEndOfPrecedingOutput(Element $element, ElementInterface $emphasis): string
+    private function getEndOfPrecedingOutput(array $nodes): string
     {
-        for ($node = $element; $node instanceof Element && ! $node->equals($emphasis); $node = $node->getParent()) {
-            $siblings = 0;
+        $siblings = 0;
+        foreach ($nodes as $node) {
             foreach ($node->getPrecedingSiblingValues() as $value) {
-                $value = self::trimEnd($value);
+                $value = \rtrim($value, " \t");
                 if ($value !== '') {
                     if (\substr($value, -1) === "\n") {
                         return self::LINE_BREAK;
@@ -119,52 +131,28 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
     }
 
     /**
-     * Whether the nearest later sibling which may have any output is a break. This only affects how a run of them
-     * looks, so it doesn't look far, and it doesn't matter if what it skips has some output after all.
+     * Whether the next sibling with any output is a break, so that a run of them is kept together, or a comment which
+     * may be kept, as that would start an HTML block at the start of a line. It doesn't look far, or into the siblings.
+     *
+     * @param string[] $tagsToRemove
      */
-    private function precedesBreak(ElementInterface $element): bool
+    private function precedesBreakOrComment(Element $element, array $tagsToRemove): bool
     {
-        $tagsToRemove = \explode(' ', Coerce::toString($this->config->getOption('remove_nodes') ?? ''));
+        $keepsComments = (bool) $this->config->getOption('preserve_comments');
 
         $siblings = 0;
         for ($sibling = $element->getNextSibling(); $sibling !== null && ++$siblings <= 100; $sibling = $sibling->getNextSibling()) {
             $tag = $sibling->getTagName();
-            if ($tag === 'br') {
+            if ($tag === 'br' || ($tag === '#comment' && $keepsComments)) {
                 return true;
             }
 
-            if (! $sibling->isWhitespace() && $tag !== '#comment' && ! \in_array($tag, $tagsToRemove, true) && ($sibling->isText() || $sibling->hasChildren())) {
+            if (! $sibling->isWhitespace() && $tag !== '#comment' && ! \in_array($tag, $tagsToRemove, true)) {
                 return false;
             }
         }
 
         return false;
-    }
-
-    /**
-     * Removes any whitespace on the same line and comments from the end, without copying it for each of them
-     */
-    private static function trimEnd(string $value): string
-    {
-        $end = \strlen($value);
-        while (true) {
-            while ($end > 0 && ($value[$end - 1] === ' ' || $value[$end - 1] === "\t")) {
-                $end--;
-            }
-
-            if ($end < 7 || \substr_compare($value, '-->', $end - 3, 3) !== 0) {
-                break;
-            }
-
-            $start = \strrpos($value, '<!--', $end - \strlen($value) - 3);
-            if ($start === false) {
-                break;
-            }
-
-            $end = $start;
-        }
-
-        return (string) \substr($value, 0, $end);
     }
 
     /**

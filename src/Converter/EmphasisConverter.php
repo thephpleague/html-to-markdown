@@ -77,23 +77,26 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
         $tag   = $this->getNormTag($element);
         $value = $element->getValue();
 
+        // Breaks kept as HTML at either end would be next to the delimiters, like whitespace, so they count as it.
+        // They're replaced by as many spaces rather than matched, as a long run of them would run out of the limit.
+        $spaced = \strpos($value, '<br>') === false ? $value : \str_replace('<br>', '    ', $value);
+
         // Delimiters next to any Unicode whitespace, including non-breaking spaces, wouldn't be recognized.
         // Neither match can backtrack through the content, which could otherwise run out of the limit for it.
-        // Breaks kept as HTML at either end are taken out along with the whitespace, as they would be next to them too.
-        \preg_match('~^(?:\s|<br>)*+~u', $value, $matches);
+        \preg_match('~^\s*+~u', $spaced, $matches);
         $start = \strlen($matches[0] ?? '');
 
         // The lookbehind keeps the trailing whitespace from being tried at every position within a long run of it
-        if ($start === \strlen($value) || \preg_match('~(?<!\s)(?<!<br>)(?:\s|<br>)*+\z~u', $value, $matches, \PREG_OFFSET_CAPTURE, $start) !== 1) {
-            return $value;
+        if ($start === \strlen($spaced) || \preg_match('~(?<!\s)\s*+\z~u', $spaced, $matches, \PREG_OFFSET_CAPTURE, $start) !== 1) {
+            return $this->withoutKeptBreaks($element, $value);
         }
 
         $end      = (int) $matches[0][1];
-        $leading  = \substr($value, 0, $start);
+        $leading  = \substr($spaced, 0, $start);
         $content  = \substr($value, $start, $end - $start);
-        $trailing = \substr($value, $end);
+        $trailing = \substr($spaced, $end);
         if ($content === '') {
-            return $value;
+            return $this->withoutKeptBreaks($element, $value);
         }
 
         if ($tag === 'em') {
@@ -102,10 +105,29 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
             $style = Coerce::toString($this->config->getOption('bold_style'));
         }
 
-        $prefix = $this->getOuterWhitespace(\str_replace('<br>', ' ', $leading));
-        $suffix = $this->getOuterWhitespace(\str_replace('<br>', ' ', $trailing));
+        $prefix = $this->getOuterWhitespace($leading);
+        $suffix = $this->getOuterWhitespace($trailing);
 
         return $prefix . $style . $content . $style . $suffix;
+    }
+
+    /**
+     * Without any content there are no delimiters for the breaks kept as HTML to be inside of, so they are turned back
+     * into line breaks, unless they're still inside of other emphasis
+     */
+    private function withoutKeptBreaks(ElementInterface $element, string $value): string
+    {
+        if (\strpos($value, '<br>') === false) {
+            return $value;
+        }
+
+        for ($parent = $element->getParent(); $parent !== null && ! $parent->isBlock(); $parent = $parent->getParent()) {
+            if ($this->getNormTag($parent) !== '') {
+                return $value;
+            }
+        }
+
+        return \str_replace('<br>', $this->config->getOption('hard_break') ? "\n" : "  \n", $value);
     }
 
     private function isRemoved(ElementInterface $element): bool
