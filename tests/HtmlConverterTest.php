@@ -185,13 +185,15 @@ class HtmlConverterTest extends TestCase
         yield 'underscores' => ['<b>Hello<br><br><i>World</i></b>', '__Hello<br><br>_World___', ['bold_style' => '__', 'italic_style' => '_']];
         yield 'list after breaks' => ['<b>Items:<br><br><ul><li>one</li><li>two</li></ul></b>', "**Items:<br>  \n  \n- one\n- two** "];
         yield 'list after a break' => ['<b>Items:<br><ul><li>one</li><li>two</li></ul></b>', "**Items:  \n- one\n- two** "];
-        yield 'list after breaks in nested emphasis' => ['<b>Items:<i><br></i><br><ul><li>one</li></ul></b>', "**Items:  \n  \n- one** "];
+        yield 'heading after breaks at the end of nested emphasis' => ['<b>A<i><br><br></i><h3>B</h3></b>', "**A<br>  \n  \n### B** "];
+        yield 'list after a break at the end of nested emphasis' => ['<b>Items:<br><i><br></i><ul><li>one</li></ul></b>', "**Items:  \n  \n- one** "];
+        yield 'list after breaks in nested emphasis' => ['<b>Items:<i><br></i><br><ul><li>one</li></ul></b>', "**Items:<br>  \n  \n- one** "];
         yield 'rule after breaks' => ['<b>Above<br><br><hr>Below</b>', "**Above<br>  \n  \n---\n\nBelow**"];
         yield 'blockquote after breaks' => ['<b>Quote:<br><br><br><blockquote>one</blockquote></b>', "**Quote:<br><br>  \n  \n> one** "];
         yield 'block after a list' => ['<b><ul><li>A</li></ul>X</b>', "**- A\n\nX**"];
         yield 'breaks in nested emphasis' => ['<b>Hello<i><br><br></i>World</b>', '**Hello<br><br>World**'];
         yield 'break in nested emphasis after a break' => ['<b>A<br><i><br></i>B</b>', "**A  \n<br>B**"];
-        yield 'break in nested emphasis before a break' => ['<b>Hello<i><br></i><br>World</b>', "**Hello  \n<br>World**"];
+        yield 'break in nested emphasis before a break' => ['<b>Hello<i><br></i><br>World</b>', '**Hello<br><br>World**'];
         yield 'break in a stripped tag after a break' => ['<b>Hello<br><span><br></span>World</b>', "**Hello  \n<br>World**", ['strip_tags' => true]];
         yield 'breaks in separate stripped tags' => ['<b>Hello<span><br></span><span><br></span>World</b>', "**Hello  \n<br>World**", ['strip_tags' => true]];
         yield 'trailing breaks before empty emphasis' => ['<b>A<br><br><i><!--c--></i></b>after', '**A** after'];

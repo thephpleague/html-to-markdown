@@ -93,7 +93,7 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
         }
 
         $end  = $this->getEndOfPrecedingOutput($element, $levels);
-        $next = $this->getNextOutput($element, $tagsToRemove);
+        $next = $this->getNextOutput($element, $levels, $tagsToRemove);
 
         // A block has to start on a line of its own, after the blank line which a run of breaks would have made
         if ($next === self::BLOCK) {
@@ -135,33 +135,41 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
     }
 
     /**
-     * What the next sibling with any output is: a break, a comment which is kept, a block or anything else including
-     * nothing at all. It doesn't look far, or into the siblings.
+     * What comes next inside of the emphasis with any output: a break, a comment which is kept, a block or anything
+     * else including nothing at all. It goes on after whatever the break is the last thing inside of, but doesn't
+     * look far, or into what follows.
      *
+     * @param int      $levels       How many levels up the emphasis is
      * @param string[] $tagsToRemove
      */
-    private function getNextOutput(Element $element, array $tagsToRemove): string
+    private function getNextOutput(Element $element, int $levels, array $tagsToRemove): string
     {
         $siblings = 0;
-        for ($sibling = $element->getNextSibling(); $sibling !== null && ++$siblings <= 100; $sibling = $sibling->getNextSibling()) {
-            $tag = $sibling->getTagName();
-            if ($tag === 'br') {
-                return self::BREAK;
-            }
-
-            if ($tag === '#comment') {
-                if ($this->keepsComment($sibling)) {
-                    return self::COMMENT;
+        for ($node = $element; $node instanceof Element && $levels > 0; $node = $node->getParent(), $levels--) {
+            for ($sibling = $node->getNextSibling(); $sibling !== null; $sibling = $sibling->getNextSibling()) {
+                if (++$siblings > 100) {
+                    return self::OTHER;
                 }
 
-                continue;
-            }
+                $tag = $sibling->getTagName();
+                if ($tag === 'br') {
+                    return self::BREAK;
+                }
 
-            if ($sibling->isWhitespace() || \in_array($tag, $tagsToRemove, true)) {
-                continue;
-            }
+                if ($tag === '#comment') {
+                    if ($this->keepsComment($sibling)) {
+                        return self::COMMENT;
+                    }
 
-            return $sibling->isBlock() || $tag === 'table' || $tag === 'pre' ? self::BLOCK : self::OTHER;
+                    continue;
+                }
+
+                if ($sibling->isWhitespace() || \in_array($tag, $tagsToRemove, true)) {
+                    continue;
+                }
+
+                return $sibling->isBlock() || $tag === 'table' || $tag === 'pre' ? self::BLOCK : self::OTHER;
+            }
         }
 
         return self::OTHER;
