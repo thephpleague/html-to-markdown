@@ -149,6 +149,8 @@ class HtmlConverterTest extends TestCase
         yield 'break before a preserved comment' => ['<b>Hello<br><!--x-->World</b>', '**Hello<br><!--x-->World**', ['preserve_comments' => true]];
         yield 'preserved comment before a break in nested emphasis' => ['<b>Hello<br><!--x--><i><br></i>World</b>', "**Hello<br><!--x-->  \nWorld**", ['preserve_comments' => true]];
         yield 'break before a dropped comment' => ['<b>Hello<br><!--x-->World</b>', "**Hello  \nWorld**"];
+        yield 'break before a comment which is not preserved' => ['<b>Hello<br><!--x-->World</b>', "**Hello  \nWorld**", ['preserve_comments' => ['y']]];
+        yield 'break before a comment preserved by name' => ['<b>Hello<br><!-- y -->World</b>', '**Hello<br><!-- y -->World**', ['preserve_comments' => ['y']]];
         yield 'removed node between breaks' => ['<b>Hello<br><span>x</span><br>World</b>', '**Hello<br><br>World**', ['remove_nodes' => 'span']];
         yield 'removed emphasis between breaks' => ['<b>Hello<br><i>x</i><br>World</b>', '**Hello<br><br>World**', ['remove_nodes' => 'i']];
         yield 'breaks in a removed node' => ['<b>Hello<span><br><br></span>World</b>', '**HelloWorld**', ['remove_nodes' => 'span']];
@@ -180,6 +182,12 @@ class HtmlConverterTest extends TestCase
         yield 'trailing breaks in a span' => ['<b><span>Hello<br><br></span>World</b>', '**<span>Hello<br><br></span>World**'];
         yield 'blank line in raw HTML' => ["<b>Hello<style>b{}\n\nc{}</style>World</b>", "**Hello<style>b{}\n\nc{}</style>World**"];
         yield 'outside of emphasis' => ['Hello<br><br>World', "Hello  \n  \nWorld"];
+        yield 'underscores' => ['<b>Hello<br><br><i>World</i></b>', '__Hello<br><br>_World___', ['bold_style' => '__', 'italic_style' => '_']];
+        yield 'list after breaks' => ['<b>Items:<br><br><ul><li>one</li><li>two</li></ul></b>', "**Items:<br>  \n  \n- one\n- two** "];
+        yield 'list after a break' => ['<b>Items:<br><ul><li>one</li><li>two</li></ul></b>', "**Items:  \n- one\n- two** "];
+        yield 'list after breaks in nested emphasis' => ['<b>Items:<i><br></i><br><ul><li>one</li></ul></b>', "**Items:  \n  \n- one** "];
+        yield 'rule after breaks' => ['<b>Above<br><br><hr>Below</b>', "**Above<br>  \n  \n---\n\nBelow**"];
+        yield 'blockquote after breaks' => ['<b>Quote:<br><br><br><blockquote>one</blockquote></b>', "**Quote:<br><br>  \n  \n> one** "];
         yield 'block after a list' => ['<b><ul><li>A</li></ul>X</b>', "**- A\n\nX**"];
         yield 'breaks in nested emphasis' => ['<b>Hello<i><br><br></i>World</b>', '**Hello<br><br>World**'];
         yield 'break in nested emphasis after a break' => ['<b>A<br><i><br></i>B</b>', "**A  \n<br>B**"];

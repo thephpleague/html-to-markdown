@@ -27,7 +27,12 @@ class Element implements ElementInterface
 
     public function isBlock(): bool
     {
-        switch ($this->getTagName()) {
+        return self::isBlockName($this->getTagName());
+    }
+
+    private static function isBlockName(string $name): bool
+    {
+        switch ($name) {
             case 'blockquote':
             case 'body':
             case 'div':
@@ -186,6 +191,33 @@ class Element implements ElementInterface
         }
 
         return null;
+    }
+
+    /**
+     * @internal
+     *
+     * @param string[] $tagNames
+     * @param string[] $withoutTagNames
+     *
+     * @return int How many levels up the outermost ancestor with one of the names is, out of those before any block,
+     *             or 0 if there is none, or if one of them has any of the other names
+     */
+    public function getLevelsInside(array $tagNames, array $withoutTagNames = []): int
+    {
+        $levels = 0;
+        $level  = 0;
+        for ($p = $this->node->parentNode; $p !== null && ! self::isBlockName($p->nodeName); $p = $p->parentNode) {
+            $level++;
+            if (\in_array($p->nodeName, $withoutTagNames, true)) {
+                return 0;
+            }
+
+            if (\in_array($p->nodeName, $tagNames, true)) {
+                $levels = $level;
+            }
+        }
+
+        return $levels;
     }
 
     /**

@@ -88,7 +88,7 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
 
         // The lookbehind keeps the trailing whitespace from being tried at every position within a long run of it
         if ($start === \strlen($spaced) || \preg_match('~(?<!\s)\s*+\z~u', $spaced, $matches, \PREG_OFFSET_CAPTURE, $start) !== 1) {
-            return $this->withoutKeptBreaks($element, $value);
+            return $start === \strlen($spaced) ? $this->withoutKeptBreaks($element, $value) : $value;
         }
 
         $end      = (int) $matches[0][1];
@@ -96,7 +96,7 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
         $content  = \substr($value, $start, $end - $start);
         $trailing = \substr($spaced, $end);
         if ($content === '') {
-            return $this->withoutKeptBreaks($element, $value);
+            return $value;
         }
 
         if ($tag === 'em') {
@@ -112,8 +112,8 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
     }
 
     /**
-     * Without any content there are no delimiters for the breaks kept as HTML to be inside of, so they are turned back
-     * into line breaks, unless they're still inside of other emphasis
+     * With nothing but whitespace and breaks kept as HTML in it, there are no delimiters for those to be inside of,
+     * so they're turned back into line breaks, unless they're still inside of other emphasis
      */
     private function withoutKeptBreaks(ElementInterface $element, string $value): string
     {
@@ -121,10 +121,8 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
             return $value;
         }
 
-        for ($parent = $element->getParent(); $parent !== null && ! $parent->isBlock(); $parent = $parent->getParent()) {
-            if ($this->getNormTag($parent) !== '') {
-                return $value;
-            }
+        if (! $element instanceof Element || $element->getLevelsInside($this->getSupportedTags()) > 0) {
+            return $value;
         }
 
         return \str_replace('<br>', $this->config->getOption('hard_break') ? "\n" : "  \n", $value);

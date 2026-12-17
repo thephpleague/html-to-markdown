@@ -14,9 +14,16 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
 {
     private const EMPHASIS = ['b', 'strong', 'i', 'em'];
 
+    // How what's been output before a break ends
     private const LINE_BREAK = 'line break';
     private const KEPT_BREAK = 'kept break';
-    private const OTHER      = 'other';
+
+    // What's output next after a break
+    private const BREAK   = 'break';
+    private const COMMENT = 'comment';
+    private const BLOCK   = 'block';
+
+    private const OTHER = 'other';
 
     /** @var Configuration */
     protected $config;
@@ -28,13 +35,14 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
 
     public function convert(ElementInterface $element): string
     {
-        // Inside of emphasis, consecutive breaks would make a blank line, ending the paragraph before the closing
-        // delimiter, so they're kept as HTML instead
-        if ($element instanceof Element && $this->isKeptAsHtml($element)) {
-            return '<br>';
-        }
-
         $return = $this->config->getOption('hard_break') ? "\n" : "  \n";
+
+        if ($element instanceof Element) {
+            $insideEmphasis = $this->convertInsideEmphasis($element, $return);
+            if ($insideEmphasis !== null) {
+                return $insideEmphasis;
+            }
+        }
 
         $next = $element->getNext();
         if ($next && ! $this->startsWithCode($next)) {
@@ -65,52 +73,48 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
     }
 
     /**
-     * Whether the break is kept as HTML, as it's inside of emphasis and either a line break would make a blank line
-     * after what's been output before it, ending the paragraph before the closing delimiter, or it's followed by
-     * another one or by a comment. Any at the start or end of the emphasis are taken out of it again with whitespace.
+     * Inside of emphasis, a line break after another one would make a blank line, ending the paragraph before the
+     * closing delimiter, so the break is kept as HTML instead. So is one followed by another, to keep a run of them
+     * together, or by a comment, which would start an HTML block at the start of a line. Any at the start or end of
+     * the emphasis are taken out of it again with whitespace.
+     *
+     * @return string|null What to output for it, or nothing if it's converted like anywhere else
      */
-    private function isKeptAsHtml(Element $element): bool
+    private function convertInsideEmphasis(Element $element, string $lineBreak): ?string
     {
         $tagsToRemove = \explode(' ', Coerce::toString($this->config->getOption('remove_nodes') ?? ''));
 
         // Inner emphasis with nothing else on the line has no delimiters of its own, so the outermost one counts.
-        // Inside of a block inside of emphasis, the paragraph has already been ended.
-        $nodes  = [$element];
-        $inside = 0;
-        for ($parent = $element->getParent(); $parent instanceof Element && ! $parent->isBlock(); $parent = $parent->getParent()) {
-            $tag = $parent->getTagName();
-
-            // Nothing inside of it is output, so nothing comes before any later break inside of it either
-            if (\in_array($tag, $tagsToRemove, true)) {
-                return false;
-            }
-
-            if (\in_array($tag, self::EMPHASIS, true)) {
-                $inside = \count($nodes);
-            }
-
-            $nodes[] = $parent;
+        // Inside of a block inside of emphasis, the paragraph has already been ended. Nothing inside of a removed
+        // node is output, so nothing would come before any later break inside of it either.
+        $levels = $element->getLevelsInside(self::EMPHASIS, $tagsToRemove);
+        if ($levels === 0) {
+            return null;
         }
 
-        if ($inside === 0) {
-            return false;
+        $end  = $this->getEndOfPrecedingOutput($element, $levels);
+        $next = $this->getNextOutput($element, $tagsToRemove);
+
+        // A block has to start on a line of its own, after the blank line which a run of breaks would have made
+        if ($next === self::BLOCK) {
+            return $end === self::KEPT_BREAK ? $lineBreak . $lineBreak : null;
         }
 
-        return $this->getEndOfPrecedingOutput(\array_slice($nodes, 0, $inside)) !== self::OTHER || $this->precedesBreakOrComment($element, $tagsToRemove);
+        return $end !== self::OTHER || $next !== self::OTHER ? '<br>' : null;
     }
 
     /**
      * How what has been output before the break inside of the emphasis ends, ignoring whitespace on the same line:
      * in a line break, in a break kept as HTML, or with anything else including nothing at all. Everything before it
-     * has already been converted. Past a long run of empty siblings, it's taken to end in a line break, as keeping a
-     * break as HTML is always safe.
+     * has already been converted. Past a long run of empty siblings, it's taken to end in a line break, as a break
+     * kept as HTML never ends the paragraph.
      *
-     * @param Element[] $nodes The break and each of its ancestors inside of the emphasis, nearest first
+     * @param int $levels How many levels up the emphasis is
      */
-    private function getEndOfPrecedingOutput(array $nodes): string
+    private function getEndOfPrecedingOutput(Element $element, int $levels): string
     {
         $siblings = 0;
-        foreach ($nodes as $node) {
+        for ($node = $element; $node instanceof Element && $levels > 0; $node = $node->getParent(), $levels--) {
             foreach ($node->getPrecedingSiblingValues() as $value) {
                 $value = \rtrim($value, " \t");
                 if ($value !== '') {
@@ -131,28 +135,46 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
     }
 
     /**
-     * Whether the next sibling with any output is a break, so that a run of them is kept together, or a comment which
-     * may be kept, as that would start an HTML block at the start of a line. It doesn't look far, or into the siblings.
+     * What the next sibling with any output is: a break, a comment which is kept, a block or anything else including
+     * nothing at all. It doesn't look far, or into the siblings.
      *
      * @param string[] $tagsToRemove
      */
-    private function precedesBreakOrComment(Element $element, array $tagsToRemove): bool
+    private function getNextOutput(Element $element, array $tagsToRemove): string
     {
-        $keepsComments = (bool) $this->config->getOption('preserve_comments');
-
         $siblings = 0;
         for ($sibling = $element->getNextSibling(); $sibling !== null && ++$siblings <= 100; $sibling = $sibling->getNextSibling()) {
             $tag = $sibling->getTagName();
-            if ($tag === 'br' || ($tag === '#comment' && $keepsComments)) {
-                return true;
+            if ($tag === 'br') {
+                return self::BREAK;
             }
 
-            if (! $sibling->isWhitespace() && $tag !== '#comment' && ! \in_array($tag, $tagsToRemove, true)) {
-                return false;
+            if ($tag === '#comment') {
+                if ($this->keepsComment($sibling)) {
+                    return self::COMMENT;
+                }
+
+                continue;
             }
+
+            if ($sibling->isWhitespace() || \in_array($tag, $tagsToRemove, true)) {
+                continue;
+            }
+
+            return $sibling->isBlock() || $tag === 'table' || $tag === 'pre' ? self::BLOCK : self::OTHER;
         }
 
-        return false;
+        return self::OTHER;
+    }
+
+    /**
+     * @see CommentConverter::shouldPreserve()
+     */
+    private function keepsComment(ElementInterface $comment): bool
+    {
+        $preserve = $this->config->getOption('preserve_comments');
+
+        return $preserve === true || (\is_array($preserve) && \in_array(\trim($comment->getValue()), $preserve, true));
     }
 
     /**
