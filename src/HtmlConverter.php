@@ -139,12 +139,10 @@ class HtmlConverter implements HtmlConverterInterface
         $this->getConfig()->setOption(RawHtml::FLATTENS_TABLE_CELLS, $flattensTableCells);
         $this->getConfig()->setOption(RawHtml::KEEPS_ALL_CODE_AS_HTML, $flattensTableCells && $this->hasMalformedTable($document));
 
-        $siblingText = new SiblingTextCache();
-        $rootElement = Element::withSiblingTextCache($root, $siblingText);
+        $rootElement = new Element($root);
         try {
             $this->convertChildren($rootElement);
         } finally {
-            $siblingText->close();
             $this->isInsideInlineMarkdown = $wasInsideInlineMarkdown;
         }
 

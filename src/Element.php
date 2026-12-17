@@ -18,23 +18,11 @@ class Element implements ElementInterface
     /** @var SiblingPositionCache|null */
     private $siblingPositions;
 
-    /** @var SiblingTextCache|null */
-    private $siblingText;
-
     public function __construct(\DOMNode $node)
     {
         $this->node = $node;
 
         $this->previousSiblingCached = $this->node->previousSibling;
-    }
-
-    /** @internal */
-    public static function withSiblingTextCache(\DOMNode $node, ?SiblingTextCache $cache): self
-    {
-        $element              = new self($node);
-        $element->siblingText = $cache;
-
-        return $element;
     }
 
     public function isBlock(): bool
@@ -88,17 +76,17 @@ class Element implements ElementInterface
 
     public function getParent(): ?ElementInterface
     {
-        return $this->node->parentNode ? self::withSiblingTextCache($this->node->parentNode, $this->siblingText) : null;
+        return $this->node->parentNode ? new self($this->node->parentNode) : null;
     }
 
     public function getNextSibling(): ?ElementInterface
     {
-        return $this->node->nextSibling !== null ? self::withSiblingTextCache($this->node->nextSibling, $this->siblingText) : null;
+        return $this->node->nextSibling !== null ? new self($this->node->nextSibling) : null;
     }
 
     public function getPreviousSibling(): ?ElementInterface
     {
-        return $this->previousSiblingCached !== null ? self::withSiblingTextCache($this->previousSiblingCached, $this->siblingText) : null;
+        return $this->previousSiblingCached !== null ? new self($this->previousSiblingCached) : null;
     }
 
     /**
@@ -116,16 +104,6 @@ class Element implements ElementInterface
         }
     }
 
-    /** @internal */
-    public function getLastSiblingCharacter(): string
-    {
-        if ($this->siblingText !== null && ($last = $this->siblingText->lastCharacterBefore($this->node)) !== null) {
-            return $last;
-        }
-
-        return (string) \substr(PrecedingMarkdown::getEndOfSiblings($this), -1);
-    }
-
     /**
      * @internal
      */
@@ -139,7 +117,7 @@ class Element implements ElementInterface
      */
     public function appendElement(self $element): void
     {
-        $this->appendNode($element->node, $element);
+        $this->node->appendChild($element->node);
     }
 
     /**
@@ -150,23 +128,10 @@ class Element implements ElementInterface
     public function absorb(self $element): void
     {
         while ($element->node->firstChild !== null) {
-            $this->appendNode($element->node->firstChild, $element);
+            $this->node->appendChild($element->node->firstChild);
         }
 
         $element->detach();
-    }
-
-    private function appendNode(\DOMNode $node, self $from): void
-    {
-        if ($from->siblingText !== null) {
-            $from->siblingText->forgetIfChanged($node);
-        }
-
-        if ($this->siblingText !== null && $this->siblingText !== $from->siblingText) {
-            $this->siblingText->forgetIfChanged($node);
-        }
-
-        $this->node->appendChild($node);
     }
 
     public function hasChildren(): bool
@@ -186,7 +151,7 @@ class Element implements ElementInterface
             // DOMNodeList and infers mixed here.
             /** @psalm-suppress RedundantCondition */
             \assert($node instanceof \DOMNode);
-            $child                   = self::withSiblingTextCache($node, $this->siblingText);
+            $child                   = new self($node);
             $child->siblingPositions = $siblingPositions;
             $ret[]                   = $child;
         }
@@ -199,7 +164,7 @@ class Element implements ElementInterface
         if ($this->nextCached === null) {
             $nextNode = $this->getNextNode($this->node);
             if ($nextNode !== null) {
-                $this->nextCached = self::withSiblingTextCache($nextNode, $this->siblingText);
+                $this->nextCached = new self($nextNode);
             }
         }
 
@@ -259,10 +224,6 @@ class Element implements ElementInterface
 
     private function detach(): void
     {
-        if ($this->siblingText !== null) {
-            $this->siblingText->forgetIfChanged($this->node);
-        }
-
         \assert($this->node->ownerDocument !== null);
 
         // Replacing or removing a child directly takes time proportional to how many siblings come before it,

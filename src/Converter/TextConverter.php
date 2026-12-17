@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace League\HTMLToMarkdown\Converter;
 
 use League\HTMLToMarkdown\Backticks;
-use League\HTMLToMarkdown\Element;
 use League\HTMLToMarkdown\ElementInterface;
 use League\HTMLToMarkdown\LineStart;
 use League\HTMLToMarkdown\NoBreakSpaces;
@@ -79,7 +78,7 @@ class TextConverter implements ConverterInterface
     {
         // The previous word can be outside an inline wrapper, but never in a preceding block.
         for ($node = $element; $node !== null && ! RawHtml::isBlockTag($node->getTagName()); $node = $node->getParent()) {
-            $before = $node instanceof Element ? $node->getLastSiblingCharacter() : PrecedingMarkdown::getEndOfSiblings($node);
+            $before = PrecedingMarkdown::getEndOfSiblings($node);
             if ($before !== '') {
                 return \rtrim($before) === $before;
             }
