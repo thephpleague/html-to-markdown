@@ -55,6 +55,23 @@ final class PrecedingMarkdown
     }
 
     /**
+     * Whether the Markdown output for the earlier siblings of the given element ends in a blank line
+     */
+    public static function endsInBlankLine(ElementInterface $element): bool
+    {
+        $markdown = '';
+        $siblings = 0;
+        foreach (self::getSiblingValues($element) as $value) {
+            $markdown = $value . $markdown;
+            if (\trim($markdown) !== '' || ++$siblings > 100) {
+                break;
+            }
+        }
+
+        return \trim($markdown) !== '' && \preg_match('/\n[ \t]*\n[ \t]*$/', $markdown) === 1;
+    }
+
+    /**
      * Whether a code span output next would have its delimiter merged with a backtick, or escaped by a backslash
      */
     public static function endsInDelimiterHazard(ElementInterface $element): bool
