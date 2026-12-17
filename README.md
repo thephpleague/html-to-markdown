@@ -100,7 +100,7 @@ By default, all comments are stripped from the content. To preserve them, use th
 $converter = new HtmlConverter(array('preserve_comments' => true));
 
 $html = '<span>Turnips!</span><!-- Monkeys! -->';
-$markdown = $converter->convert($html); // $markdown now contains "Turnips!<!-- Monkeys! -->"
+$markdown = $converter->convert($html); // $markdown now contains "<span>Turnips!</span><!-- Monkeys! -->"
 ```
 
 To preserve only specific comments, set `preserve_comments` with an array of strings, like this:
@@ -109,7 +109,7 @@ To preserve only specific comments, set `preserve_comments` with an array of str
 $converter = new HtmlConverter(array('preserve_comments' => array('Eggs!')));
 
 $html = '<span>Turnips!</span><!-- Monkeys! --><!-- Eggs! -->';
-$markdown = $converter->convert($html); // $markdown now contains "Turnips!<!-- Eggs! -->"
+$markdown = $converter->convert($html); // $markdown now contains "<span>Turnips!</span><!-- Eggs! -->"
 ```
 
 By default, placeholder links are preserved. To strip the placeholder links, use the `strip_placeholder_links` option, like this:
@@ -123,7 +123,7 @@ $markdown = $converter->convert($html); // $markdown now contains "Github"
 
 ### Style options
 
-By default bold tags are converted using the asterisk syntax, and italic tags are converted using the underlined syntax. Change these by using the `bold_style` and `italic_style` options.
+By default both bold and italic tags are converted using the asterisk syntax. Change these by using the `bold_style` and `italic_style` options.
 
 ```php
 $converter = new HtmlConverter();
@@ -157,10 +157,10 @@ By default, `a` tags are converted to the easiest possible link syntax, i.e. if 
 $converter = new HtmlConverter();
 $html = '<p><a href="https://thephpleague.com">https://thephpleague.com</a></p>';
 
-$converter->getConfig()->setOption('use_autolinks', true);
+$converter->getConfig()->setOption('use_autolinks', true); // default
 $markdown = $converter->convert($html); // $markdown now contains "<https://thephpleague.com>"
 
-$converter->getConfig()->setOption('use_autolinks', false); // default
+$converter->getConfig()->setOption('use_autolinks', false);
 $markdown = $converter->convert($html); // $markdown now contains "[https://thephpleague.com](https://thephpleague.com)"
 ```
 
