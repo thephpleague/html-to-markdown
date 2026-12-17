@@ -4,6 +4,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+### Fixed
+
+- Fixed text at the start of a list item or blockquote not being escaped where it looks like a list marker, thematic break or code fence, such as `<li>1986. A great year</li>`, which made a nested list that starts at 1986 (#306)
+
 ## [5.2.5] - 2026-12-16
 
 ### Fixed

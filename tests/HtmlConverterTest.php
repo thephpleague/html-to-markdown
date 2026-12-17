@@ -151,6 +151,37 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<span><span>Test</span></span>', '<span><span>Test</span></span>');
     }
 
+    /**
+     * @dataProvider provideTextStartingItemOrQuote
+     */
+    #[DataProvider('provideTextStartingItemOrQuote')]
+    public function testTextStartingItemOrQuote(string $html, string $expected): void
+    {
+        $this->assertHtmlGivesMarkdown($html, $expected);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideTextStartingItemOrQuote(): iterable
+    {
+        yield 'bullet' => ['<ul><li>- foo</li><li>+</li></ul>', "- \\- foo\n- \\+"];
+        yield 'number' => ['<ul><li>1986. A great year</li><li>2) foo</li></ul>', "- 1986\\. A great year\n- 2\\) foo"];
+        yield 'number in an ordered list' => ['<ol><li>1. foo</li></ol>', '1. 1\\. foo'];
+        yield 'thematic break' => ['<ul><li>---</li></ul>', '- \\---'];
+        yield 'code fence' => ['<ul><li>~~~</li></ul>', '- \\~~~'];
+        yield 'whitespace before' => ["<ul><li>\n  - foo</li></ul>", '- \\- foo'];
+        yield 'nested list' => ['<ul><li>foo<ul><li>- bar</li></ul></li></ul>', "- foo\n    - \\- bar"];
+        yield 'blockquote' => ['<blockquote>- foo</blockquote>', '> \\- foo'];
+
+        // These don't start anything
+        yield 'no marker' => ['<ul><li>-5 degrees</li><li>3.5 kg</li></ul>', "- -5 degrees\n- 3.5 kg"];
+        yield 'after other text' => ['<ul><li><b>foo</b> - bar</li></ul>', '- **foo** - bar'];
+        yield 'inside of a paragraph' => ['<ul><li><p>- foo</p></li></ul>', '- \\- foo'];
+        yield 'after many empty siblings' => ['<ul><li>foo' . \str_repeat('<!-- c -->', 101) . ' bar</li></ul>', '- foo bar'];
+        yield 'after many empty siblings in a blockquote' => ['<blockquote>foo' . \str_repeat('<!-- c -->', 101) . ' bar</blockquote>', '> foo bar'];
+    }
+
     public function testScript(): void
     {
         $this->assertHtmlGivesMarkdown("<script>alert('test');</script>", "<script>alert('test');</script>");
