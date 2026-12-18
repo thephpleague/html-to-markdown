@@ -17,8 +17,9 @@ class TextConverter implements ConverterInterface
     {
         $markdown = $element->getValue();
 
-        // Remove leftover \n at the beginning of the line
-        $markdown = \ltrim($markdown, "\n");
+        if (\strpos($markdown, "\n") === 0 && ! $this->needsWordSeparator($element)) {
+            $markdown = \ltrim($markdown, "\n");
+        }
 
         // Replace sequences of invisible characters with spaces, other than those which keep text on the same line
         $markdown = \preg_replace('~[^\S' . NoBreakSpaces::CHARACTERS . ']+~u', ' ', $markdown);
@@ -71,6 +72,13 @@ class TextConverter implements ConverterInterface
     public function getSupportedTags(): array
     {
         return ['#text'];
+    }
+
+    private function needsWordSeparator(ElementInterface $element): bool
+    {
+        $before = PrecedingMarkdown::getEndOfInlineContent($element);
+
+        return $before !== '' && \rtrim($before) === $before;
     }
 
     /**
