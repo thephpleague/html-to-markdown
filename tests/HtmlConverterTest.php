@@ -757,8 +757,19 @@ EOT;
         $this->assertHtmlGivesMarkdown('<p>Hello!<span><a href="u">x</a></span></p>', 'Hello!<span>[x](u)</span>');
         $this->assertHtmlGivesMarkdown('<p><a href="https://example.com/!">https://example.com/!</a><a href="u">x</a></p>', '<https://example.com/!>[x](u)');
 
+        // A backslash output for an earlier sibling already escapes it
+        $this->assertHtmlGivesMarkdown('<div>\\<span>!</span><a href="u">x</a></div>', '\\![x](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div>\\\\<span>!</span><a href="u">x</a></div>', '\\\\\\![x](u)', ['strip_tags' => true]);
+
+        // A `[` which doesn't start a link was never escaped either
+        $this->assertHtmlGivesMarkdown('<div>!<!-- c -->[x](u)</div>', '![x](u)', ['strip_tags' => true]);
+
         // Markdown isn't parsed inside of a block kept as HTML, where the backslash would show
         $this->assertHtmlGivesMarkdown('<address>Hello!<a href="u">x</a></address>', '<address>Hello![x](u)</address>');
+        $this->assertHtmlGivesMarkdown('<div><span>Hello!<a href="u">x</a></span></div>', '<div><span>Hello![x](u)</span></div>');
+
+        // Unless a blank line has ended the block
+        $this->assertHtmlGivesMarkdown('<div><p>Intro</p>Hello!<a href="u">x</a></div>', "<div>Intro\n\nHello\\![x](u)</div>");
     }
 
     public function testCodeDelimitersCannotBeEscaped(): void

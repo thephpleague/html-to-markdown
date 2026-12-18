@@ -110,21 +110,37 @@ class Element implements ElementInterface
      */
     public function escapePrecedingExclamationMark(): void
     {
+        $exclamationMark = null;
+        // Only a whole run of backslashes says whether the last one escapes the `!`, and it can span several siblings
+        $backslashes = 0;
         for ($sibling = $this->node->previousSibling; $sibling !== null; $sibling = $sibling->previousSibling) {
             if ($sibling->nodeType !== XML_TEXT_NODE) {
-                return;
+                break;
             }
 
             $markdown = $sibling->textContent;
-            if ($markdown === '') {
-                continue;
+            if ($exclamationMark === null) {
+                if ($markdown === '') {
+                    continue;
+                }
+
+                if (\substr($markdown, -1) !== '!') {
+                    return;
+                }
+
+                $exclamationMark = $sibling;
+                $markdown        = (string) \substr($markdown, 0, -1);
             }
 
-            if (\preg_match('~(?<!\\\\)(?:\\\\\\\\)*!\z~', $markdown) === 1) {
-                $sibling->nodeValue = \substr($markdown, 0, -1) . '\\!';
+            $trimmed      = \rtrim($markdown, '\\');
+            $backslashes += \strlen($markdown) - \strlen($trimmed);
+            if ($trimmed !== '') {
+                break;
             }
+        }
 
-            return;
+        if ($exclamationMark !== null && $backslashes % 2 === 0) {
+            $exclamationMark->nodeValue = (string) \substr($exclamationMark->textContent, 0, -1) . '\\!';
         }
     }
 
