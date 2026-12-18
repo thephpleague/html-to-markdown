@@ -78,6 +78,49 @@ $cases = [
             return '<table><tr><td>' . str_repeat('\\', $n) . 'x|</td></tr></table>';
         },
     ],
+    'Breaks in emphasis' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<p><b>' . str_repeat('a<br><br>', $n) . 'b</b></p>';
+        },
+        'expected' => static function (int $n): string {
+            return '**' . str_repeat('a<br><br>', $n) . 'b**';
+        },
+    ],
+    'Breaks in emphasis, each inside of a stripped tag' => [
+        'options' => ['strip_tags' => true],
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<p><b>a' . str_repeat('<span><br><br></span>', $n) . 'b</b></p>';
+        },
+    ],
+    'Breaks in emphasis, each inside of a removed node' => [
+        'options' => ['remove_nodes' => 'span'],
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<p><b>' . str_repeat('x', 20 * $n) . str_repeat('<span><br></span>', $n) . '</b></p>';
+        },
+    ],
+    'Breaks in emphasis after empty siblings at every level' => [
+        'options' => ['strip_tags' => true],
+        'sizes' => [200, 800, 3200],
+        'input' => static function (int $n): string {
+            $levels = str_repeat(str_repeat('<span></span>', 99) . '<span>', 200);
+
+            return str_repeat('<p><b>' . $levels . '<br><br>a' . str_repeat('</span>', 200) . '</b></p>', (int) ($n / 200));
+        },
+    ],
+    'Breaks at the end of emphasis, without the PCRE JIT' => [
+        // A pattern which takes a step for each break runs out of the backtrack limit at the largest size
+        'ini' => ['pcre.jit' => '0'],
+        'sizes' => [25000, 100000, 400000],
+        'input' => static function (int $n): string {
+            return '<p><b>a' . str_repeat('<br> ', $n) . '</b></p>';
+        },
+        'expected' => static function (int $n): string {
+            return '**a**';
+        },
+    ],
 ];
 
 $isCi = isset($_ENV['CI']) || isset($_SERVER['CI']);

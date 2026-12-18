@@ -7,6 +7,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 ### Fixed
 
 - Fixed text at the start of a list item or blockquote not being escaped where it looks like a list marker, thematic break or code fence, such as `<li>1986. A great year</li>`, which made a nested list that starts at 1986 (#306)
+- Fixed consecutive line breaks inside of bold or italic text making a blank line, which ended the paragraph and broke the formatting, such as `<b>Hello<br><br>World</b>`. They're now kept as HTML, giving `**Hello<br><br>World**` (#217)
 
 ## [5.2.5] - 2026-12-16
 

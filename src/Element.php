@@ -18,6 +18,24 @@ class Element implements ElementInterface
     /** @var SiblingPositionCache|null */
     private $siblingPositions;
 
+    private const BLOCKS = [
+        'blockquote' => true,
+        'body' => true,
+        'div' => true,
+        'h1' => true,
+        'h2' => true,
+        'h3' => true,
+        'h4' => true,
+        'h5' => true,
+        'h6' => true,
+        'hr' => true,
+        'html' => true,
+        'li' => true,
+        'p' => true,
+        'ol' => true,
+        'ul' => true,
+    ];
+
     public function __construct(\DOMNode $node)
     {
         $this->node = $node;
@@ -27,26 +45,7 @@ class Element implements ElementInterface
 
     public function isBlock(): bool
     {
-        switch ($this->getTagName()) {
-            case 'blockquote':
-            case 'body':
-            case 'div':
-            case 'h1':
-            case 'h2':
-            case 'h3':
-            case 'h4':
-            case 'h5':
-            case 'h6':
-            case 'hr':
-            case 'html':
-            case 'li':
-            case 'p':
-            case 'ol':
-            case 'ul':
-                return true;
-            default:
-                return false;
-        }
+        return isset(self::BLOCKS[$this->getTagName()]);
     }
 
     public function isText(): bool
@@ -186,6 +185,38 @@ class Element implements ElementInterface
         }
 
         return null;
+    }
+
+    /**
+     * @internal
+     *
+     * @param string[] $tagNames
+     * @param string[] $withoutTagNames
+     *
+     * @return int How many levels up the outermost ancestor with one of the names is, out of those before any block,
+     *             or 0 if there is none, or if one of them has any of the other names
+     */
+    public function getLevelsInside(array $tagNames, array $withoutTagNames = []): int
+    {
+        // Looked up by key, as this is done for each level, which there can be a couple of hundred of
+        $tagNames        = \array_flip($tagNames);
+        $withoutTagNames = \array_flip($withoutTagNames);
+
+        $levels = 0;
+        $level  = 0;
+        for ($p = $this->node->parentNode; $p !== null; $p = $p->parentNode) {
+            $name = $p->nodeName;
+            if (isset(self::BLOCKS[$name]) || isset($withoutTagNames[$name])) {
+                return isset(self::BLOCKS[$name]) ? $levels : 0;
+            }
+
+            $level++;
+            if (isset($tagNames[$name])) {
+                $levels = $level;
+            }
+        }
+
+        return $levels;
     }
 
     /**
