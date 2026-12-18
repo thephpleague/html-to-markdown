@@ -53,6 +53,13 @@ class HtmlConverter implements HtmlConverterInterface
     private $isInsideInlineMarkdown = false;
 
     /**
+     * Whether the Markdown output for the element converted last starts with a link, or null when nothing was output for it
+     *
+     * @var bool|null
+     */
+    private $outputStartsWithLink;
+
+    /**
      * Constructor
      *
      * @param Environment|array<string, mixed> $options Environment object or configuration options
@@ -250,10 +257,15 @@ class HtmlConverter implements HtmlConverterInterface
      */
     private function convertChildren(ElementInterface $element): void
     {
+        $this->outputStartsWithLink = null;
+
         // A pre-converter can take one out of the document, such as by merging it into another
         if (! $element->hasParent()) {
             return;
         }
+
+        // Whatever is left as it is below doesn't start with a link either
+        $this->outputStartsWithLink = false;
 
         // Don't convert HTML code inside <code> and <pre> blocks to Markdown - that should stay as HTML
         // except if the current node is a code tag, which needs to be converted by the CodeConverter.
@@ -293,10 +305,14 @@ class HtmlConverter implements HtmlConverterInterface
 
         // If the node has children, convert those to Markdown first
         $isInsideInlineMarkdown = $this->isInsideInlineMarkdown;
+        $childStartsWithLink    = null;
         if ($element->hasChildren()) {
             $this->isInsideInlineMarkdown = $isInsideInlineMarkdown || RawHtml::putsContentsInline($element, $this->getConfig()->getOption(RawHtml::FLATTENS_TABLE_CELLS) === true);
             foreach ($element->getChildren() as $child) {
                 $this->convertChildren($child);
+                if ($childStartsWithLink === null) {
+                    $childStartsWithLink = $this->outputStartsWithLink;
+                }
             }
 
             $this->isInsideInlineMarkdown = $isInsideInlineMarkdown;
@@ -344,10 +360,20 @@ class HtmlConverter implements HtmlConverterInterface
             }
         }
 
+        // A `!` right before a link would make an image out of it. This is checked here rather than for the link
+        // itself, since only now is it known whether anything output around the link separates the two.
+        // A `[` from anything else, such as text left as it is, was never escaped before either.
+        $startsWithLink = $markdown !== '' && $markdown[0] === '[' && ($converter instanceof LinkConverter || $childStartsWithLink === true);
+        if ($startsWithLink && $element instanceof Element && ! $this->isWhereMarkdownMightNotBeParsed($element, $wasAfterRawHtml)) {
+            $element->escapePrecedingExclamationMark();
+        }
+
         // Create a DOM text node containing the Markdown equivalent of the original node
 
         // Replace the old $node e.g. '<h3>Title</h3>' with the new $markdown_node e.g. '### Title'
         $element->setFinalMarkdown($markdown);
+
+        $this->outputStartsWithLink = $markdown === '' ? null : $startsWithLink;
     }
 
     /**
@@ -428,9 +454,12 @@ class HtmlConverter implements HtmlConverterInterface
         return false;
     }
 
-    private function isWhereMarkdownMightNotBeParsed(ElementInterface $element): bool
+    /**
+     * @param bool|null $isAfterRawHtml Whether what came right before the element is raw HTML, if not the current state
+     */
+    private function isWhereMarkdownMightNotBeParsed(ElementInterface $element, ?bool $isAfterRawHtml = null): bool
     {
-        if ($this->isAfterRawHtml || $this->getConfig()->getOption(RawHtml::KEEPS_ALL_CODE_AS_HTML) === true) {
+        if (($isAfterRawHtml ?? $this->isAfterRawHtml) || $this->getConfig()->getOption(RawHtml::KEEPS_ALL_CODE_AS_HTML) === true) {
             return true;
         }
 

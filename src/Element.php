@@ -104,6 +104,47 @@ class Element implements ElementInterface
     }
 
     /**
+     * Escapes a `!` at the end of what was output for the nearest earlier sibling with any output, unless it is escaped already
+     *
+     * @internal
+     */
+    public function escapePrecedingExclamationMark(): void
+    {
+        $exclamationMark = null;
+        // Only a whole run of backslashes says whether the last one escapes the `!`, and it can span several siblings
+        $backslashes = 0;
+        for ($sibling = $this->node->previousSibling; $sibling !== null; $sibling = $sibling->previousSibling) {
+            if ($sibling->nodeType !== XML_TEXT_NODE) {
+                break;
+            }
+
+            $markdown = $sibling->textContent;
+            if ($exclamationMark === null) {
+                if ($markdown === '') {
+                    continue;
+                }
+
+                if (\substr($markdown, -1) !== '!') {
+                    return;
+                }
+
+                $exclamationMark = $sibling;
+                $markdown        = (string) \substr($markdown, 0, -1);
+            }
+
+            $trimmed      = \rtrim($markdown, '\\');
+            $backslashes += \strlen($markdown) - \strlen($trimmed);
+            if ($trimmed !== '') {
+                break;
+            }
+        }
+
+        if ($exclamationMark !== null && $backslashes % 2 === 0) {
+            $exclamationMark->nodeValue = (string) \substr($exclamationMark->textContent, 0, -1) . '\\!';
+        }
+    }
+
+    /**
      * @internal
      */
     public function hasAttributes(): bool
