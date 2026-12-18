@@ -77,20 +77,24 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
         $tag   = $this->getNormTag($element);
         $value = $element->getValue();
 
+        // Breaks kept as HTML at either end would be next to the delimiters, like whitespace, so they count as it.
+        // They're replaced by as many spaces rather than matched, as a long run of them would run out of the limit.
+        $spaced = \strpos($value, '<br>') === false ? $value : \str_replace('<br>', '    ', $value);
+
         // Delimiters next to any Unicode whitespace, including non-breaking spaces, wouldn't be recognized.
         // Neither match can backtrack through the content, which could otherwise run out of the limit for it.
-        \preg_match('~^\s*+~u', $value, $matches);
+        \preg_match('~^\s*+~u', $spaced, $matches);
         $start = \strlen($matches[0] ?? '');
 
         // The lookbehind keeps the trailing whitespace from being tried at every position within a long run of it
-        if ($start === \strlen($value) || \preg_match('~(?<!\s)\s*+\z~u', $value, $matches, \PREG_OFFSET_CAPTURE, $start) !== 1) {
-            return $value;
+        if ($start === \strlen($spaced) || \preg_match('~(?<!\s)\s*+\z~u', $spaced, $matches, \PREG_OFFSET_CAPTURE, $start) !== 1) {
+            return $start === \strlen($spaced) ? $this->withoutKeptBreaks($element, $value) : $value;
         }
 
         $end      = (int) $matches[0][1];
-        $leading  = \substr($value, 0, $start);
+        $leading  = \substr($spaced, 0, $start);
         $content  = \substr($value, $start, $end - $start);
-        $trailing = \substr($value, $end);
+        $trailing = \substr($spaced, $end);
         if ($content === '') {
             return $value;
         }
@@ -105,6 +109,23 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
         $suffix = $this->getOuterWhitespace($trailing);
 
         return $prefix . $style . $content . $style . $suffix;
+    }
+
+    /**
+     * With nothing but whitespace and breaks kept as HTML in it, there are no delimiters for those to be inside of,
+     * so they're turned back into line breaks, unless they're still inside of other emphasis
+     */
+    private function withoutKeptBreaks(ElementInterface $element, string $value): string
+    {
+        if (\strpos($value, '<br>') === false) {
+            return $value;
+        }
+
+        if (! $element instanceof Element || $element->getLevelsInside($this->getSupportedTags()) > 0) {
+            return $value;
+        }
+
+        return \str_replace('<br>', $this->config->getOption('hard_break') ? "\n" : "  \n", $value);
     }
 
     private function isRemoved(ElementInterface $element): bool
