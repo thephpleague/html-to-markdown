@@ -104,6 +104,31 @@ class Element implements ElementInterface
     }
 
     /**
+     * Escapes a `!` at the end of what was output for the nearest earlier sibling with any output, unless it is escaped already
+     *
+     * @internal
+     */
+    public function escapePrecedingExclamationMark(): void
+    {
+        for ($sibling = $this->node->previousSibling; $sibling !== null; $sibling = $sibling->previousSibling) {
+            if ($sibling->nodeType !== XML_TEXT_NODE) {
+                return;
+            }
+
+            $markdown = $sibling->textContent;
+            if ($markdown === '') {
+                continue;
+            }
+
+            if (\preg_match('~(?<!\\\\)(?:\\\\\\\\)*!\z~', $markdown) === 1) {
+                $sibling->nodeValue = \substr($markdown, 0, -1) . '\\!';
+            }
+
+            return;
+        }
+    }
+
+    /**
      * @internal
      */
     public function hasAttributes(): bool

@@ -344,6 +344,12 @@ class HtmlConverter implements HtmlConverterInterface
             }
         }
 
+        // A `!` right before a link would make an image out of it. This is checked here rather than for the link
+        // itself, since only now is it known whether anything output around the link separates the two.
+        if ($markdown !== '' && $markdown[0] === '[' && $element instanceof Element && ! $this->isInsideHtmlBlock($element)) {
+            $element->escapePrecedingExclamationMark();
+        }
+
         // Create a DOM text node containing the Markdown equivalent of the original node
 
         // Replace the old $node e.g. '<h3>Title</h3>' with the new $markdown_node e.g. '### Title'
@@ -371,6 +377,21 @@ class HtmlConverter implements HtmlConverterInterface
         $converter = $this->environment->getConverterByTag($tag);
 
         return $converter->convert($element);
+    }
+
+    /**
+     * Whether the element is directly inside of a block kept as HTML, where Markdown isn't parsed and a backslash would show
+     */
+    private function isInsideHtmlBlock(ElementInterface $element): bool
+    {
+        $parent = $element->getParent();
+        if ($parent === null) {
+            return false;
+        }
+
+        $converter = $this->environment->getConverterByTag($parent->getTagName());
+
+        return RawHtml::isBlockTag($parent->getTagName()) && $this->isKeptAsHtml($parent, $converter);
     }
 
     private function isRemoved(string $tag): bool
