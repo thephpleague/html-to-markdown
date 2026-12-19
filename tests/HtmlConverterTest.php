@@ -87,6 +87,14 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<h3></h3>', '');
         $this->assertHtmlGivesMarkdown('<h1># Test</h1>', "\# Test\n=======");
         $this->assertHtmlGivesMarkdown('<h1># Test #</h1>', "\# Test #\n=========");
+        $this->assertHtmlGivesMarkdown('<h1>1. Introduction</h1>', "1\\. Introduction\n================");
+        $this->assertHtmlGivesMarkdown('<h2>2) Setup</h2>', "2\\) Setup\n---------");
+        $this->assertHtmlGivesMarkdown('<h2>- Draft</h2>', "\\- Draft\n--------");
+        $this->assertHtmlGivesMarkdown('<h1>+ Plus</h1>', "\\+ Plus\n=======");
+        $this->assertHtmlGivesMarkdown('<h2>---</h2>', "\\---\n----");
+        $this->assertHtmlGivesMarkdown('<h1>Foo<br>1. Bar</h1>', "Foo  \n1\\. Bar\n=============");
+        $this->assertHtmlGivesMarkdown('<h2>1.5 kg</h2>', "1.5 kg\n------");
+        $this->assertHtmlGivesMarkdown('<h1>1. Introduction</h1>', '# 1. Introduction', ['header_style' => 'atx']);
         $this->assertHtmlGivesMarkdown('<h3>Mismatched Tags</h4>', '### Mismatched Tags');
         $this->assertHtmlGivesMarkdown('<h3>C #</h3>', '### C \#');
         $this->assertHtmlGivesMarkdown('<h3>Test ##</h3>', '### Test \##');

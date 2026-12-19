@@ -7,6 +7,7 @@ namespace League\HTMLToMarkdown\Converter;
 use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\ElementInterface;
+use League\HTMLToMarkdown\LineStart;
 
 class HeaderConverter implements ConverterInterface, ConfigurationAwareInterface
 {
@@ -47,6 +48,11 @@ class HeaderConverter implements ConverterInterface, ConfigurationAwareInterface
 
     private function createSetextHeader(int $level, string $content): string
     {
+        // Unlike after the `#` of an ATX heading, the content starts the line, where `1. ` or `- ` would start a list
+        $lines = \preg_split('/\r\n|\r|\n/', $content);
+        \assert($lines !== false);
+        $content = \implode("\n", \array_map([LineStart::class, 'escape'], $lines));
+
         $length    = \function_exists('mb_strlen') ? \mb_strlen($content, 'utf-8') : \strlen($content);
         $underline = $level === 1 ? '=' : '-';
 
