@@ -4,6 +4,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+### Fixed
+
+- Fixed text at the start of a level 1 or 2 heading not being escaped where it looks like a list marker or thematic break, such as `<h2>1. Introduction</h2>`, which made a list item with a horizontal rule after it instead of the heading
+
 ## [5.2.6] - 2026-12-17
 
 ### Fixed
