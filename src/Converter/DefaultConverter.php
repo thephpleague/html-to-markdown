@@ -37,6 +37,10 @@ class DefaultConverter implements ConverterInterface, ConfigurationAwareInterfac
             // Scripts and styles only start an HTML block, but don't break up the text around them.
             $tag = $element->getTagName();
             if (RawHtml::isBlockTag($tag) && ! \in_array($tag, ['script', 'style'], true) && \trim($markdown) !== '') {
+                if ($this->config->getOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN)) {
+                    return \rtrim($markdown) . ($element->getNextSibling() === null ? '' : ' ');
+                }
+
                 return \rtrim($markdown) . "\n\n";
             }
 

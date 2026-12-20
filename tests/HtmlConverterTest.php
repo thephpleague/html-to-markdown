@@ -1279,6 +1279,20 @@ EOT;
         $this->assertHtmlGivesMarkdown('<span>Hello</span><span>World</span>', 'HelloWorld', ['strip_tags' => true]);
     }
 
+    public function testStrippedTableCellsKeepBlockMarkersLiteral(): void
+    {
+        $html = '<table><tr><td>Name</td><td>---</td><td>- item</td><td><span>1. item</span></td><td><hr></td></tr></table>';
+
+        $this->assertHtmlGivesMarkdown($html, "Name\n\n\\---\n\n\\- item\n\n1\\. item\n\n---", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<section>Hello</section>+ item', "Hello\n\n\\+ item", ['strip_tags' => true]);
+    }
+
+    public function testStrippedBlocksInsideLinks(): void
+    {
+        $this->assertHtmlGivesMarkdown('<a href="u"><section>Hello</section>World</a>', '[Hello World](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<a href="u"><section>Hello</section></a>', '[Hello](u)', ['strip_tags' => true]);
+    }
+
     public function testRemoveNodes(): void
     {
         $this->assertHtmlGivesMarkdown('<div>Hello</div><div>World</div>', '', ['remove_nodes' => 'div']);

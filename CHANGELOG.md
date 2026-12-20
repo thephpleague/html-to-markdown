@@ -6,7 +6,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ### Fixed
 
-- Fixed the text of block elements removed with `strip_tags`, such as `<section>` or table cells when `TableConverter` isn't used, running into the text after them. `<td>Name</td><td>Level</td>` became `NameLevel`. Their text is now followed by a blank line, as that of `<div>` already was (#297)
+- Fixed text running together after block elements removed by `strip_tags`, such as adjacent table cells without `TableConverter`. Stripped blocks now separate their text from what follows with a blank line, or a space inside links and other inline Markdown (#297)
 
 ## [5.2.7] - 2026-12-21
 
