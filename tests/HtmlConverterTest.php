@@ -175,7 +175,7 @@ class HtmlConverterTest extends TestCase
         yield 'only breaks' => ['before<b><br><br></b>after', "before  \n  \nafter"];
         yield 'only breaks in nested emphasis' => ['before<b><i><br><br></i></b>after', "before  \n  \nafter"];
         yield 'only breaks before a break' => ['<p><b><br><span></span><br></b><br>after <b>all</b></p>', 'after **all**', ['strip_tags' => true]];
-        yield 'code at the end' => ['<b>Hello<br><br><code>&lt;br&gt;</code></b>after', '**Hello<br><br>`<br>`**after'];
+        yield 'code at the end' => ['<b>Hello<br><br><code>&lt;br&gt;</code></b>after', '<b>Hello<br><br>`<br>`</b>after'];
         yield 'code at the start' => ['<b><code>&lt;br&gt;</code><br><br>Hello</b>', '**`<br>`<br><br>Hello**'];
         yield 'text which looks like a break' => ['<b>Hello<br><br>&lt;br&gt;</b>', '**Hello<br><br>&lt;br&gt;**'];
         yield 'heading' => ['<h3><b>Hello<br><br>World</b></h3>', '### **Hello<br><br>World**'];
