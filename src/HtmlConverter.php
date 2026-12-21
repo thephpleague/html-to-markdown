@@ -138,12 +138,12 @@ class HtmlConverter implements HtmlConverterInterface
         // A converter could convert other HTML with this same instance partway through an element
         $wasInsideInlineMarkdown = $this->isInsideInlineMarkdown;
         $hadOutputBlock          = $this->hasOutputBlock;
-        $containedBlock          = $this->getConfig()->getOption(LineStart::CONTAINS_BLOCK);
+        $wasLeftAsItIs           = $this->getConfig()->getOption(LineStart::IS_LEFT_AS_IT_IS);
 
         $this->isAfterRawHtml         = false;
         $this->isInsideCleanTable     = false;
         $this->isInsideInlineMarkdown = false;
-        $this->getConfig()->setOption(LineStart::CONTAINS_BLOCK, null);
+        $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, null);
 
         $flattensTableCells = ! $this->environment->getConverterByTag('td') instanceof DefaultConverter;
         $this->getConfig()->setOption(RawHtml::FLATTENS_TABLE_CELLS, $flattensTableCells);
@@ -155,7 +155,7 @@ class HtmlConverter implements HtmlConverterInterface
         } finally {
             $this->isInsideInlineMarkdown = $wasInsideInlineMarkdown;
             $this->hasOutputBlock         = $hadOutputBlock;
-            $this->getConfig()->setOption(LineStart::CONTAINS_BLOCK, $containedBlock);
+            $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, $wasLeftAsItIs);
         }
 
         // Store the now-modified DOMDocument as a string
@@ -298,6 +298,8 @@ class HtmlConverter implements HtmlConverterInterface
             $this->isAfterRawHtml = false;
         }
 
+        $startsInRawHtml = $this->isAfterRawHtml;
+
         $isCleanTable = $tag === 'table' && $this->isCleanTable($element, $converter);
         if ($isCleanTable) {
             $this->isInsideCleanTable = true;
@@ -322,22 +324,25 @@ class HtmlConverter implements HtmlConverterInterface
 
         $containsBlock = $this->hasOutputBlock;
 
+        // Escaping would break a block's own Markdown, and would show where Markdown isn't parsed
+        $isLeftAsItIs = $containsBlock || $startsInRawHtml;
+
         // Now that child nodes have been converted, convert the original node.
         // Whatever converter it has, inline code can't be left as Markdown where that might not get parsed.
         if ($tag === 'code' && ! $element->isDescendantOf('pre') && $this->isWhereMarkdownMightNotBeParsed($element)) {
             $markdown = $this->isRemoved($tag) ? '' : RawHtml::fromCode(RawHtml::getCode($element));
         } else {
             $this->getConfig()->setOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN, $isInsideInlineMarkdown);
-            if ($containsBlock) {
-                $this->getConfig()->setOption(LineStart::CONTAINS_BLOCK, true);
+            if ($isLeftAsItIs) {
+                $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, true);
             }
 
             try {
                 $markdown = $this->convertToMarkdown($element);
             } finally {
                 $this->getConfig()->setOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN, null);
-                if ($containsBlock) {
-                    $this->getConfig()->setOption(LineStart::CONTAINS_BLOCK, null);
+                if ($isLeftAsItIs) {
+                    $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, null);
                 }
             }
         }

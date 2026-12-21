@@ -110,6 +110,12 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown("<h1><style>a {}\n- b {}</style></h1>", "<style>a {}\n- b {}</style>\n==========================");
         $this->assertHtmlGivesMarkdown('<h1><div>Foo</div>- Bar</h1>', "\\- Bar\n======", ['remove_nodes' => 'div']);
         $this->assertHtmlGivesMarkdown('<h1><ul><li>Foo</li></ul></h1><h2>- Bar</h2>', "- Foo\n\n\n=======\n\n\\- Bar\n------");
+
+        // A backslash would show where the heading runs on from raw HTML, but not once a blank line has ended that
+        $this->assertHtmlGivesMarkdown('<div><h2>- Draft</h2></div>', "<div>- Draft\n-------\n\n</div>");
+        $this->assertHtmlGivesMarkdown('<section><h2>1. Foo<br>2. Bar</h2></section>', "<section>1. Foo  \n2. Bar\n---------------\n\n</section>");
+        $this->assertHtmlGivesMarkdown('<div><p>Foo</p><h2>- Draft</h2></div>', "<div>Foo\n\n\\- Draft\n--------\n\n</div>");
+        $this->assertHtmlGivesMarkdown('<div><h2>- Draft</h2></div>', "\\- Draft\n--------", ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<h1>1. Introduction</h1>', '# 1. Introduction', ['header_style' => 'atx']);
         $this->assertHtmlGivesMarkdown('<h3>Mismatched Tags</h4>', '### Mismatched Tags');
         $this->assertHtmlGivesMarkdown('<h3>C #</h3>', '### C \#');

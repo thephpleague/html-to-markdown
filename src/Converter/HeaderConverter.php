@@ -32,7 +32,7 @@ class HeaderConverter implements ConverterInterface, ConfigurationAwareInterface
         }
 
         if (($level === 1 || $level === 2) && ! $element->isDescendantOf('blockquote') && $style === self::STYLE_SETEXT) {
-            return $this->createSetextHeader($level, $element->getValue(), $this->config->getOption(LineStart::CONTAINS_BLOCK) === true);
+            return $this->createSetextHeader($level, $element->getValue(), $this->config->getOption(LineStart::IS_LEFT_AS_IT_IS) !== true);
         }
 
         return $this->createAtxHeader($level, $element->getValue());
@@ -46,11 +46,12 @@ class HeaderConverter implements ConverterInterface, ConfigurationAwareInterface
         return ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
     }
 
-    private function createSetextHeader(int $level, string $content, bool $containsBlock): string
+    private function createSetextHeader(int $level, string $content, bool $escapesLines): string
     {
         // Unlike after the `#` of an ATX heading, the content starts the line, where `1. ` or `- ` would start a list.
-        // A list or other block inside the heading has to keep its own markers though.
-        if (! $containsBlock) {
+        // A list or other block inside the heading has to keep its own markers though, and a backslash would show
+        // in an HTML block.
+        if ($escapesLines) {
             $lines = \preg_split('/\r\n|\r|\n/', $content);
             \assert($lines !== false);
 
