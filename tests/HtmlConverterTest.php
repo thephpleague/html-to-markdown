@@ -181,6 +181,7 @@ class HtmlConverterTest extends TestCase
         yield 'preserved comment before a break in nested emphasis' => ['<b>Hello<br><!--x--><i><br></i>World</b>', "**Hello<br><!--x-->  \nWorld**", ['preserve_comments' => true]];
         yield 'break before a dropped comment' => ['<b>Hello<br><!--x-->World</b>', "**Hello  \nWorld**"];
         yield 'break before a comment which is not preserved' => ['<b>Hello<br><!--x-->World</b>', "**Hello  \nWorld**", ['preserve_comments' => ['y']]];
+        yield 'break before a comment which cannot be kept' => ['<b>Hello<br><!--x--y-->World</b>', "**Hello  \nWorld**", ['preserve_comments' => true]];
         yield 'break before a comment preserved by name' => ['<b>Hello<br><!-- y -->World</b>', '**Hello<br><!-- y -->World**', ['preserve_comments' => ['y']]];
         yield 'removed node between breaks' => ['<b>Hello<br><span>x</span><br>World</b>', '**Hello<br><br>World**', ['remove_nodes' => 'span']];
         yield 'removed emphasis between breaks' => ['<b>Hello<br><i>x</i><br>World</b>', '**Hello<br><br>World**', ['remove_nodes' => 'i']];
@@ -288,6 +289,12 @@ class HtmlConverterTest extends TestCase
         yield 'nested' => ['<p><em>foo <strong>bar.</strong></em>baz</p>', '<em>foo <strong>bar.</strong></em>baz'];
         yield 'stripped tags around' => ['<p><b>Note:</b><span>text</span></p>', '**Note:**text', ['strip_tags' => true]];
         yield 'underscores inside a word' => ['<p>foo<em>bar</em>baz <b>a</b>b</p>', 'foo<em>bar</em>baz <b>a</b>b', ['italic_style' => '_', 'bold_style' => '__']];
+        yield 'empty code before text' => ['<p><b>Note:</b><code></code>text</p>', '<b>Note:</b>text'];
+        yield 'empty emphasis of the other kind before text' => ['<p><b>Note:</b><em><code>' . "\n" . '</code></em>text</p>', '<b>Note:</b>text', ['italic_style' => '_']];
+        yield 'dropped comment before text' => ['<p><b>Note:</b><!--drop-->text</p>', '<b>Note:</b>text', ['preserve_comments' => ['keep']]];
+        yield 'comment which cannot be kept before text' => ['<p><b>Note:</b><!--a--b-->text</p>', '<b>Note:</b>text', ['preserve_comments' => true]];
+        yield 'stripped placeholder link after' => ['<p><b>Note:</b><a name="a">text</a></p>', '<b>Note:</b>text', ['strip_placeholder_links' => true]];
+        yield 'inside of a stripped placeholder link' => ['<p>foo<a><em>(bar)</em></a></p>', 'foo<em>(bar)</em>', ['strip_placeholder_links' => true]];
 
         // These are recognized
         yield 'asterisks inside a word' => ['<p>foo<em>bar</em>baz</p>', 'foo*bar*baz'];
@@ -300,6 +307,20 @@ class HtmlConverterTest extends TestCase
         yield 'inside of a link' => ['<p>a<a href="/a"><strong>Note:</strong></a>b</p>', 'a[**Note:**](/a)b'];
         yield 'escaped punctuation' => ['<p>*<em>a*</em>.</p>', '\\**a\\**.'];
         yield 'underscores' => ['<p><em>foo</em>, <b>"bar"</b></p>', '_foo_, __"bar"__', ['italic_style' => '_', 'bold_style' => '__']];
+        yield 'code with only an element in it after' => ['<p><b>Note:</b><code><i></i></code>text</p>', '**Note:**`<i></i>`text'];
+        yield 'emphasis of the other kind after' => ['<p><b>Note:</b><em>text</em></p>', '**Note:**_text_', ['italic_style' => '_']];
+        yield 'whitespace in emphasis of the other kind after' => ['<p><b>Note:</b><em> text</em></p>', '**Note:** _text_', ['italic_style' => '_']];
+        yield 'preserved comment after' => ['<p><b>Note:</b><!-- keep -->text</p>', '**Note:**<!-- keep -->text', ['preserve_comments' => ['keep']]];
+        yield 'placeholder link after' => ['<p><b>Note:</b><a>text</a></p>', '**Note:**<a>text</a>'];
+        yield 'inside of a placeholder link' => ['<p>foo<a><em>(bar)</em></a></p>', 'foo<a>*(bar)*</a>'];
+
+        // Only so many levels are looked through, past which the delimiters are used as before
+        $nested = static function (int $levels, string $content): string {
+            return \str_repeat('<i><b>', $levels) . $content . \str_repeat('</b></i>', $levels);
+        };
+
+        yield 'nested in many levels' => ['<p>x' . $nested(5, '.a.') . '</p>', 'x' . $nested(5, '.a.')];
+        yield 'nested in too many levels' => ['<p>x' . $nested(6, '.a.') . '</p>', 'x' . $nested(5, '***.a.***')];
     }
 
     public function testNesting(): void

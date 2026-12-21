@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace League\HTMLToMarkdown;
 
+use League\HTMLToMarkdown\Converter\CommentConverter;
+
 /**
  * Looks at what's output on either side of an emphasis, which decides whether its delimiters are recognized.
  *
@@ -18,11 +20,17 @@ final class EmphasisNeighbors
     /** How many siblings without any output are looked at before it's taken to be next to nothing */
     private const MAX_STEPS = 100;
 
+    /** How many of those going up a level counts as, since each level of nested emphasis goes up through the rest */
+    private const STEPS_PER_LEVEL = 10;
+
     /** @var Configuration */
     private $config;
 
     /** @var int */
     private $steps = 0;
+
+    /** @var string[]|null */
+    private $tagsToRemove;
 
     public function __construct(Configuration $config)
     {
@@ -82,7 +90,11 @@ final class EmphasisNeighbors
      */
     private function getCharacterBefore(ElementInterface $element, string $delimiter): string
     {
-        for ($node = $element; $node instanceof Element; $node = $node->getParent()) {
+        for ($node = $element; $node instanceof Element; $node = $parent) {
+            if (($this->steps += self::STEPS_PER_LEVEL) > self::MAX_STEPS) {
+                return '';
+            }
+
             foreach ($node->getPrecedingSiblingValues() as $value) {
                 $value = \rtrim($value, $delimiter);
                 if ($value !== '') {
@@ -94,7 +106,8 @@ final class EmphasisNeighbors
                 }
             }
 
-            $character = $this->getCharacterAtEdge($node->getParent(), $delimiter);
+            $parent    = $node->getParent();
+            $character = $this->getCharacterAtEdge($parent, $delimiter);
             if ($character !== null) {
                 return $character;
             }
@@ -108,7 +121,11 @@ final class EmphasisNeighbors
      */
     private function getCharacterAfter(ElementInterface $element, string $delimiter): string
     {
-        for ($node = $element; $node !== null; $node = $node->getParent()) {
+        for ($node = $element; $node !== null; $node = $parent) {
+            if (($this->steps += self::STEPS_PER_LEVEL) > self::MAX_STEPS) {
+                return '';
+            }
+
             for ($sibling = $node->getNextSibling(); $sibling !== null; $sibling = $sibling->getNextSibling()) {
                 $character = $this->getFirstCharacter($sibling, $delimiter);
                 if ($character !== null) {
@@ -116,7 +133,8 @@ final class EmphasisNeighbors
                 }
             }
 
-            $character = $this->getCharacterAtEdge($node->getParent(), $delimiter);
+            $parent    = $node->getParent();
+            $character = $this->getCharacterAtEdge($parent, $delimiter);
             if ($character !== null) {
                 return $character;
             }
@@ -153,31 +171,57 @@ final class EmphasisNeighbors
         }
 
         $tag = $element->getTagName();
-        if (\in_array($tag, \explode(' ', Coerce::toString($this->config->getOption('remove_nodes') ?? '')), true)) {
+        if ($this->tagsToRemove === null) {
+            $this->tagsToRemove = \explode(' ', Coerce::toString($this->config->getOption('remove_nodes') ?? ''));
+        }
+
+        if (\in_array($tag, $this->tagsToRemove, true)) {
             return null;
         }
 
         if ($tag === '#comment') {
-            return (bool) $this->config->getOption('preserve_comments') ? '<' : null;
+            return CommentConverter::isKept($element, $this->config) ? '<' : null;
         }
 
         if ($tag === 'br' || $element->isBlock()) {
             return ' ';
         }
 
-        $character = $this->getDelimiterOf($element, $delimiter);
-        if ($character !== null) {
-            return $character;
+        if ($tag === 'code' && self::isEmptyCode($element)) {
+            return null;
         }
 
-        for ($child = $element->hasChildren() ? $element->getNext() : null; $child !== null; $child = $child->getNextSibling()) {
-            $character = $this->getFirstCharacter($child, $delimiter);
-            if ($character !== null) {
-                return $character;
+        $isEmphasis = \in_array($tag, self::EMPHASIS, true);
+        $own        = $this->getDelimiterOf($element, $delimiter);
+        if ($own !== null && ! $isEmphasis) {
+            return $own;
+        }
+
+        $inner = null;
+        for ($child = $element->hasChildren() ? $element->getNext() : null; $child !== null && $inner === null; $child = $child->getNextSibling()) {
+            $inner = $this->getFirstCharacter($child, $delimiter);
+        }
+
+        // Emphasis has no delimiters without any content, and they go after any whitespace it starts with
+        return $inner === null || $own === null || \preg_match('~^\s~u', $inner) === 1 ? $inner : $own;
+    }
+
+    /**
+     * Whether a code span has no output, which it has with any element inside of it
+     */
+    private static function isEmptyCode(ElementInterface $code): bool
+    {
+        if (\trim($code->getValue(), "\r\n") !== '') {
+            return false;
+        }
+
+        for ($child = $code->hasChildren() ? $code->getNext() : null; $child !== null; $child = $child->getNextSibling()) {
+            if (! $child->isText()) {
+                return false;
             }
         }
 
-        return null;
+        return true;
     }
 
     /**
@@ -193,10 +237,16 @@ final class EmphasisNeighbors
             return $style === '' || $style[0] === $delimiter ? null : $style[0];
         }
 
+        // A link without a destination is either kept as HTML or replaced by its contents
+        if ($tag === 'a' && $element->getAttribute('href') === '' && (bool) $this->config->getOption('strip_placeholder_links')) {
+            return null;
+        }
+
         if ($tag === 'a' || $tag === 'code' || $tag === 'img') {
             return '[';
         }
 
-        return (bool) $this->config->getOption('strip_tags') ? null : '<';
+        // Anything else is kept as HTML, as this isn't used along with strip_tags
+        return '<';
     }
 }
