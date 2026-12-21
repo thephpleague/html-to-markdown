@@ -117,6 +117,13 @@ $cases = [
             return '<p>' . str_repeat('<span>!<a href="u">x</a></span>', $n) . '</p>';
         },
     ],
+    'Exclamation marks before links, each at the start of a stripped tag after whitespace' => [
+        'options' => ['strip_tags' => true],
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<div>' . str_repeat('<i> </i><span>!<a href="u">x</a></span>', $n) . '</div>';
+        },
+    ],
     'Breaks at the end of emphasis, without the PCRE JIT' => [
         // A pattern which takes a step for each break runs out of the backtrack limit at the largest size
         'ini' => ['pcre.jit' => '0'],

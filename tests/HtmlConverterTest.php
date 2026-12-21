@@ -781,6 +781,10 @@ EOT;
         $this->assertHtmlGivesMarkdown('<p><span>Hello!<a href="u">x</a></span></p>', '<span>Hello\\![x](u)</span>');
         $this->assertHtmlGivesMarkdown('<address>Hello!<a href="u">x</a></address>', 'Hello\\![x](u)', ['strip_tags' => true]);
 
+        $this->assertHtmlGivesMarkdown('<p>Hello!<b>removed</b><a href="u">x</a></p>', 'Hello\\![x](u)', ['remove_nodes' => 'b']);
+
+        $this->assertHtmlGivesMarkdown('<table><tr><th>Hi!<a href="u">x</a></th></tr></table>', "| Hi\\![x](u) |\n|---|", [], [new TableConverter()]);
+
         // Something output in between already keeps them apart
         $this->assertHtmlGivesMarkdown('<p><em>Hello!</em><a href="u">x</a></p>', '*Hello!*[x](u)');
         $this->assertHtmlGivesMarkdown('<p>Hello!<!-- c --><a href="u">x</a></p>', 'Hello!<!-- c -->[x](u)', ['preserve_comments' => true]);

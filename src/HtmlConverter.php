@@ -340,6 +340,7 @@ class HtmlConverter implements HtmlConverterInterface
                     $childStartsWithLink = $this->outputStartsWithLink;
                 }
 
+                // Only one child can have this set, as nothing but whitespace is output before it
                 $exclamationMark = $this->leadingExclamationMark ?? $exclamationMark;
             }
 
