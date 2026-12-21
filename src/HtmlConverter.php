@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace League\HTMLToMarkdown;
 
+use League\HTMLToMarkdown\Converter\CodeConverter;
 use League\HTMLToMarkdown\Converter\ConverterInterface;
 use League\HTMLToMarkdown\Converter\DefaultConverter;
 use League\HTMLToMarkdown\Converter\DivConverter;
@@ -255,16 +256,19 @@ class HtmlConverter implements HtmlConverterInterface
             return;
         }
 
-        // Don't convert HTML code inside <code> and <pre> blocks to Markdown - that should stay as HTML
-        // except if the current node is a code tag, which needs to be converted by the CodeConverter.
-        if ($element->isDescendantOf(['pre', 'code']) && $element->getTagName() !== 'code') {
-            return;
-        }
+        // Read highlighted code from the original DOM. Keep explicit removals and custom code converters.
+        if ($element->isDescendantOf(['pre', 'code'])) {
+            if ($element->getTagName() !== 'code') {
+                return;
+            }
 
-        // Code kept as HTML takes the text of any code inside of it as it is.
-        // Anything else inside of code returned above, so only code itself can still be inside of code.
-        if ($element->getTagName() === 'code' && $element->isDescendantOf('code') && ! $element->isDescendantOf('pre') && $this->isWhereMarkdownMightNotBeParsed($element)) {
-            return;
+            if ($element->isDescendantOf('code') && ! $element->isDescendantOf('pre') && $this->isWhereMarkdownMightNotBeParsed($element)) {
+                return;
+            }
+
+            if (! $this->isRemoved('code') && \get_class($this->environment->getConverterByTag('code')) === CodeConverter::class) {
+                return;
+            }
         }
 
         // Give converter a chance to inspect/modify the DOM before children are converted
@@ -291,6 +295,12 @@ class HtmlConverter implements HtmlConverterInterface
             $this->isInsideCleanTable = true;
         }
 
+        // A custom code converter can replace a sole <code> with its own fenced block.
+        $customCode = null;
+        if ($tag === 'pre' && \get_class($this->environment->getConverterByTag('code')) !== CodeConverter::class && ! $this->isRemoved('code')) {
+            $customCode = CodeText::getOnlyCodeChild($element);
+        }
+
         // If the node has children, convert those to Markdown first
         $isInsideInlineMarkdown = $this->isInsideInlineMarkdown;
         if ($element->hasChildren()) {
@@ -309,12 +319,20 @@ class HtmlConverter implements HtmlConverterInterface
         // Now that child nodes have been converted, convert the original node.
         // Whatever converter it has, inline code can't be left as Markdown where that might not get parsed.
         if ($tag === 'code' && ! $element->isDescendantOf('pre') && $this->isWhereMarkdownMightNotBeParsed($element)) {
-            $markdown = $this->isRemoved($tag) ? '' : RawHtml::fromCode(RawHtml::getCode($element));
+            $markdown = $this->isRemoved($tag) ? '' : RawHtml::fromCode(CodeText::inline($element, $this->getConfig()));
         } else {
+            if ($customCode !== null) {
+                $this->getConfig()->setOption(CodeText::CUSTOM_CODE, $customCode);
+            }
+
             $this->getConfig()->setOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN, $isInsideInlineMarkdown);
             try {
                 $markdown = $this->convertToMarkdown($element);
             } finally {
+                if ($customCode !== null) {
+                    $this->getConfig()->setOption(CodeText::CUSTOM_CODE, null);
+                }
+
                 $this->getConfig()->setOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN, null);
             }
         }

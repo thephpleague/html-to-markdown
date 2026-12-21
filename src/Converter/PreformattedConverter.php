@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace League\HTMLToMarkdown\Converter;
 
 use League\HTMLToMarkdown\Backticks;
+use League\HTMLToMarkdown\CodeText;
 use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\ElementInterface;
@@ -22,54 +23,47 @@ class PreformattedConverter implements ConverterInterface, ConfigurationAwareInt
 
     public function convert(ElementInterface $element): string
     {
-        $original   = RawHtml::getContentWithoutTags($element, ['pre']);
-        $preContent = $original;
-        if ($this->config !== null && $this->config->getOption('strip_tags') && \strpos($original, '<') !== false) {
-            $preContent = RawHtml::getContentWithoutTags($element, ['pre'], true);
-        }
-
         if (RawHtml::cannotBeFenced($element, $this->config)) {
-            return RawHtml::fromCode($preContent, 'pre');
+            $text = CodeText::preformatted($element, $this->config);
+            // The HTML parser will discard the first newline immediately after <pre>.
+            if (\substr($text, 0, 1) === "\n") {
+                $text = "\n" . $text;
+            }
+
+            return RawHtml::fromCode($text, 'pre');
         }
 
-        return $this->convertToFencedCodeBlock($preContent, $original) . "\n\n";
+        $custom = $this->config === null ? null : $this->config->getOption(CodeText::CUSTOM_CODE);
+        $code   = CodeText::getOnlyCodeChild($element);
+        $text   = CodeText::preformatted($code ?? $element, $this->config);
+        if ($custom instanceof ElementInterface) {
+            if ($this->isFencedCodeBlock(\trim($text))) {
+                return \trim($text) . "\n\n";
+            }
+
+            $code = $custom;
+        }
+
+        $language = $code === null ? '' : $this->getLanguage($code);
+        $fence    = Backticks::fenceFor($text);
+
+        if ($text !== '' && \substr($text, -1) !== "\n") {
+            $text .= "\n";
+        }
+
+        return $fence . $language . "\n" . $text . $fence . "\n\n";
     }
 
-    private function convertToFencedCodeBlock(string $preContent, string $original): string
+    private function getLanguage(ElementInterface $code): string
     {
-        // Stripping highlighting can expose a leading newline or a literal fenced example.
-        // Only discard a newline or reuse a fence that was already there before stripping.
-        // For raw HTML, the renderer drops the newline immediately after <pre> instead.
-        if (\strspn($original, "\r\n") > 0) {
-            $preContent = \preg_replace('/^(?:\r\n|\r|\n)/', '', $preContent);
-            \assert($preContent !== null);
+        $classes = \preg_split('/\s+/', $code->getAttribute('class'), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        foreach ($classes as $class) {
+            if (\strpos($class, 'language-') === 0) {
+                return \str_replace('`', '', (string) \substr($class, \strlen('language-')));
+            }
         }
 
-        // A nested code tag has already been converted into a fenced code block, so there's nothing more to convert
-        $trimmedContent = \trim($preContent);
-        if ($this->isFencedCodeBlock($trimmedContent) && $trimmedContent === \trim($original)) {
-            return $trimmedContent;
-        }
-
-        // If the execution reaches this point it means it's just a pre tag, with no code tag nested
-
-        // Empty lines are a special case
-        if ($preContent === '') {
-            return "```\n```";
-        }
-
-        // Normalizing new lines
-        $preContent = \preg_replace('/\r\n|\r|\n/', "\n", $preContent);
-        \assert(\is_string($preContent));
-
-        // Ensure there's a newline at the end
-        if (\strrpos($preContent, "\n") !== \strlen($preContent) - \strlen("\n")) {
-            $preContent .= "\n";
-        }
-
-        $fence = Backticks::fenceFor($preContent);
-
-        return $fence . "\n" . $preContent . $fence;
+        return '';
     }
 
     private function isFencedCodeBlock(string $markdown): bool
