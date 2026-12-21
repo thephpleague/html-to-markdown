@@ -88,6 +88,36 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<h3></h3>', '');
         $this->assertHtmlGivesMarkdown('<h1># Test</h1>', "\# Test\n=======");
         $this->assertHtmlGivesMarkdown('<h1># Test #</h1>', "\# Test #\n=========");
+        $this->assertHtmlGivesMarkdown('<h1>1. Introduction</h1>', "1\\. Introduction\n================");
+        $this->assertHtmlGivesMarkdown('<h2>2) Setup</h2>', "2\\) Setup\n---------");
+        $this->assertHtmlGivesMarkdown('<h2>- Draft</h2>', "\\- Draft\n--------");
+        $this->assertHtmlGivesMarkdown('<h1>+ Plus</h1>', "\\+ Plus\n=======");
+        $this->assertHtmlGivesMarkdown('<h2>---</h2>', "\\---\n----");
+        $this->assertHtmlGivesMarkdown('<h1>Foo<br>1. Bar</h1>', "Foo  \n1\\. Bar\n=============");
+        $this->assertHtmlGivesMarkdown('<h2>1.5 kg</h2>', "1.5 kg\n------");
+
+        // A marker is still one after leading spaces
+        $this->assertHtmlGivesMarkdown("<p>Foo</p><h2>\n  1. Introduction\n</h2>", "Foo\n\n 1\\. Introduction \n------------------");
+        $this->assertHtmlGivesMarkdown('<h1>Foo<br>  1. Bar</h1>', "Foo  \n 1\\. Bar\n==============");
+        $this->assertHtmlGivesMarkdown("<h2>\t- Draft</h2><p>Foo</p>", " \\- Draft\n---------\n\nFoo");
+        $this->assertHtmlGivesMarkdown('<h1><span>Foo<br>- Bar</span></h1>', "<span>Foo  \n\\- Bar</span>\n=========================");
+
+        // Blocks inside of a heading keep their own markers
+        $this->assertHtmlGivesMarkdown('<h1><ul><li>Foo</li><li>Bar</li></ul></h1>', "- Foo\n- Bar\n\n\n=============");
+        $this->assertHtmlGivesMarkdown('<h1><ol><li>Foo</li><li>Bar</li></ol></h1>', "1. Foo\n2. Bar\n\n\n===============");
+        $this->assertHtmlGivesMarkdown('<h2><blockquote>Foo</blockquote></h2>', "> Foo\n\n\n-------");
+        $this->assertHtmlGivesMarkdown('<h1><span><ul><li>Foo</li><li>Bar</li></ul></span></h1>', "<span>- Foo\n- Bar\n\n</span>\n==========================");
+        $this->assertHtmlGivesMarkdown('<h1><div>Foo<br>- Bar</div></h1>', "<div>Foo  \n- Bar</div>\n======================");
+        $this->assertHtmlGivesMarkdown("<h1><style>a {}\n- b {}</style></h1>", "<style>a {}\n- b {}</style>\n==========================");
+        $this->assertHtmlGivesMarkdown('<h1><div>Foo</div>- Bar</h1>', "\\- Bar\n======", ['remove_nodes' => 'div']);
+        $this->assertHtmlGivesMarkdown('<h1><ul><li>Foo</li></ul></h1><h2>- Bar</h2>', "- Foo\n\n\n=======\n\n\\- Bar\n------");
+
+        // A backslash would show where the heading runs on from raw HTML, but not once a blank line has ended that
+        $this->assertHtmlGivesMarkdown('<div><h2>- Draft</h2></div>', "<div>- Draft\n-------\n\n</div>");
+        $this->assertHtmlGivesMarkdown('<section><h2>1. Foo<br>2. Bar</h2></section>', "<section>1. Foo  \n2. Bar\n---------------\n\n</section>");
+        $this->assertHtmlGivesMarkdown('<div><p>Foo</p><h2>- Draft</h2></div>', "<div>Foo\n\n\\- Draft\n--------\n\n</div>");
+        $this->assertHtmlGivesMarkdown('<div><h2>- Draft</h2></div>', "\\- Draft\n--------", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<h1>1. Introduction</h1>', '# 1. Introduction', ['header_style' => 'atx']);
         $this->assertHtmlGivesMarkdown('<h3>Mismatched Tags</h4>', '### Mismatched Tags');
         $this->assertHtmlGivesMarkdown('<h3>C #</h3>', '### C \#');
         $this->assertHtmlGivesMarkdown('<h3>Test ##</h3>', '### Test \##');
@@ -145,13 +175,16 @@ class HtmlConverterTest extends TestCase
         yield 'emphasis' => ['<em>Hello<br><br>World</em>', '*Hello<br><br>World*'];
         yield 'three breaks' => ['<b>Hello<br><br><br>World</b>', '**Hello<br><br><br>World**'];
         yield 'single break' => ['<b>Hello<br>World</b>', "**Hello  \nWorld**"];
-        yield 'whitespace between breaks' => ["<b>Hello<br> \t\n<br>World</b>", '**Hello<br> <br>World**'];
+
+        // Older versions of libxml, such as 2.9.4, drop the whitespace here unless it has a character reference
+        yield 'whitespace between breaks' => ["<b>Hello<br>&#32;\t\n<br>World</b>", '**Hello<br> <br>World**'];
         yield 'comment between breaks' => ['<b>Hello<br><!--x--><br>World</b>', '**Hello<br><br>World**'];
         yield 'preserved comments between breaks' => ['<b>Hello<br><!--x--><!--y--><br>World</b>', "**Hello<br><!--x--><!--y-->  \nWorld**", ['preserve_comments' => true]];
         yield 'break before a preserved comment' => ['<b>Hello<br><!--x-->World</b>', '**Hello<br><!--x-->World**', ['preserve_comments' => true]];
         yield 'preserved comment before a break in nested emphasis' => ['<b>Hello<br><!--x--><i><br></i>World</b>', "**Hello<br><!--x-->  \nWorld**", ['preserve_comments' => true]];
         yield 'break before a dropped comment' => ['<b>Hello<br><!--x-->World</b>', "**Hello  \nWorld**"];
         yield 'break before a comment which is not preserved' => ['<b>Hello<br><!--x-->World</b>', "**Hello  \nWorld**", ['preserve_comments' => ['y']]];
+        yield 'break before a comment which cannot be kept' => ['<b>Hello<br><!--x--y-->World</b>', "**Hello  \nWorld**", ['preserve_comments' => true]];
         yield 'break before a comment preserved by name' => ['<b>Hello<br><!-- y -->World</b>', '**Hello<br><!-- y -->World**', ['preserve_comments' => ['y']]];
         yield 'removed node between breaks' => ['<b>Hello<br><span>x</span><br>World</b>', '**Hello<br><br>World**', ['remove_nodes' => 'span']];
         yield 'removed emphasis between breaks' => ['<b>Hello<br><i>x</i><br>World</b>', '**Hello<br><br>World**', ['remove_nodes' => 'i']];
@@ -176,7 +209,7 @@ class HtmlConverterTest extends TestCase
         yield 'only breaks' => ['before<b><br><br></b>after', "before  \n  \nafter"];
         yield 'only breaks in nested emphasis' => ['before<b><i><br><br></i></b>after', "before  \n  \nafter"];
         yield 'only breaks before a break' => ['<p><b><br><span></span><br></b><br>after <b>all</b></p>', 'after **all**', ['strip_tags' => true]];
-        yield 'code at the end' => ['<b>Hello<br><br><code>&lt;br&gt;</code></b>after', '**Hello<br><br>`<br>`**after'];
+        yield 'code at the end' => ['<b>Hello<br><br><code>&lt;br&gt;</code></b>after', '<b>Hello<br><br>`<br>`</b>after'];
         yield 'code at the start' => ['<b><code>&lt;br&gt;</code><br><br>Hello</b>', '**`<br>`<br><br>Hello**'];
         yield 'text which looks like a break' => ['<b>Hello<br><br>&lt;br&gt;</b>', '**Hello<br><br>&lt;br&gt;**'];
         yield 'heading' => ['<h3><b>Hello<br><br>World</b></h3>', '### **Hello<br><br>World**'];
@@ -229,6 +262,73 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<strong>a</strong><b>b</b><strong>c</strong>', '**ac**', ['remove_nodes' => 'b']);
         $this->assertHtmlGivesMarkdown('<b>a</b><strong>b</strong><strong>c</strong>', '**bc**', ['remove_nodes' => 'b']);
         $this->assertHtmlGivesMarkdown('<p><code><b>a</b><b>b</b></code></p>', '`ab`');
+    }
+
+    /**
+     * @dataProvider provideEmphasisNextToText
+     *
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('provideEmphasisNextToText')]
+    public function testEmphasisNextToText(string $html, string $expected, array $options = []): void
+    {
+        $this->assertHtmlGivesMarkdown($html, $expected, $options);
+    }
+
+    /**
+     * @return iterable<string, array<mixed>>
+     */
+    public static function provideEmphasisNextToText(): iterable
+    {
+        yield 'punctuation before text' => ['<p><strong>Note:</strong>text</p>', '<strong>Note:</strong>text'];
+        yield 'punctuation after text' => ['<p>foo<em>(bar)</em></p>', 'foo<em>(bar)</em>'];
+        yield 'symbol after text' => ['<p>Price<b>€5</b></p>', 'Price<b>€5</b>'];
+        yield 'attributes' => ['<p><b style="color: red">Note:</b>text</p>', '<b>Note:</b>text'];
+        yield 'whitespace inside' => ['<p>foo<em>(bar) </em>baz</p>', 'foo<em>(bar)</em> baz'];
+        yield 'line break inside' => ['<p>foo<em><br>(bar)</em>baz</p>', 'foo <em>(bar)</em>baz'];
+        yield 'text in a later element' => ['<p><b>Note:</b><!-- c --><span></span><i>text</i></p>', '**Note:**<span></span>*text*'];
+        yield 'text in another emphasis' => ['<p><strong>Note:</strong><em>text</em></p>', '<strong>Note:</strong>*text*'];
+        yield 'text in an earlier emphasis' => ['<p><em>text</em><strong>(note)</strong></p>', '*text*<strong>(note)</strong>'];
+        yield 'nested' => ['<p><em>foo <strong>bar.</strong></em>baz</p>', '<em>foo <strong>bar.</strong></em>baz'];
+        yield 'stripped tags around' => ['<p><b>Note:</b><span>text</span></p>', '**Note:**text', ['strip_tags' => true]];
+        yield 'underscores inside a word' => ['<p>foo<em>bar</em>baz <b>a</b>b</p>', 'foo<em>bar</em>baz <b>a</b>b', ['italic_style' => '_', 'bold_style' => '__']];
+        yield 'code with empty highlighting before text' => ['<p><b>Note:</b><code><i></i></code>text</p>', '<b>Note:</b>text'];
+        yield 'code with removed text before text' => ['<p><b>Note:</b><code><i>x</i></code>text</p>', '<b>Note:</b>text', ['remove_nodes' => 'i']];
+        yield 'empty code before text' => ['<p><b>Note:</b><code></code>text</p>', '<b>Note:</b>text'];
+        yield 'code with only a comment in it before text' => ['<p><b>Note:</b><code><!-- c --></code>text</p>', '<b>Note:</b>text'];
+        yield 'code with only empty code in it before text' => ['<p><b>Note:</b><code><code></code></code>text</p>', '<b>Note:</b>text'];
+        yield 'empty emphasis of the other kind before text' => ['<p><b>Note:</b><em><code>' . "\n" . '</code></em>text</p>', '<b>Note:</b>text', ['italic_style' => '_']];
+        yield 'dropped comment before text' => ['<p><b>Note:</b><!--drop-->text</p>', '<b>Note:</b>text', ['preserve_comments' => ['keep']]];
+        yield 'comment which cannot be kept before text' => ['<p><b>Note:</b><!--a--b-->text</p>', '<b>Note:</b>text', ['preserve_comments' => true]];
+        yield 'stripped placeholder link after' => ['<p><b>Note:</b><a name="a">text</a></p>', '<b>Note:</b>text', ['strip_placeholder_links' => true]];
+        yield 'inside of a stripped placeholder link' => ['<p>foo<a><em>(bar)</em></a></p>', 'foo<em>(bar)</em>', ['strip_placeholder_links' => true]];
+
+        // These are recognized
+        yield 'asterisks inside a word' => ['<p>foo<em>bar</em>baz</p>', 'foo*bar*baz'];
+        yield 'whitespace before text' => ['<p><strong>Note:</strong> text</p>', '**Note:** text'];
+        yield 'whitespace at the end' => ['<p><strong>Note: </strong>text</p>', '**Note:** text'];
+        yield 'nothing around' => ['<p><strong>Note:</strong></p><p>text</p>', "**Note:**\n\ntext"];
+        yield 'line break after' => ['<p><strong>Note:</strong><br>text</p>', "**Note:**  \ntext"];
+        yield 'punctuation after' => ['<p>(<strong>"a"</strong>)</p>', '(**"a"**)'];
+        yield 'link after' => ['<p><strong>Note:</strong><a href="/a">text</a></p>', '**Note:**[text](/a)'];
+        yield 'inside of a link' => ['<p>a<a href="/a"><strong>Note:</strong></a>b</p>', 'a[**Note:**](/a)b'];
+        yield 'escaped punctuation' => ['<p>*<em>a*</em>.</p>', '\\**a\\**.'];
+        yield 'underscores' => ['<p><em>foo</em>, <b>"bar"</b></p>', '_foo_, __"bar"__', ['italic_style' => '_', 'bold_style' => '__']];
+        yield 'highlighted code after' => ['<p><b>Note:</b><code><i>x</i></code>text</p>', '**Note:**`x`text'];
+        yield 'code with only a break after' => ['<p><b>Note:</b><code><br></code>text</p>', '**Note:**` `text'];
+        yield 'emphasis of the other kind after' => ['<p><b>Note:</b><em>text</em></p>', '**Note:**_text_', ['italic_style' => '_']];
+        yield 'whitespace in emphasis of the other kind after' => ['<p><b>Note:</b><em> text</em></p>', '**Note:** _text_', ['italic_style' => '_']];
+        yield 'preserved comment after' => ['<p><b>Note:</b><!-- keep -->text</p>', '**Note:**<!-- keep -->text', ['preserve_comments' => ['keep']]];
+        yield 'placeholder link after' => ['<p><b>Note:</b><a>text</a></p>', '**Note:**<a>text</a>'];
+        yield 'inside of a placeholder link' => ['<p>foo<a><em>(bar)</em></a></p>', 'foo<a>*(bar)*</a>'];
+
+        // Only so many levels are looked through, past which the delimiters are used as before
+        $nested = static function (int $levels, string $content): string {
+            return \str_repeat('<i><b>', $levels) . $content . \str_repeat('</b></i>', $levels);
+        };
+
+        yield 'nested in many levels' => ['<p>x' . $nested(5, '.a.') . '</p>', 'x' . $nested(5, '.a.')];
+        yield 'nested in too many levels' => ['<p>x' . $nested(6, '.a.') . '</p>', 'x' . $nested(5, '***.a.***')];
     }
 
     public function testNesting(): void

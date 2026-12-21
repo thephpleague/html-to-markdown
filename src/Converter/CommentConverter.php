@@ -21,7 +21,7 @@ class CommentConverter implements ConverterInterface, ConfigurationAwareInterfac
 
     public function convert(ElementInterface $element): string
     {
-        if (! $this->shouldPreserve($element)) {
+        if (! self::isKept($element, $this->config)) {
             return '';
         }
 
@@ -30,10 +30,6 @@ class CommentConverter implements ConverterInterface, ConfigurationAwareInterfac
             return \strpbrk($matches[0], "\r\n") === false ? $matches[0] : ' ';
         }, $element->getValue());
         \assert(\is_string($text));
-
-        if (! self::canBeKept($text)) {
-            return '';
-        }
 
         // A backslash before it would make the whole of it text
         return (PrecedingMarkdown::endsInEscape($element) ? ' ' : '') . '<!--' . $text . '-->';
@@ -48,6 +44,21 @@ class CommentConverter implements ConverterInterface, ConfigurationAwareInterfac
     }
 
     /**
+     * Whether a comment is output, rather than left out
+     *
+     * @internal
+     */
+    public static function isKept(ElementInterface $comment, Configuration $config): bool
+    {
+        $preserve = $config->getOption('preserve_comments');
+        if ($preserve !== true && ! (\is_array($preserve) && \in_array(\trim($comment->getValue()), $preserve, true))) {
+            return false;
+        }
+
+        return self::canBeKept($comment->getValue());
+    }
+
+    /**
      * Whether the text would stay inside of the comment, which browsers or Markdown parsers would otherwise end early,
      * letting the rest of it through as HTML. Older versions of CommonMark don't allow "--" anywhere in it.
      *
@@ -57,21 +68,5 @@ class CommentConverter implements ConverterInterface, ConfigurationAwareInterfac
     private static function canBeKept(string $text): bool
     {
         return \preg_match('/^-?>|--|-\z/', $text) !== 1;
-    }
-
-    private function shouldPreserve(ElementInterface $element): bool
-    {
-        $preserve = $this->config->getOption('preserve_comments');
-        if ($preserve === true) {
-            return true;
-        }
-
-        if (\is_array($preserve)) {
-            $value = \trim($element->getValue());
-
-            return \in_array($value, $preserve, true);
-        }
-
-        return false;
     }
 }
