@@ -174,7 +174,9 @@ class HtmlConverterTest extends TestCase
         yield 'emphasis' => ['<em>Hello<br><br>World</em>', '*Hello<br><br>World*'];
         yield 'three breaks' => ['<b>Hello<br><br><br>World</b>', '**Hello<br><br><br>World**'];
         yield 'single break' => ['<b>Hello<br>World</b>', "**Hello  \nWorld**"];
-        yield 'whitespace between breaks' => ["<b>Hello<br> \t\n<br>World</b>", '**Hello<br> <br>World**'];
+
+        // Older versions of libxml, such as 2.9.4, drop the whitespace here unless it has a character reference
+        yield 'whitespace between breaks' => ["<b>Hello<br>&#32;\t\n<br>World</b>", '**Hello<br> <br>World**'];
         yield 'comment between breaks' => ['<b>Hello<br><!--x--><br>World</b>', '**Hello<br><br>World**'];
         yield 'preserved comments between breaks' => ['<b>Hello<br><!--x--><!--y--><br>World</b>', "**Hello<br><!--x--><!--y-->  \nWorld**", ['preserve_comments' => true]];
         yield 'break before a preserved comment' => ['<b>Hello<br><!--x-->World</b>', '**Hello<br><!--x-->World**', ['preserve_comments' => true]];
