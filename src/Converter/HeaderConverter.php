@@ -32,7 +32,7 @@ class HeaderConverter implements ConverterInterface, ConfigurationAwareInterface
         }
 
         if (($level === 1 || $level === 2) && ! $element->isDescendantOf('blockquote') && $style === self::STYLE_SETEXT) {
-            return $this->createSetextHeader($level, $element->getValue());
+            return $this->createSetextHeader($level, $element->getValue(), $this->config->getOption(LineStart::CONTAINS_BLOCK) === true);
         }
 
         return $this->createAtxHeader($level, $element->getValue());
@@ -46,12 +46,22 @@ class HeaderConverter implements ConverterInterface, ConfigurationAwareInterface
         return ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
     }
 
-    private function createSetextHeader(int $level, string $content): string
+    private function createSetextHeader(int $level, string $content, bool $containsBlock): string
     {
-        // Unlike after the `#` of an ATX heading, the content starts the line, where `1. ` or `- ` would start a list
-        $lines = \preg_split('/\r\n|\r|\n/', $content);
-        \assert($lines !== false);
-        $content = \implode("\n", \array_map([LineStart::class, 'escape'], $lines));
+        // Unlike after the `#` of an ATX heading, the content starts the line, where `1. ` or `- ` would start a list.
+        // A list or other block inside the heading has to keep its own markers though.
+        if (! $containsBlock) {
+            $lines = \preg_split('/\r\n|\r|\n/', $content);
+            \assert($lines !== false);
+
+            foreach ($lines as $i => $line) {
+                // A marker is still one after leading spaces
+                $trimmed   = \ltrim($line, ' ');
+                $lines[$i] = \str_repeat(' ', \strlen($line) - \strlen($trimmed)) . LineStart::escape($trimmed);
+            }
+
+            $content = \implode("\n", $lines);
+        }
 
         $length    = \function_exists('mb_strlen') ? \mb_strlen($content, 'utf-8') : \strlen($content);
         $underline = $level === 1 ? '=' : '-';

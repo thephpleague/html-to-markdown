@@ -53,6 +53,13 @@ class HtmlConverter implements HtmlConverterInterface
     private $isInsideInlineMarkdown = false;
 
     /**
+     * Whether a block-level element has been output inside of the parent of the element being converted, at any depth
+     *
+     * @var bool
+     */
+    private $hasOutputBlock = false;
+
+    /**
      * Constructor
      *
      * @param Environment|array<string, mixed> $options Environment object or configuration options
@@ -130,10 +137,13 @@ class HtmlConverter implements HtmlConverterInterface
 
         // A converter could convert other HTML with this same instance partway through an element
         $wasInsideInlineMarkdown = $this->isInsideInlineMarkdown;
+        $hadOutputBlock          = $this->hasOutputBlock;
+        $containedBlock          = $this->getConfig()->getOption(LineStart::CONTAINS_BLOCK);
 
         $this->isAfterRawHtml         = false;
         $this->isInsideCleanTable     = false;
         $this->isInsideInlineMarkdown = false;
+        $this->getConfig()->setOption(LineStart::CONTAINS_BLOCK, null);
 
         $flattensTableCells = ! $this->environment->getConverterByTag('td') instanceof DefaultConverter;
         $this->getConfig()->setOption(RawHtml::FLATTENS_TABLE_CELLS, $flattensTableCells);
@@ -144,6 +154,8 @@ class HtmlConverter implements HtmlConverterInterface
             $this->convertChildren($rootElement);
         } finally {
             $this->isInsideInlineMarkdown = $wasInsideInlineMarkdown;
+            $this->hasOutputBlock         = $hadOutputBlock;
+            $this->getConfig()->setOption(LineStart::CONTAINS_BLOCK, $containedBlock);
         }
 
         // Store the now-modified DOMDocument as a string
@@ -293,6 +305,8 @@ class HtmlConverter implements HtmlConverterInterface
 
         // If the node has children, convert those to Markdown first
         $isInsideInlineMarkdown = $this->isInsideInlineMarkdown;
+        $hadOutputBlock         = $this->hasOutputBlock;
+        $this->hasOutputBlock   = false;
         if ($element->hasChildren()) {
             $this->isInsideInlineMarkdown = $isInsideInlineMarkdown || RawHtml::putsContentsInline($element, $this->getConfig()->getOption(RawHtml::FLATTENS_TABLE_CELLS) === true);
             foreach ($element->getChildren() as $child) {
@@ -306,18 +320,30 @@ class HtmlConverter implements HtmlConverterInterface
             $this->isInsideCleanTable = false;
         }
 
+        $containsBlock = $this->hasOutputBlock;
+
         // Now that child nodes have been converted, convert the original node.
         // Whatever converter it has, inline code can't be left as Markdown where that might not get parsed.
         if ($tag === 'code' && ! $element->isDescendantOf('pre') && $this->isWhereMarkdownMightNotBeParsed($element)) {
             $markdown = $this->isRemoved($tag) ? '' : RawHtml::fromCode(RawHtml::getCode($element));
         } else {
             $this->getConfig()->setOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN, $isInsideInlineMarkdown);
+            if ($containsBlock) {
+                $this->getConfig()->setOption(LineStart::CONTAINS_BLOCK, true);
+            }
+
             try {
                 $markdown = $this->convertToMarkdown($element);
             } finally {
                 $this->getConfig()->setOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN, null);
+                if ($containsBlock) {
+                    $this->getConfig()->setOption(LineStart::CONTAINS_BLOCK, null);
+                }
             }
         }
+
+        // Text is by far the most common node, so it's ruled out before the tag is looked up
+        $this->hasOutputBlock = $hadOutputBlock || ($markdown !== '' && ($containsBlock || ($tag[0] !== '#' && RawHtml::isBlockTag($tag))));
 
         if ($startsHtmlBlock) {
             // Its closing tag can start one too
