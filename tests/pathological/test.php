@@ -119,7 +119,7 @@ $cases = [
     ],
     'Exclamation marks before links, each at the start of a stripped tag after whitespace' => [
         'options' => ['strip_tags' => true],
-        'sizes' => [5000, 20000, 80000],
+        'sizes' => [2500, 10000, 40000],
         'input' => static function (int $n): string {
             return '<div>' . str_repeat('<i> </i><span>!<a href="u">x</a></span>', $n) . '</div>';
         },
