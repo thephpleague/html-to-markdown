@@ -792,9 +792,10 @@ class HtmlConverter implements HtmlConverterInterface
 
     private function followsBlankLine(ElementInterface $element): bool
     {
-        $node = $element;
+        $siblings = 0;
+        $node     = $element;
         while (true) {
-            $end = PrecedingMarkdown::getEndOfSiblings($node);
+            $end = PrecedingMarkdown::getEndOfSiblings($node, $siblings);
             if ($end !== '') {
                 return $end === "\n\n";
             }

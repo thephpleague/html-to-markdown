@@ -153,6 +153,46 @@ $cases = [
             return str_repeat('<p><b>' . $levels . '<br><br>a' . str_repeat('</span>', 200) . '</b></p>', (int) ($n / 200));
         },
     ],
+    'Removed code spans' => [
+        'options' => ['remove_nodes' => 'b'],
+        'sizes' => [2500, 10000, 40000],
+        'input' => static function (int $n): string {
+            return '<p>' . str_repeat('<b><code>x</code></b>', $n) . '</p>';
+        },
+    ],
+    'Comments in captions' => [
+        'extension' => 'table',
+        'options' => ['preserve_comments' => true],
+        'sizes' => [2500, 10000, 40000],
+        'input' => static function (int $n): string {
+            return '<table>' . str_repeat('<caption><!--x--></caption>', $n) . '<tr><td>a</td></tr></table>';
+        },
+    ],
+    'Empty paragraphs at every level of stripped tags' => [
+        'options' => ['strip_tags' => true],
+        'sizes' => [6, 24, 96],
+        'input' => static function (int $n): string {
+            return str_repeat(str_repeat('<p></p>', $n) . '<section>', 200) . str_repeat('</section>', 200);
+        },
+    ],
+    'Empty lists at every level' => [
+        'sizes' => [6, 24, 96],
+        'input' => static function (int $n): string {
+            return str_repeat(str_repeat('<ul><p></p></ul>', $n) . '<div>', 200) . str_repeat('</div>', 200);
+        },
+    ],
+    'Empty lists at every level of a list item' => [
+        'sizes' => [6, 24, 96],
+        'input' => static function (int $n): string {
+            return '<ul><li>' . str_repeat(str_repeat('<ul><p></p></ul>', $n) . '<div>', 200) . str_repeat('</div>', 200) . '</li></ul>';
+        },
+    ],
+    'Empty lists after a large sibling in a list item' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<ul><li><b>' . str_repeat('<br>', 4 * $n) . '</b><div>' . str_repeat('<ul><p></p></ul>', $n) . '</div></li></ul>';
+        },
+    ],
     'Breaks at the end of emphasis, without the PCRE JIT' => [
         // A pattern which takes a step for each break runs out of the backtrack limit at the largest size
         'ini' => ['pcre.jit' => '0'],

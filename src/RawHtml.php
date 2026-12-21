@@ -137,9 +137,19 @@ final class RawHtml
 
     private static function startsListItem(ElementInterface $element): bool
     {
+        if (! $element->isDescendantOf('li')) {
+            return false;
+        }
+
+        $siblings = 0;
         for ($node = $element; ($parent = $node->getParent()) !== null; $node = $parent) {
-            if (PrecedingMarkdown::hasContent($node)) {
+            if (PrecedingMarkdown::hasContent($node, $siblings)) {
                 return false;
+            }
+
+            // Code is only sure to stay code when it isn't fenced, so that's what an unknown position has to lead to
+            if ($siblings > PrecedingMarkdown::MAX_SIBLINGS) {
+                return true;
             }
 
             if ($parent->getTagName() === 'li') {

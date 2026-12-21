@@ -1520,6 +1520,41 @@ EOT;
         $this->assertHtmlGivesMarkdown('<p><code>~~~</code></p>', '`~~~`');
     }
 
+    public function testLongRunsOfEmptySiblings(): void
+    {
+        $nest = static function (int $empty, string $html): string {
+            return \str_repeat(\str_repeat('<p></p>', $empty) . '<section>', 5) . $html . \str_repeat('</section>', 5);
+        };
+
+        // What comes before is found up to a limit
+        $empty = \str_repeat('<span></span>', 100);
+        $this->assertHtmlGivesMarkdown('<p>a' . $empty . '<code>x</code></p>', 'a`x`', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<p>a\\' . $empty . '<!--c--></p>', 'a\\\\<!--c-->', ['strip_tags' => true, 'preserve_comments' => true]);
+        $this->assertHtmlGivesMarkdown('a<div>' . $nest(20, '<p>b</p>') . '</div>', "a\n\nb", ['strip_tags' => true]);
+
+        // Past it, code and comments are kept apart from a backslash which could be there
+        $empty .= '<span></span>';
+        $this->assertHtmlGivesMarkdown('<p>a' . $empty . '<code>x</code></p>', 'a `x`', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<p>a\\' . $empty . '<!--c--></p>', 'a\\\\ <!--c-->', ['strip_tags' => true, 'preserve_comments' => true]);
+
+        // Each comment leaves an empty sibling between the backslashes
+        foreach ([50, 51, 52] as $count) {
+            $run = \str_repeat('\\<!---->', $count);
+            $this->assertHtmlGivesMarkdown('<p>' . $run . '<code>x</code></p>', \str_repeat('\\\\', $count) . ($count > 50 ? ' ' : '') . '`x`');
+        }
+
+        // The limit is for every level taken together
+        $this->assertHtmlGivesMarkdown('a<div>' . $nest(30, '<p>b</p>') . '</div>', "a\n\n\n\nb", ['strip_tags' => true]);
+
+        $list = '<ul><li><pre>&lt;b&gt;</pre></li></ul>';
+        $this->assertHtmlGivesMarkdown($nest(30, $list), "- ```\n    <b>\n    ```", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<ul><li>a' . $nest(10, $list) . '</li></ul>', "- a\n    \n    \n    - ```\n        <b>\n        ```", ['strip_tags' => true]);
+
+        // Code in a list which might share its line with the item around it can't rely on a fence
+        $this->assertHtmlGivesMarkdown('<ul><li>a<section>' . \str_repeat('<p></p>', 101) . $list . '</section></li></ul>', "- a\n    \n    \n    - <pre>&#60;b&#62;</pre>", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<ul><li>a' . $nest(30, $list) . '</li></ul>', "- a\n    \n    \n    - <pre>&#60;b&#62;</pre>", ['strip_tags' => true]);
+    }
+
     public function testInstatiationWithEnvironment(): void
     {
         $markdown = new HtmlConverter(new Environment([]));
