@@ -534,8 +534,8 @@ class HtmlConverterTest extends TestCase
 
     public function testListItemsAreNumberedByWhatWasOutputBeforeThem(): void
     {
-        $this->assertHtmlGivesMarkdown('<ol><!-- c --><li>A</li><span></span><li>B</li>text<li>C</li></ol>', "1. A\n<span></span>3. B\ntext5. C");
-        $this->assertHtmlGivesMarkdown('<ol><li>A</li><em>x</em><li>B</li><em>y</em><li>C</li></ol>', "1. A\n*x*3. B\n*y*5. C");
+        $this->assertHtmlGivesMarkdown('<ol><!-- c --><li>A</li><span></span><li>B</li>text<li>C</li></ol>', "1. A\n<span></span>\n\n3. B\ntext\n\n5. C");
+        $this->assertHtmlGivesMarkdown('<ol><li>A</li><em>x</em><li>B</li><em>y</em><li>C</li></ol>', "1. A\n*x*\n\n3. B\n*y*\n\n5. C");
         $this->assertHtmlGivesMarkdown('<ol><li>A</li><em>x</em><li>B</li><em>y</em><li>C</li></ol>', "1. A\n2. B\n3. C", ['remove_nodes' => 'em']);
         $this->assertHtmlGivesMarkdown("<ol>\n<li>A</li>\n\n<li>B<ol><li>N1</li> <li>N2</li></ol></li>\n<li>C</li></ol>", "1. A\n2. B\n    1. N1\n    2. N2\n3. C");
         $this->assertHtmlGivesMarkdown('<ul><li>A<ul><li>N1</li><li>N2</li></ul></li><li>B</li></ul><ul><li>C</li><li>D</li></ul>', "- A\n    * N1\n    * N2\n- B\n\n* C\n* D", ['list_item_style_alternate' => '*']);
@@ -1553,6 +1553,62 @@ EOT;
         // Code in a list which might share its line with the item around it can't rely on a fence
         $this->assertHtmlGivesMarkdown('<ul><li>a<section>' . \str_repeat('<p></p>', 101) . $list . '</section></li></ul>', "- a\n    \n    \n    - <pre>&#60;b&#62;</pre>", ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<ul><li>a' . $nest(30, $list) . '</li></ul>', "- a\n    \n    \n    - <pre>&#60;b&#62;</pre>", ['strip_tags' => true]);
+    }
+
+    public function testListItemsAfterOtherContentInTheList(): void
+    {
+        $pre  = '<li><pre>&lt;b&gt;</pre></li></ul>';
+        $code = '<li><code>&lt;b&gt;</code></li></ul>';
+
+        // The item would otherwise be in the same paragraph or HTML block, where its code might not be parsed as code
+        $this->assertHtmlGivesMarkdown('<ul><li>a</li>b' . $pre, "- a\nb\n\n- ```\n    <b>\n    ```");
+        $this->assertHtmlGivesMarkdown('<ul><li>a</li>b<i></i> <!----> <i></i>' . $code, "- a\nb  \n\n- `<b>`");
+        $this->assertHtmlGivesMarkdown('<ul><div>a</div>' . $code, "<div>a</div>\n\n- `<b>`");
+        $this->assertHtmlGivesMarkdown('<ul><div>a</div><li>b</li>' . $code, "<div>a</div>\n\n- b\n- `<b>`");
+        $this->assertHtmlGivesMarkdown('<ul><div>a</div><br>' . $code, "<div>a</div>  \n\n- `<b>`");
+        $this->assertHtmlGivesMarkdown('<ol>a<br><li><pre>&lt;b&gt;</pre></li></ol>', "a  \n\n2. ```\n    <b>\n    ```");
+        $this->assertHtmlGivesMarkdown('<ol>a<li>b</li><li><pre>&lt;b&gt;</pre></li></ol>', "a\n\n2. b\n3. ```\n    <b>\n    ```");
+        $this->assertHtmlGivesMarkdown('<ul><b>a</b><li>b<p>c</p></li><li>d<blockquote>e</blockquote></li></ul>', "**a**\n\n- b\n    \n    c\n- d\n    \n    > e");
+
+        // There's already one after some of it
+        $this->assertHtmlGivesMarkdown('<ul><div>a</div><p>b</p>' . $code, "<div>a</div>b\n\n- `<b>`");
+        $this->assertHtmlGivesMarkdown('<ul>a<ul><li>b</li></ul>' . $code, "a\n\n- b\n\n- `<b>`");
+
+        // It's still found after a long run of siblings without any output
+        foreach ([99, 100, 101, 102] as $count) {
+            $empty = \str_repeat('<!---->', $count);
+            $this->assertHtmlGivesMarkdown('<ul><li>a</li>b' . $empty . $pre, "- a\nb\n\n- ```\n    <b>\n    ```");
+            $this->assertHtmlGivesMarkdown('<ul><div>a</div>' . $empty . $code, "<div>a</div>\n\n- `<b>`");
+        }
+
+        // Nothing can be put before an item where everything has to stay on one line
+        $this->assertHtmlGivesMarkdown('<p><a href="u"><ul>a<li><pre>&lt;b&gt;</pre></li></ul></a></p>', '[a- <pre>&#60;b&#62;</pre>](u)');
+
+        // A comment only affects what's on the same line
+        $this->assertHtmlGivesMarkdown('<ul><li>a</li><!--b--><li><pre>&lt;b&gt;</pre></li>' . $pre, "- a\n<!--b-->- <pre>&#60;b&#62;</pre>\n- ```\n    <b>\n    ```", ['preserve_comments' => true]);
+    }
+
+    public function testNestedOrderedListWhichCannotInterruptAParagraph(): void
+    {
+        $pre = '<li><pre>&lt;b&gt;</pre></li></ol></li></ul>';
+
+        $this->assertHtmlGivesMarkdown('<ul><li>a<ol>' . $pre, "- a\n    1. ```\n        <b>\n        ```");
+        $this->assertHtmlGivesMarkdown('<ul><li>a<ol start="2">' . $pre, "- a\n    \n    2. ```\n        <b>\n        ```");
+        $this->assertHtmlGivesMarkdown('<ul><li>a<ol start="0">' . $pre, "- a\n    \n    0. ```\n        <b>\n        ```");
+        $this->assertHtmlGivesMarkdown('<ul><li>a<ol><li></li>' . $pre, "- a\n    \n    1. \n    2. ```\n        <b>\n        ```");
+        $this->assertHtmlGivesMarkdown('<ul><li><p>a</p><ol start="2">' . $pre, "- a\n    \n    2. ```\n        <b>\n        ```");
+    }
+
+    public function testCommentsBetweenListItems(): void
+    {
+        $html = "<ul>\n  <li>a</li>\n  <!-- b -->\n  <li>c</li>\n  <!-- d -->\n  <!-- e -->\n  <li><pre>f</pre></li>\n</ul>";
+        $this->assertHtmlGivesMarkdown($html, "- a\n- c\n- ```\n    f\n    ```");
+
+        $this->assertHtmlGivesMarkdown("<ul>\n  <!-- a -->\n  <li>b</li>\n</ul>", '- b');
+
+        // Spaces between anything else still keep it apart
+        $this->assertHtmlGivesMarkdown('<ul><b>a</b> <i>b</i></ul>', '**a** *b*');
+        $this->assertHtmlGivesMarkdown('<ul><li>a<ul><b></b> <i>b</i></ul></li></ul>', '- a *b*');
     }
 
     public function testInstatiationWithEnvironment(): void

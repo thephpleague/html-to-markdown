@@ -193,6 +193,12 @@ $cases = [
             return '<ul><li><b>' . str_repeat('<br>', 4 * $n) . '</b><div>' . str_repeat('<ul><p></p></ul>', $n) . '</div></li></ul>';
         },
     ],
+    'Whitespace between list items' => [
+        'sizes' => [2500, 10000, 40000],
+        'input' => static function (int $n): string {
+            return '<ol><li>a</li>' . str_repeat(' <!---->', $n) . str_repeat('<li></li> <!---->', $n) . '</ol>';
+        },
+    ],
     'Breaks at the end of emphasis, without the PCRE JIT' => [
         // A pattern which takes a step for each break runs out of the backtrack limit at the largest size
         'ini' => ['pcre.jit' => '0'],

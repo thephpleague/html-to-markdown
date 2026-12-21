@@ -93,8 +93,10 @@ final class RawHtml
 
     /**
      * Whether the element puts its own contents on the line it starts on, regardless of what's around it
+     *
+     * @param bool $getsBlankLine Whether a blank line is put before the element if it's a list item
      */
-    public static function putsContentsInline(ElementInterface $node, bool $flattensTableCells): bool
+    public static function putsContentsInline(ElementInterface $node, bool $flattensTableCells, bool $getsBlankLine = false): bool
     {
         $tag = $node->getTagName();
 
@@ -117,7 +119,7 @@ final class RawHtml
         }
 
         // Nor is one which follows something other than a list item
-        if ($tag === 'li' && ! self::startsLine($node)) {
+        if ($tag === 'li' && ! $getsBlankLine && ! self::startsLine($node)) {
             return true;
         }
 
@@ -130,9 +132,10 @@ final class RawHtml
      */
     public static function startsLine(ElementInterface $listItem): bool
     {
+        // Giving up on a long run of empty siblings gives spaces, as whatever is before them could be on the same line
         $end = PrecedingMarkdown::getEndOfSiblings($listItem);
 
-        return \trim($end, " \t") === '' || \substr($end, -1) === "\n";
+        return $end === '' || \substr($end, -1) === "\n";
     }
 
     private static function startsListItem(ElementInterface $element): bool

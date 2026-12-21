@@ -60,6 +60,17 @@ class HtmlConverter implements HtmlConverterInterface
     private $hasOutputBlock = false;
 
     /**
+     * Whether anything other than list items has been output directly inside of the parent of the element being
+     * converted, without a blank line after it
+     *
+     * A list item after it can be a part of the same paragraph or HTML block, even at the start of a line, so it gets
+     * a blank line before it.
+     *
+     * @var bool
+     */
+    private $followsOtherListContent = false;
+
+    /**
      * Constructor
      *
      * @param Environment|array<string, mixed> $options Environment object or configuration options
@@ -138,11 +149,13 @@ class HtmlConverter implements HtmlConverterInterface
         // A converter could convert other HTML with this same instance partway through an element
         $wasInsideInlineMarkdown = $this->isInsideInlineMarkdown;
         $hadOutputBlock          = $this->hasOutputBlock;
+        $followedOtherContent    = $this->followsOtherListContent;
         $wasLeftAsItIs           = $this->getConfig()->getOption(LineStart::IS_LEFT_AS_IT_IS);
 
-        $this->isAfterRawHtml         = false;
-        $this->isInsideCleanTable     = false;
-        $this->isInsideInlineMarkdown = false;
+        $this->isAfterRawHtml          = false;
+        $this->isInsideCleanTable      = false;
+        $this->isInsideInlineMarkdown  = false;
+        $this->followsOtherListContent = false;
         $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, null);
 
         $flattensTableCells = ! $this->environment->getConverterByTag('td') instanceof DefaultConverter;
@@ -153,8 +166,9 @@ class HtmlConverter implements HtmlConverterInterface
         try {
             $this->convertChildren($rootElement);
         } finally {
-            $this->isInsideInlineMarkdown = $wasInsideInlineMarkdown;
-            $this->hasOutputBlock         = $hadOutputBlock;
+            $this->isInsideInlineMarkdown  = $wasInsideInlineMarkdown;
+            $this->hasOutputBlock          = $hadOutputBlock;
+            $this->followsOtherListContent = $followedOtherContent;
             $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, $wasLeftAsItIs);
         }
 
@@ -412,17 +426,21 @@ class HtmlConverter implements HtmlConverterInterface
         }
 
         // If the node has children, convert those to Markdown first
-        $isInsideInlineMarkdown = $this->isInsideInlineMarkdown;
-        $hadOutputBlock         = $this->hasOutputBlock;
-        $this->hasOutputBlock   = false;
+        $isInsideInlineMarkdown        = $this->isInsideInlineMarkdown;
+        $hadOutputBlock                = $this->hasOutputBlock;
+        $followsOtherListContent       = $this->followsOtherListContent;
+        $this->hasOutputBlock          = false;
+        $this->followsOtherListContent = false;
         if ($element->hasChildren()) {
-            $this->isInsideInlineMarkdown = $isInsideInlineMarkdown || RawHtml::putsContentsInline($element, $this->getConfig()->getOption(RawHtml::FLATTENS_TABLE_CELLS) === true);
+            $this->isInsideInlineMarkdown = $isInsideInlineMarkdown || RawHtml::putsContentsInline($element, $this->getConfig()->getOption(RawHtml::FLATTENS_TABLE_CELLS) === true, $followsOtherListContent);
             foreach ($element->getChildren() as $child) {
                 $this->convertChildren($child);
             }
 
             $this->isInsideInlineMarkdown = $isInsideInlineMarkdown;
         }
+
+        $this->followsOtherListContent = $followsOtherListContent;
 
         if ($isCleanTable) {
             $this->isInsideCleanTable = false;
@@ -471,6 +489,17 @@ class HtmlConverter implements HtmlConverterInterface
         if ($this->isRemoved($tag)) {
             $this->isAfterRawHtml = $wasAfterRawHtml;
         }
+
+        // After a paragraph, only a number of 1 with something after it can start a list
+        if ($leadingBlankLine === '' && $tag === 'ol' && ! $isInsideInlineMarkdown && ! $converter instanceof DefaultConverter && \preg_match('~^\s*+1\. \S~', $markdown) !== 1) {
+            $leadingBlankLine = $this->getMissingBlankLine($element);
+            if ($leadingBlankLine !== '' && \strpos($markdown, "\n") === 0) {
+                // The first item of a nested list already ends the line before it
+                $leadingBlankLine = \substr($leadingBlankLine, 1);
+            }
+        }
+
+        $this->followsOtherListContent = $this->isFollowedAsOtherListContent($element, $converter, $markdown);
 
         if ($markdown !== '') {
             $markdown = $leadingBlankLine . $markdown;
@@ -711,7 +740,7 @@ class HtmlConverter implements HtmlConverterInterface
             case 'li':
                 $parent = $element->getParent();
 
-                return $parent !== null && \in_array($parent->getTagName(), ['ol', 'ul'], true) && RawHtml::startsLine($element);
+                return $parent !== null && \in_array($parent->getTagName(), ['ol', 'ul'], true) && ($this->followsOtherListContent || RawHtml::startsLine($element));
             case 'h1':
             case 'h2':
             case 'h3':
@@ -740,7 +769,7 @@ class HtmlConverter implements HtmlConverterInterface
             return '';
         }
 
-        if (! $isParagraphLike && ! \in_array($tag, ['blockquote', 'ol', 'pre', 'table', 'ul'], true) && ! $this->isOutsideOfItsContainer($element, $converter)) {
+        if (! $isParagraphLike && ! \in_array($tag, ['blockquote', 'ol', 'pre', 'table', 'ul'], true) && ! ($tag === 'li' && $this->followsOtherListContent) && ! $this->isOutsideOfItsContainer($element, $converter)) {
             return '';
         }
 
@@ -750,12 +779,38 @@ class HtmlConverter implements HtmlConverterInterface
 
         // A list inside of another is already put on a line of its own, which is enough to continue the outer one
         $parent   = $element->getParent();
-        $isNested = $parent !== null && ($parent->getTagName() === 'li' || (\in_array($parent->getTagName(), ['ol', 'ul'], true) && RawHtml::startsLine($element)));
+        $isNested = $parent !== null && ($parent->getTagName() === 'li' || (\in_array($parent->getTagName(), ['ol', 'ul'], true) && ! $this->followsOtherListContent && RawHtml::startsLine($element)));
         if (! $this->isAfterRawHtml && \in_array($tag, ['ol', 'ul', 'li', 'tr'], true) && $isNested) {
             return '';
         }
 
+        return $this->getMissingBlankLine($element);
+    }
+
+    private function getMissingBlankLine(ElementInterface $element): string
+    {
+        if ($this->followsBlankLine($element)) {
+            return '';
+        }
+
         return \substr(PrecedingMarkdown::getEndOfSiblings($element), -1) === "\n" ? "\n" : "\n\n";
+    }
+
+    /**
+     * Whether what comes after the element in its parent follows something other than list items without a blank line
+     */
+    private function isFollowedAsOtherListContent(ElementInterface $element, ConverterInterface $converter, string $markdown): bool
+    {
+        // A comment ends its own HTML block, so it only matters to what's on the same line
+        if (\trim($markdown) === '' || $element->getTagName() === '#comment') {
+            return $this->followsOtherListContent;
+        }
+
+        if ($element->getTagName() === 'li' && ! $converter instanceof DefaultConverter) {
+            return false;
+        }
+
+        return ! $this->endsOnBlankLine($element, $converter, $markdown);
     }
 
     /**
