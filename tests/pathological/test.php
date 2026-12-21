@@ -110,6 +110,22 @@ $cases = [
             return str_repeat('<p><b>' . $levels . '<br><br>a' . str_repeat('</span>', 200) . '</b></p>', (int) ($n / 200));
         },
     ],
+    'Exclamation marks before links, each inside of a removed node' => [
+        'options' => ['strip_tags' => true, 'remove_nodes' => 'span'],
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<p>' . str_repeat('<span>!<a href="u">x</a></span>', $n) . '</p>';
+        },
+    ],
+    'Exclamation marks before links after backslashes at every level' => [
+        'options' => ['strip_tags' => true],
+        'sizes' => [200, 800, 3200],
+        'input' => static function (int $n): string {
+            $levels = str_repeat(str_repeat('\\<!---->', 99) . '<span>', 200);
+
+            return str_repeat('<div>' . $levels . '!<a href="u">x</a>' . str_repeat('</span>', 200) . '</div>', (int) ($n / 200));
+        },
+    ],
     'Breaks at the end of emphasis, without the PCRE JIT' => [
         // A pattern which takes a step for each break runs out of the backtrack limit at the largest size
         'ini' => ['pcre.jit' => '0'],

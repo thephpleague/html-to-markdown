@@ -107,40 +107,64 @@ class Element implements ElementInterface
      * Escapes a `!` at the end of what was output for the nearest earlier sibling with any output, unless it is escaped already
      *
      * @internal
+     *
+     * @return array{int, bool}|null Set where only backslashes were output before the `!`, so that any before the parent
+     *                               count as well: how many there are now, and whether one of them was added
      */
-    public function escapePrecedingExclamationMark(): void
+    public function escapePrecedingExclamationMark(): ?array
     {
-        $exclamationMark = null;
-        // Only a whole run of backslashes says whether the last one escapes the `!`, and it can span several siblings
-        $backslashes = 0;
-        for ($sibling = $this->node->previousSibling; $sibling !== null; $sibling = $sibling->previousSibling) {
-            if ($sibling->nodeType !== XML_TEXT_NODE) {
-                break;
-            }
-
+        for ($sibling = $this->node->previousSibling; $sibling !== null && $sibling->nodeType === XML_TEXT_NODE; $sibling = $sibling->previousSibling) {
             $markdown = $sibling->textContent;
-            if ($exclamationMark === null) {
-                if ($markdown === '') {
-                    continue;
-                }
-
-                if (\substr($markdown, -1) !== '!') {
-                    return;
-                }
-
-                $exclamationMark = $sibling;
-                $markdown        = (string) \substr($markdown, 0, -1);
+            if ($markdown === '') {
+                continue;
             }
 
-            $trimmed      = \rtrim($markdown, '\\');
-            $backslashes += \strlen($markdown) - \strlen($trimmed);
-            if ($trimmed !== '') {
+            if (\substr($markdown, -1) !== '!') {
                 break;
             }
+
+            $markdown                  = (string) \substr($markdown, 0, -1);
+            [$backslashes, $isAtStart] = self::countBackslashesBefore($sibling, $markdown);
+
+            $isAdded = $backslashes % 2 === 0;
+            if ($isAdded) {
+                $sibling->nodeValue = $markdown . '\\!';
+            }
+
+            return $isAtStart ? [$backslashes + (int) $isAdded, $isAdded] : null;
         }
 
-        if ($exclamationMark !== null && $backslashes % 2 === 0) {
-            $exclamationMark->nodeValue = (string) \substr($exclamationMark->textContent, 0, -1) . '\\!';
+        return null;
+    }
+
+    /**
+     * @internal
+     *
+     * @return array{int, bool} How many backslashes end what was output for the earlier siblings, and whether nothing else was
+     */
+    public function countPrecedingBackslashes(): array
+    {
+        return self::countBackslashesBefore($this->node, '');
+    }
+
+    /**
+     * Only a whole run of backslashes says whether the last one is itself escaped, and it can span several siblings
+     *
+     * @return array{int, bool}
+     */
+    private static function countBackslashesBefore(\DOMNode $node, string $markdown): array
+    {
+        $backslashes = 0;
+        while (true) {
+            $trimmed      = \rtrim($markdown, '\\');
+            $backslashes += \strlen($markdown) - \strlen($trimmed);
+
+            $node = $node->previousSibling;
+            if ($trimmed !== '' || $node === null || $node->nodeType !== XML_TEXT_NODE) {
+                return [$backslashes, $trimmed === '' && $node === null];
+            }
+
+            $markdown = $node->textContent;
         }
     }
 
