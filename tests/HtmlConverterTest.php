@@ -127,6 +127,57 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<h3># Test</h3>', '### \# Test');
     }
 
+    public function testLongHeaders(): void
+    {
+        // The limit is on characters rather than bytes
+        foreach (['a', 'é'] as $character) {
+            $this->assertHtmlGivesMarkdown('<h1>' . \str_repeat($character, 79) . '</h1>', \str_repeat($character, 79) . "\n" . \str_repeat('=', 79));
+            $this->assertHtmlGivesMarkdown('<h1>' . \str_repeat($character, 80) . '</h1>', \str_repeat($character, 80) . "\n" . \str_repeat('=', 80));
+            $this->assertHtmlGivesMarkdown('<h2>' . \str_repeat($character, 81) . '</h2>', \str_repeat($character, 81) . "\n" . \str_repeat('-', 80));
+        }
+    }
+
+    public function testNestedHeaders(): void
+    {
+        $this->assertHtmlGivesMarkdown('<h1><h1>Foo</h1></h1>', "Foo\n===\n\n\n=========");
+        $this->assertHtmlGivesMarkdown('<h1>Foo <h2>Bar</h2></h1>', "Foo Bar\n---\n\n\n=============");
+        $this->assertHtmlGivesMarkdown('<h2><h1>Foo</h1></h2>', "Foo\n===\n\n\n---------");
+
+        $underlines = '';
+        foreach (\array_merge([1, 5, 13, 29, 61], \array_fill(0, 21, 80)) as $length) {
+            $underlines .= "\n" . \str_repeat('=', $length) . "\n\n";
+        }
+
+        $this->assertHtmlGivesMarkdown(\str_repeat('<h1>', 26) . 'x' . \str_repeat('</h1>', 26), 'x' . \rtrim($underlines));
+    }
+
+    /**
+     * @dataProvider provideElementsBetweenNestedHeaders
+     */
+    #[DataProvider('provideElementsBetweenNestedHeaders')]
+    public function testNestedHeadersInsideOfOtherElements(string $open, string $close): void
+    {
+        $converter = new HtmlConverter();
+        $converter->getEnvironment()->addConverter(new TableConverter());
+
+        $markdown = $converter->convert(\str_repeat('<h1>' . $open . '<h2>', 10) . 'x' . \str_repeat('</h2>' . $close . '</h1>', 10));
+
+        $this->assertLessThan(5000, \strlen($markdown));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideElementsBetweenNestedHeaders(): iterable
+    {
+        yield 'div' => ['<div>', '</div>'];
+        yield 'bold' => ['<b>', '</b>'];
+        yield 'list item' => ['<ul><li>', '</li></ul>'];
+
+        // Cells put their contents on one line, underlines included. A <table> would end the heading it's in.
+        yield 'table cell' => ['<td>', '</td>'];
+    }
+
     public function testSpans(): void
     {
         $this->assertHtmlGivesMarkdown('<em>Test</em>', '*Test*');

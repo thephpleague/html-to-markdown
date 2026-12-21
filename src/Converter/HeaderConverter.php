@@ -14,6 +14,8 @@ class HeaderConverter implements ConverterInterface, ConfigurationAwareInterface
     public const STYLE_ATX    = 'atx';
     public const STYLE_SETEXT = 'setext';
 
+    private const MAX_UNDERLINE_LENGTH = 80;
+
     /** @var Configuration */
     protected $config;
 
@@ -64,7 +66,8 @@ class HeaderConverter implements ConverterInterface, ConfigurationAwareInterface
             $content = \implode("\n", $lines);
         }
 
-        $length    = \function_exists('mb_strlen') ? \mb_strlen($content, 'utf-8') : \strlen($content);
+        // The content of nested headings includes their underlines, so without a limit each level would double the output
+        $length    = \min(self::MAX_UNDERLINE_LENGTH, \function_exists('mb_strlen') ? \mb_strlen($content, 'utf-8') : \strlen($content));
         $underline = $level === 1 ? '=' : '-';
 
         return $content . "\n" . \str_repeat($underline, $length) . "\n\n";

@@ -121,6 +121,36 @@ $cases = [
             return '**a**';
         },
     ],
+    'Nested headings' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return str_repeat(str_repeat('<h1>', 200) . 'a' . str_repeat('</h1>', 200), (int) ($n / 200));
+        },
+        'expected' => static function (int $n): string {
+            $heading = 'a';
+            foreach (array_merge([1, 5, 13, 29, 61], array_fill(0, 195, 80)) as $length) {
+                $heading .= "\n" . str_repeat('=', $length) . "\n\n";
+            }
+
+            return str_repeat($heading, (int) ($n / 200));
+        },
+    ],
+    'Long text in nested headings' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return str_repeat('<h1>', 200) . str_repeat('a', 5 * $n) . str_repeat('</h1>', 200);
+        },
+        'expected' => static function (int $n): string {
+            return str_repeat('a', 5 * $n) . str_repeat("\n" . str_repeat('=', 80) . "\n\n", 200);
+        },
+    ],
+    'Headings nested through table cells' => [
+        'extension' => 'table',
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return str_repeat(str_repeat('<h1><td>', 100) . 'a' . str_repeat('</td></h1>', 100), (int) ($n / 200));
+        },
+    ],
 ];
 
 $isCi = isset($_ENV['CI']) || isset($_SERVER['CI']);
