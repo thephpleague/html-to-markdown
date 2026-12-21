@@ -164,7 +164,7 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
                 }
 
                 if ($tag === '#comment') {
-                    if ($this->keepsComment($sibling)) {
+                    if (CommentConverter::isKept($sibling, $this->config)) {
                         return self::COMMENT;
                     }
 
@@ -180,16 +180,6 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
         }
 
         return self::OTHER;
-    }
-
-    /**
-     * @see CommentConverter::shouldPreserve()
-     */
-    private function keepsComment(ElementInterface $comment): bool
-    {
-        $preserve = $this->config->getOption('preserve_comments');
-
-        return $preserve === true || (\is_array($preserve) && \in_array(\trim($comment->getValue()), $preserve, true));
     }
 
     /**
