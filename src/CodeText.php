@@ -28,7 +28,12 @@ final class CodeText
     /** @return string[] */
     public static function removedTags(?Configuration $config): array
     {
-        return $config === null ? [] : \explode(' ', Coerce::toString($config->getOption('remove_nodes') ?? ''));
+        $hidden = ['script', 'style', 'template'];
+        if ($config === null) {
+            return $hidden;
+        }
+
+        return \array_merge($hidden, \explode(' ', Coerce::toString($config->getOption('remove_nodes') ?? '')));
     }
 
     public static function inline(ElementInterface $element, ?Configuration $config): string
@@ -81,7 +86,7 @@ final class CodeText
                 }
 
                 if ($child->hasChildren()) {
-                    $this->read($child, $inline);
+                    $this->read($child, $inline, $tag === 'pre');
                 }
 
                 if ($block) {

@@ -87,6 +87,7 @@ Note that only the tags themselves are stripped, not the content they hold.
 
 Inside `<pre>` and `<code>`, the converter reads the text regardless of `strip_tags`.
 Syntax highlighting such as `<span>`, `<a>` and `<b>` contributes only its text.
+The contents of `<script>`, `<style>` and `<template>` are omitted.
 In preformatted code, `<br>` becomes a line break and block elements such as `<div>` start on their own lines.
 In inline code, these breaks become spaces. Escape literal tags as HTML entities, e.g. `&lt;br&gt;` for `<br>`.
 

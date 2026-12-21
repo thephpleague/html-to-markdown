@@ -698,6 +698,22 @@ EOT;
         $this->assertHtmlGivesMarkdown('<code>a<span>omit</span>b</code>', '`ab`', ['remove_nodes' => 'span']);
     }
 
+    public function testCodeSkipsHiddenContent(): void
+    {
+        $this->assertHtmlGivesMarkdown('<pre>a<script>x()</script>b</pre>', "```\nab\n```");
+        $this->assertHtmlGivesMarkdown('<code>a<style>b {}</style>b</code>', '`ab`', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<pre>a<template><div>x<br>y</div></template>b</pre>', "```\nab\n```");
+        $this->assertHtmlGivesMarkdown('<pre><style>x</style><code class="language-php">a</code></pre>', "```php\na\n```");
+        $this->assertHtmlGivesMarkdown('<em><pre>a<template>x</template>b</pre></em>', '*<pre>ab</pre>*');
+    }
+
+    public function testNestedPreIgnoresOnlyItsFirstLiteralNewline(): void
+    {
+        $this->assertHtmlGivesMarkdown("<pre><pre>\nb</pre></pre>", "```\nb\n```");
+        $this->assertHtmlGivesMarkdown("<pre><pre>\n\nb</pre></pre>", "```\n\nb\n```");
+        $this->assertHtmlGivesMarkdown('<pre><pre><br>b</pre></pre>', "```\n\nb\n```");
+    }
+
     public function testBreaksInNestedCodeArePreserved(): void
     {
         $this->assertHtmlGivesMarkdown('<pre><code>outer <code>one<br>two</code></code></pre>', "```\nouter one\ntwo\n```");
