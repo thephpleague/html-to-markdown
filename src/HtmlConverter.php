@@ -53,6 +53,13 @@ class HtmlConverter implements HtmlConverterInterface
     private $isInsideInlineMarkdown = false;
 
     /**
+     * Whether a block-level element has been output inside of the parent of the element being converted, at any depth
+     *
+     * @var bool
+     */
+    private $hasOutputBlock = false;
+
+    /**
      * Whether the Markdown output for the element converted last starts with a link, or null when nothing was output for it
      *
      * @var bool|null
@@ -145,10 +152,13 @@ class HtmlConverter implements HtmlConverterInterface
 
         // A converter could convert other HTML with this same instance partway through an element
         $wasInsideInlineMarkdown = $this->isInsideInlineMarkdown;
+        $hadOutputBlock          = $this->hasOutputBlock;
+        $wasLeftAsItIs           = $this->getConfig()->getOption(LineStart::IS_LEFT_AS_IT_IS);
 
         $this->isAfterRawHtml         = false;
         $this->isInsideCleanTable     = false;
         $this->isInsideInlineMarkdown = false;
+        $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, null);
 
         $flattensTableCells = ! $this->environment->getConverterByTag('td') instanceof DefaultConverter;
         $this->getConfig()->setOption(RawHtml::FLATTENS_TABLE_CELLS, $flattensTableCells);
@@ -159,6 +169,8 @@ class HtmlConverter implements HtmlConverterInterface
             $this->convertChildren($rootElement);
         } finally {
             $this->isInsideInlineMarkdown = $wasInsideInlineMarkdown;
+            $this->hasOutputBlock         = $hadOutputBlock;
+            $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, $wasLeftAsItIs);
         }
 
         // Store the now-modified DOMDocument as a string
@@ -307,6 +319,8 @@ class HtmlConverter implements HtmlConverterInterface
             $this->isAfterRawHtml = false;
         }
 
+        $startsInRawHtml = $this->isAfterRawHtml;
+
         $isCleanTable = $tag === 'table' && $this->isCleanTable($element, $converter);
         if ($isCleanTable) {
             $this->isInsideCleanTable = true;
@@ -316,6 +330,8 @@ class HtmlConverter implements HtmlConverterInterface
         $isInsideInlineMarkdown = $this->isInsideInlineMarkdown;
         $childStartsWithLink    = null;
         $exclamationMark        = null;
+        $hadOutputBlock         = $this->hasOutputBlock;
+        $this->hasOutputBlock   = false;
         if ($element->hasChildren()) {
             $this->isInsideInlineMarkdown = $isInsideInlineMarkdown || RawHtml::putsContentsInline($element, $this->getConfig()->getOption(RawHtml::FLATTENS_TABLE_CELLS) === true);
             foreach ($element->getChildren() as $child) {
@@ -334,18 +350,33 @@ class HtmlConverter implements HtmlConverterInterface
             $this->isInsideCleanTable = false;
         }
 
+        $containsBlock = $this->hasOutputBlock;
+
+        // Escaping would break a block's own Markdown, and would show where Markdown isn't parsed
+        $isLeftAsItIs = $containsBlock || $startsInRawHtml;
+
         // Now that child nodes have been converted, convert the original node.
         // Whatever converter it has, inline code can't be left as Markdown where that might not get parsed.
         if ($tag === 'code' && ! $element->isDescendantOf('pre') && $this->isWhereMarkdownMightNotBeParsed($element)) {
             $markdown = $this->isRemoved($tag) ? '' : RawHtml::fromCode(RawHtml::getCode($element));
         } else {
             $this->getConfig()->setOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN, $isInsideInlineMarkdown);
+            if ($isLeftAsItIs) {
+                $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, true);
+            }
+
             try {
                 $markdown = $this->convertToMarkdown($element);
             } finally {
                 $this->getConfig()->setOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN, null);
+                if ($isLeftAsItIs) {
+                    $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, null);
+                }
             }
         }
+
+        // Text is by far the most common node, so it's ruled out before the tag is looked up
+        $this->hasOutputBlock = $hadOutputBlock || ($markdown !== '' && ($containsBlock || ($tag[0] !== '#' && RawHtml::isBlockTag($tag))));
 
         if ($startsHtmlBlock) {
             // Its closing tag can start one too

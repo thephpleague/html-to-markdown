@@ -87,6 +87,36 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<h3></h3>', '');
         $this->assertHtmlGivesMarkdown('<h1># Test</h1>', "\# Test\n=======");
         $this->assertHtmlGivesMarkdown('<h1># Test #</h1>', "\# Test #\n=========");
+        $this->assertHtmlGivesMarkdown('<h1>1. Introduction</h1>', "1\\. Introduction\n================");
+        $this->assertHtmlGivesMarkdown('<h2>2) Setup</h2>', "2\\) Setup\n---------");
+        $this->assertHtmlGivesMarkdown('<h2>- Draft</h2>', "\\- Draft\n--------");
+        $this->assertHtmlGivesMarkdown('<h1>+ Plus</h1>', "\\+ Plus\n=======");
+        $this->assertHtmlGivesMarkdown('<h2>---</h2>', "\\---\n----");
+        $this->assertHtmlGivesMarkdown('<h1>Foo<br>1. Bar</h1>', "Foo  \n1\\. Bar\n=============");
+        $this->assertHtmlGivesMarkdown('<h2>1.5 kg</h2>', "1.5 kg\n------");
+
+        // A marker is still one after leading spaces
+        $this->assertHtmlGivesMarkdown("<p>Foo</p><h2>\n  1. Introduction\n</h2>", "Foo\n\n 1\\. Introduction \n------------------");
+        $this->assertHtmlGivesMarkdown('<h1>Foo<br>  1. Bar</h1>', "Foo  \n 1\\. Bar\n==============");
+        $this->assertHtmlGivesMarkdown("<h2>\t- Draft</h2><p>Foo</p>", " \\- Draft\n---------\n\nFoo");
+        $this->assertHtmlGivesMarkdown('<h1><span>Foo<br>- Bar</span></h1>', "<span>Foo  \n\\- Bar</span>\n=========================");
+
+        // Blocks inside of a heading keep their own markers
+        $this->assertHtmlGivesMarkdown('<h1><ul><li>Foo</li><li>Bar</li></ul></h1>', "- Foo\n- Bar\n\n\n=============");
+        $this->assertHtmlGivesMarkdown('<h1><ol><li>Foo</li><li>Bar</li></ol></h1>', "1. Foo\n2. Bar\n\n\n===============");
+        $this->assertHtmlGivesMarkdown('<h2><blockquote>Foo</blockquote></h2>', "> Foo\n\n\n-------");
+        $this->assertHtmlGivesMarkdown('<h1><span><ul><li>Foo</li><li>Bar</li></ul></span></h1>', "<span>- Foo\n- Bar\n\n</span>\n==========================");
+        $this->assertHtmlGivesMarkdown('<h1><div>Foo<br>- Bar</div></h1>', "<div>Foo  \n- Bar</div>\n======================");
+        $this->assertHtmlGivesMarkdown("<h1><style>a {}\n- b {}</style></h1>", "<style>a {}\n- b {}</style>\n==========================");
+        $this->assertHtmlGivesMarkdown('<h1><div>Foo</div>- Bar</h1>', "\\- Bar\n======", ['remove_nodes' => 'div']);
+        $this->assertHtmlGivesMarkdown('<h1><ul><li>Foo</li></ul></h1><h2>- Bar</h2>', "- Foo\n\n\n=======\n\n\\- Bar\n------");
+
+        // A backslash would show where the heading runs on from raw HTML, but not once a blank line has ended that
+        $this->assertHtmlGivesMarkdown('<div><h2>- Draft</h2></div>', "<div>- Draft\n-------\n\n</div>");
+        $this->assertHtmlGivesMarkdown('<section><h2>1. Foo<br>2. Bar</h2></section>', "<section>1. Foo  \n2. Bar\n---------------\n\n</section>");
+        $this->assertHtmlGivesMarkdown('<div><p>Foo</p><h2>- Draft</h2></div>', "<div>Foo\n\n\\- Draft\n--------\n\n</div>");
+        $this->assertHtmlGivesMarkdown('<div><h2>- Draft</h2></div>', "\\- Draft\n--------", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<h1>1. Introduction</h1>', '# 1. Introduction', ['header_style' => 'atx']);
         $this->assertHtmlGivesMarkdown('<h3>Mismatched Tags</h4>', '### Mismatched Tags');
         $this->assertHtmlGivesMarkdown('<h3>C #</h3>', '### C \#');
         $this->assertHtmlGivesMarkdown('<h3>Test ##</h3>', '### Test \##');

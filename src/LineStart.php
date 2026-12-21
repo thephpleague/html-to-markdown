@@ -11,6 +11,12 @@ namespace League\HTMLToMarkdown;
  */
 final class LineStart
 {
+    /**
+     * Set on the configuration while an element is converted: whether its lines can't be escaped as a whole, either
+     * because a block-level element somewhere inside has Markdown of its own, or because it starts in an HTML block
+     */
+    public const IS_LEFT_AS_IT_IS = '__INTERNAL_is_left_as_it_is';
+
     public static function escape(string $line): string
     {
         $line = self::escapeFirstCharacters($line);
