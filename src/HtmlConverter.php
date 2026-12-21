@@ -436,16 +436,17 @@ class HtmlConverter implements HtmlConverterInterface
 
         // Anything else output before them keeps the backslashes before the element apart from the ones inside of it
         $start = \strspn($markdown, " \t\n\r\0\x0B");
-        if (\substr($markdown, $start, $backslashes + 2) !== \str_repeat('\\', $backslashes) . '![') {
+        if (\strspn($markdown, '\\', $start) !== $backslashes || \substr($markdown, $start + $backslashes, 2) !== '![') {
             return [$markdown, null];
         }
 
-        // As does whitespace, unless a parent trims it
+        [$count, $isAtStart] = $element->countPrecedingBackslashes();
+
+        // As does whitespace, unless it's at the start of the parent as well, which might trim it
         if ($start > 0) {
-            return [$markdown, $exclamationMark];
+            return [$markdown, $isAtStart && $count === 0 ? $exclamationMark : null];
         }
 
-        [$count, $isAtStart] = $element->countPrecedingBackslashes();
         if ($count % 2 === 1) {
             $markdown     = $isAdded ? (string) \substr($markdown, 1) : '\\' . $markdown;
             $backslashes += $isAdded ? -1 : 1;

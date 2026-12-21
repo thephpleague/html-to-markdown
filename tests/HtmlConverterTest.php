@@ -799,13 +799,16 @@ EOT;
         $this->assertHtmlGivesMarkdown('<div>\\<span>\\<span>!<a href="u">x</a></span></span></div>', '\\\\\\![x](u)', ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<div>\\\\<span><span>!<a href="u">x</a></span></span></div>', '\\\\\\![x](u)', ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<div>\\<a>!<span><a href="u">x</a></span></a></div>', '\\![x](u)', ['strip_tags' => true, 'strip_placeholder_links' => true]);
-
         $this->assertHtmlGivesMarkdown('<li><div>\\<p>!<a href="u">x</a></p></div></li>', '1. \\![x](u)', ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<strong><div>Note\\<p>!<a href="u">x</a></p></div></strong>', '**Note\\![x](u)**', ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<div>\\<div>\\!<a href="u">x</a></div></div>', '\\\\\\![x](u)', ['strip_tags' => true]);
-
         $this->assertHtmlGivesMarkdown('<div>\\<a><div><div></div>!<a href="u">x</a></div></a></div>', '\\![x](u)', ['strip_tags' => true, 'strip_placeholder_links' => true]);
         $this->assertHtmlGivesMarkdown('<div>\\<a><span><br>!<a href="u">x</a></span></a></div>', '\\![x](u)', ['strip_tags' => true, 'strip_placeholder_links' => true, 'hard_break' => true]);
+
+        // Only for the first `!` in the element though
+        $this->assertHtmlGivesMarkdown('<div>\\<span>!<a href="u">x</a><p>\\!<a href="v">y</a></p></span></div>', "\\![x](u)\n\n\\\\\\![y](v)", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div>\\<span>!<a href="u">x</a><span> \\!<a href="v">y</a></span></span></div>', '\\![x](u) \\\\\\![y](v)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div>\\<div>\\![<span> !<a href="u">x</a></span></div></div>', '\\\\![ \\![x](u)', ['strip_tags' => true]);
 
         // Unless something is output for the tag
         $this->assertHtmlGivesMarkdown('<div>\\<em>!<a href="u">x</a></em></div>', '\\*\\![x](u)*', ['strip_tags' => true]);
