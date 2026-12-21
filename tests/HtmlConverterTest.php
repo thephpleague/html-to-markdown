@@ -6,6 +6,7 @@ namespace League\HTMLToMarkdown\Test;
 
 use League\HTMLToMarkdown\Converter\CodeConverter;
 use League\HTMLToMarkdown\Converter\ConverterInterface;
+use League\HTMLToMarkdown\Converter\PreformattedConverter;
 use League\HTMLToMarkdown\Converter\TableConverter;
 use League\HTMLToMarkdown\Converter\TextConverter;
 use League\HTMLToMarkdown\ElementInterface;
@@ -678,6 +679,19 @@ EOT;
         $this->assertHtmlGivesMarkdown('<pre>a<hr>b</pre>', "```\na\nb\n```", ['strip_tags' => true]);
     }
 
+    public function testBreakAfterHighlightedBlockStartsAnotherLine(): void
+    {
+        $this->assertHtmlGivesMarkdown('<pre><div>a</div><br>b</pre>', "```\na\n\nb\n```");
+        $this->assertHtmlGivesMarkdown('<code><div>a</div><br>b</code>', '`a  b`');
+    }
+
+    public function testRemovedSiblingsDoNotHideTheCodeLanguage(): void
+    {
+        $html = '<pre><span>1</span><code class="language-php">x</code><span>2</span></pre>';
+        $this->assertHtmlGivesMarkdown($html, "```php\nx\n```", ['remove_nodes' => 'span']);
+        $this->assertHtmlGivesMarkdown($html, "```\n1x2\n```");
+    }
+
     public function testRemovedNodesAreExcludedFromCodeText(): void
     {
         $this->assertHtmlGivesMarkdown('<pre>a<span><b>omit</b></span>b</pre>', "```\nab\n```", ['remove_nodes' => 'b']);
@@ -1002,6 +1016,49 @@ EOT;
         };
 
         $this->assertHtmlGivesMarkdown('<pre><code>one</code></pre>', "```php\ncustom\n```", [], [$converter]);
+    }
+
+    public function testCodeConverterSubclassCanCustomizeTheFence(): void
+    {
+        $converter = new class extends CodeConverter {
+            public function convert(ElementInterface $element): string
+            {
+                return \str_replace('```php', '```custom', parent::convert($element));
+            }
+        };
+
+        $html = '<pre><code class="language-php"><br>x</code></pre>';
+        $this->assertHtmlGivesMarkdown($html, "```custom\n\nx\n```", [], [$converter]);
+    }
+
+    public function testConvertedCodeKeepsLeadingBreaksInMixedAndRawContent(): void
+    {
+        $converter = new class extends CodeConverter {
+        };
+
+        $this->assertHtmlGivesMarkdown('<pre><code><br>x</code>b</pre>', "```\n\nxb\n```", [], [$converter]);
+        $this->assertHtmlGivesMarkdown('<em><pre><code><br>x</code></pre></em>', '*<pre>&#10;&#10;x</pre>*', [], [$converter]);
+        $this->assertHtmlGivesMarkdown('<pre><code>```<br>x</code><code><br>```</code></pre>', "````\n```\nx\n```\n````", [], [$converter]);
+    }
+
+    public function testEmptyCodeSiblingDoesNotMakeTheNextOneASoleChild(): void
+    {
+        $converter = new class extends PreformattedConverter {
+        };
+
+        $this->assertHtmlGivesMarkdown('<pre><code></code><code>x</code></pre>', "```\nx\n```", [], [$converter]);
+    }
+
+    public function testCustomPreConverterReceivesFencedCode(): void
+    {
+        $converter = new class extends PreformattedConverter {
+            public function convert(ElementInterface $element): string
+            {
+                return '[' . $element->getValue() . ']';
+            }
+        };
+
+        $this->assertHtmlGivesMarkdown('<pre><code class="language-php">x</code></pre>', "[```php\nx\n```]", [], [$converter]);
     }
 
     public function testCustomCodeConverterIsOverriddenInsideOfRawHtml(): void

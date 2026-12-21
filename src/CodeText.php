@@ -11,38 +11,24 @@ namespace League\HTMLToMarkdown;
  */
 final class CodeText
 {
-    public const CUSTOM_CODE = '__INTERNAL_custom_code';
-
     /** @var string */
     private $text = '';
 
-    /** @var string|null */
-    private $boundary;
+    /** @var bool */
+    private $boundary = false;
 
     /** @var string[] */
     private $removed;
 
     private function __construct(?Configuration $config)
     {
-        $this->removed = $config === null ? [] : \explode(' ', Coerce::toString($config->getOption('remove_nodes') ?? ''));
+        $this->removed = self::removedTags($config);
     }
 
-    public static function getOnlyCodeChild(ElementInterface $element): ?ElementInterface
+    /** @return string[] */
+    public static function removedTags(?Configuration $config): array
     {
-        $code = null;
-        foreach ($element->getChildren() as $child) {
-            if ($child->isWhitespace()) {
-                continue;
-            }
-
-            if ($code !== null || $child->getTagName() !== 'code') {
-                return null;
-            }
-
-            $code = $child;
-        }
-
-        return $code;
+        return $config === null ? [] : \explode(' ', Coerce::toString($config->getOption('remove_nodes') ?? ''));
     }
 
     public static function inline(ElementInterface $element, ?Configuration $config): string
@@ -53,15 +39,15 @@ final class CodeText
         return \str_replace("\n", ' ', $code->text);
     }
 
-    public static function preformatted(ElementInterface $element, ?Configuration $config): string
+    public static function preformatted(ElementInterface $element, ?Configuration $config, bool $startsWithCode = false): string
     {
         $code = new self($config);
-        $code->read($element, false);
+        $code->read($element, false, ! $startsWithCode && $element->getTagName() === 'pre');
 
         return $code->text;
     }
 
-    private function read(ElementInterface $element, bool $inline): void
+    private function read(ElementInterface $element, bool $inline, bool $stripFirstNewline = false): void
     {
         foreach ($element->getChildren() as $index => $child) {
             $tag = $child->getTagName();
@@ -74,24 +60,24 @@ final class CodeText
                 if ($inline) {
                     // Literal newlines in inline code have always been removed.
                     $text = \str_replace("\n", '', $text);
-                } elseif ($index === 0 && $element->getTagName() === 'pre' && \substr($text, 0, 1) === "\n") {
+                } elseif ($stripFirstNewline && $index === 0 && \substr($text, 0, 1) === "\n") {
                     // HTML ignores one newline immediately after <pre>, but not a break from a child.
                     $text = (string) \substr($text, 1);
                 }
 
                 $this->append($text);
             } elseif ($tag === 'br') {
-                // A break at the start of a new block represents a blank line in that block.
-                if ($this->boundary === 'start') {
+                // An explicit break adds a line even at a block boundary.
+                if ($this->boundary) {
                     $this->startLine();
                 }
 
-                $this->boundary = null;
+                $this->boundary = false;
                 $this->text    .= "\n";
             } else {
                 $block = RawHtml::isBlockTag($tag);
                 if ($block) {
-                    $this->boundary = 'start';
+                    $this->boundary = true;
                 }
 
                 if ($child->hasChildren()) {
@@ -99,7 +85,7 @@ final class CodeText
                 }
 
                 if ($block) {
-                    $this->boundary = 'end';
+                    $this->boundary = true;
                 }
             }
         }
@@ -112,11 +98,11 @@ final class CodeText
         }
 
         // A newline in the source already separates the blocks.
-        if ($this->boundary !== null && $text[0] !== "\n") {
+        if ($this->boundary && $text[0] !== "\n") {
             $this->startLine();
         }
 
-        $this->boundary = null;
+        $this->boundary = false;
         $this->text    .= $text;
     }
 

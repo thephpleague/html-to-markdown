@@ -10,6 +10,8 @@ use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\ElementInterface;
 use League\HTMLToMarkdown\PrecedingMarkdown;
+use League\HTMLToMarkdown\PreformattedCode;
+use League\HTMLToMarkdown\RawHtml;
 
 class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
 {
@@ -24,7 +26,15 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
     public function convert(ElementInterface $element): string
     {
         if ($element->isDescendantOf('pre')) {
-            return CodeText::preformatted($element, $this->config);
+            $text   = CodeText::preformatted($element, $this->config);
+            $parent = $element->getParent();
+            if ($parent === null || $parent->getTagName() !== 'pre' || RawHtml::cannotBeFenced($element, $this->config)) {
+                return $text;
+            }
+
+            $context = PreformattedCode::getContext($this->config) ?? new PreformattedCode($parent->getChildren(), $this->config);
+
+            return $context->code === null ? $text : $context->fence($text);
         }
 
         $code = CodeText::inline($element, $this->config);

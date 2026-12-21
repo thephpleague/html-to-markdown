@@ -1,0 +1,74 @@
+<?php
+
+declare(strict_types=1);
+
+namespace League\HTMLToMarkdown;
+
+/**
+ * Remembers the original structure of a pre before a custom converter replaces its children.
+ *
+ * @internal
+ */
+final class PreformattedCode
+{
+    public const CONTEXT = '__INTERNAL_pre_context';
+
+    /** @var ElementInterface|null */
+    public $code;
+
+    /** @var bool */
+    public $startsWithCode;
+
+    /**
+     * @param ElementInterface[] $children
+     */
+    public function __construct(array $children, ?Configuration $config)
+    {
+        $this->startsWithCode = isset($children[0]) && $children[0]->getTagName() === 'code';
+        $removed              = CodeText::removedTags($config);
+        foreach ($children as $child) {
+            if ($child->isWhitespace() || \in_array($child->getTagName(), $removed, true)) {
+                continue;
+            }
+
+            if ($this->code !== null || $child->getTagName() !== 'code') {
+                $this->code = null;
+
+                return;
+            }
+
+            $this->code = $child;
+        }
+    }
+
+    public static function getContext(?Configuration $config): ?self
+    {
+        $context = $config === null ? null : $config->getOption(self::CONTEXT);
+
+        return $context instanceof self ? $context : null;
+    }
+
+    public function fence(string $text): string
+    {
+        $language = $this->code === null ? '' : self::getLanguage($this->code);
+        $fence    = Backticks::fenceFor($text);
+
+        if ($text !== '' && \substr($text, -1) !== "\n") {
+            $text .= "\n";
+        }
+
+        return $fence . $language . "\n" . $text . $fence;
+    }
+
+    private static function getLanguage(ElementInterface $code): string
+    {
+        $classes = \preg_split('/\s+/', $code->getAttribute('class'), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        foreach ($classes as $class) {
+            if (\strpos($class, 'language-') === 0) {
+                return \str_replace('`', '', (string) \substr($class, \strlen('language-')));
+            }
+        }
+
+        return '';
+    }
+}

@@ -9,6 +9,7 @@ use League\HTMLToMarkdown\CodeText;
 use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\ElementInterface;
+use League\HTMLToMarkdown\PreformattedCode;
 use League\HTMLToMarkdown\RawHtml;
 
 class PreformattedConverter implements ConverterInterface, ConfigurationAwareInterface
@@ -23,8 +24,12 @@ class PreformattedConverter implements ConverterInterface, ConfigurationAwareInt
 
     public function convert(ElementInterface $element): string
     {
+        // A custom converter can replace a code child with a text node. A leading break
+        // in that output isn't the newline HTML ignores immediately after a <pre>.
+        $original       = PreformattedCode::getContext($this->config);
+        $startsWithCode = $original !== null && $original->startsWithCode;
         if (RawHtml::cannotBeFenced($element, $this->config)) {
-            $text = CodeText::preformatted($element, $this->config);
+            $text = CodeText::preformatted($element, $this->config, $startsWithCode);
             // The HTML parser will discard the first newline immediately after <pre>.
             if (\substr($text, 0, 1) === "\n") {
                 $text = "\n" . $text;
@@ -33,37 +38,14 @@ class PreformattedConverter implements ConverterInterface, ConfigurationAwareInt
             return RawHtml::fromCode($text, 'pre');
         }
 
-        $custom = $this->config === null ? null : $this->config->getOption(CodeText::CUSTOM_CODE);
-        $code   = CodeText::getOnlyCodeChild($element);
-        $text   = CodeText::preformatted($code ?? $element, $this->config);
-        if ($custom instanceof ElementInterface) {
-            if ($this->isFencedCodeBlock(\trim($text))) {
-                return \trim($text) . "\n\n";
-            }
-
-            $code = $custom;
+        $pre    = $original ?? new PreformattedCode($element->getChildren(), $this->config);
+        $source = $original === null && $pre->code !== null ? $pre->code : $element;
+        $text   = CodeText::preformatted($source, $this->config, $startsWithCode);
+        if ($original !== null && $pre->code !== null && $this->isFencedCodeBlock(\trim($text))) {
+            return \trim($text) . "\n\n";
         }
 
-        $language = $code === null ? '' : $this->getLanguage($code);
-        $fence    = Backticks::fenceFor($text);
-
-        if ($text !== '' && \substr($text, -1) !== "\n") {
-            $text .= "\n";
-        }
-
-        return $fence . $language . "\n" . $text . $fence . "\n\n";
-    }
-
-    private function getLanguage(ElementInterface $code): string
-    {
-        $classes = \preg_split('/\s+/', $code->getAttribute('class'), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-        foreach ($classes as $class) {
-            if (\strpos($class, 'language-') === 0) {
-                return \str_replace('`', '', (string) \substr($class, \strlen('language-')));
-            }
-        }
-
-        return '';
+        return $pre->fence($text) . "\n\n";
     }
 
     private function isFencedCodeBlock(string $markdown): bool
