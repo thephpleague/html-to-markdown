@@ -108,8 +108,8 @@ class Element implements ElementInterface
      *
      * @internal
      *
-     * @return array{int, bool}|null Set where only backslashes were output before the `!`, so that any before the parent
-     *                               count as well: how many there are now, and whether one of them was added
+     * @return array{int, bool}|null Set where nothing but whitespace and then backslashes was output before the `!`, so that
+     *                               any before the parent may count as well: how many there are now, and whether one was added
      */
     public function escapePrecedingExclamationMark(): ?array
     {
@@ -140,7 +140,8 @@ class Element implements ElementInterface
     /**
      * @internal
      *
-     * @return array{int, bool} How many backslashes end what was output for the earlier siblings, and whether nothing else was
+     * @return array{int, bool} How many backslashes end what was output for the earlier siblings, and whether nothing but
+     *                          whitespace, which the parent might trim, was output before them
      */
     public function countPrecedingBackslashes(): array
     {
@@ -155,13 +156,19 @@ class Element implements ElementInterface
     private static function countBackslashesBefore(\DOMNode $node, string $markdown): array
     {
         $backslashes = 0;
+        $isCounting  = true;
         while (true) {
-            $trimmed      = \rtrim($markdown, '\\');
-            $backslashes += \strlen($markdown) - \strlen($trimmed);
+            if ($isCounting) {
+                $trimmed      = \rtrim($markdown, '\\');
+                $backslashes += \strlen($markdown) - \strlen($trimmed);
+                $markdown     = $trimmed;
+                $isCounting   = $markdown === '';
+            }
 
-            $node = $node->previousSibling;
-            if ($trimmed !== '' || $node === null || $node->nodeType !== XML_TEXT_NODE) {
-                return [$backslashes, $trimmed === '' && $node === null];
+            $isBlank = \trim($markdown) === '';
+            $node    = $node->previousSibling;
+            if (! $isBlank || $node === null || $node->nodeType !== XML_TEXT_NODE) {
+                return [$backslashes, $isBlank && $node === null];
             }
 
             $markdown = $node->textContent;

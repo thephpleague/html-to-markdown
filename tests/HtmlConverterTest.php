@@ -804,6 +804,9 @@ EOT;
         $this->assertHtmlGivesMarkdown('<strong><div>Note\\<p>!<a href="u">x</a></p></div></strong>', '**Note\\![x](u)**', ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<div>\\<div>\\!<a href="u">x</a></div></div>', '\\\\\\![x](u)', ['strip_tags' => true]);
 
+        $this->assertHtmlGivesMarkdown('<div>\\<a><div><div></div>!<a href="u">x</a></div></a></div>', '\\![x](u)', ['strip_tags' => true, 'strip_placeholder_links' => true]);
+        $this->assertHtmlGivesMarkdown('<div>\\<a><span><br>!<a href="u">x</a></span></a></div>', '\\![x](u)', ['strip_tags' => true, 'strip_placeholder_links' => true, 'hard_break' => true]);
+
         // Unless something is output for the tag
         $this->assertHtmlGivesMarkdown('<div>\\<em>!<a href="u">x</a></em></div>', '\\*\\![x](u)*', ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<div>\\<p>!<a href="u">x</a></p></div>', "\\\n\n\\![x](u)", ['strip_tags' => true]);
@@ -813,6 +816,11 @@ EOT;
         $this->assertHtmlGivesMarkdown('<div>!<!-- c -->[x](u)</div>', '![x](u)', ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<div>!<a><div>[x](u)</div></a></div>', '![x](u)', ['strip_tags' => true, 'strip_placeholder_links' => true]);
         $this->assertHtmlGivesMarkdown('<p>Hello!<a name="n"><span><a href="u">x</a></span></a></p>', 'Hello\\![x](u)', ['strip_tags' => true, 'strip_placeholder_links' => true]);
+
+        // A heading escapes what starts its lines as well
+        $this->assertHtmlGivesMarkdown('<h2>- !<a href="u">x</a></h2>', "\\- \\![x](u)\n-----------");
+        $this->assertHtmlGivesMarkdown('<h2>1. a!<a href="u">x</a></h2>', "1\\. a\\![x](u)\n-------------");
+        $this->assertHtmlGivesMarkdown('<h1>!<a href="u">x</a></h1>', "\\![x](u)\n========");
 
         // Markdown isn't parsed inside of a block kept as HTML, where the backslash would show
         $this->assertHtmlGivesMarkdown('<address>Hello!<a href="u">x</a></address>', '<address>Hello![x](u)</address>');

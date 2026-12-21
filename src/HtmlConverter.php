@@ -67,8 +67,8 @@ class HtmlConverter implements HtmlConverterInterface
     private $outputStartsWithLink;
 
     /**
-     * Set where the output for the element converted last starts with a `!` before a link, with only backslashes
-     * before it: how many there are, and whether one of them was added to escape it
+     * Set where the output for the element converted last starts with a `!` before a link, with only whitespace and
+     * then backslashes before it: how many of those there are, and whether one of them was added to escape it
      *
      * @var array{int, bool}|null
      */
@@ -405,7 +405,7 @@ class HtmlConverter implements HtmlConverterInterface
 
         // A `!` right before a link would make an image out of it. This is checked here rather than for the link
         // itself, since only now is it known whether anything output around the link separates the two.
-        // A `[` from anything else, such as text left as it is or inside an anchor with no `href`, was never escaped either.
+        // A `[` from anything else, such as text left as it is, was never escaped either.
         $isLink         = $converter instanceof LinkConverter && $element->getAttribute('href') !== '';
         $startsWithLink = $markdown !== '' && $markdown[0] === '[' && ($isLink || $childStartsWithLink === true);
         if ($startsWithLink && $element instanceof Element && ! $this->isWhereMarkdownMightNotBeParsed($element, $wasAfterRawHtml)) {
@@ -424,19 +424,25 @@ class HtmlConverter implements HtmlConverterInterface
     }
 
     /**
-     * Has any backslashes output before an element count towards whether a `!` at the start of it is escaped
+     * Settles whether a `!` at the start of an element is escaped, now that it's known what is output right before it
      *
      * @param array{int, bool} $exclamationMark
      *
-     * @return array{string, array{int, bool}|null} The Markdown, and what its parent needs to do the same
+     * @return array{string, array{int, bool}|null} The Markdown, and what the parent needs to do the same
      */
     private function escapeLeadingExclamationMark(Element $element, string $markdown, array $exclamationMark): array
     {
         [$backslashes, $isAdded] = $exclamationMark;
 
-        // Anything output before the contents of the element keeps those backslashes apart from the ones inside of it
-        if (\strncmp($markdown, \str_repeat('\\', $backslashes) . '![', $backslashes + 2) !== 0) {
+        // Anything else output before them keeps the backslashes before the element apart from the ones inside of it
+        $start = \strspn($markdown, " \t\n\r\0\x0B");
+        if (\substr($markdown, $start, $backslashes + 2) !== \str_repeat('\\', $backslashes) . '![') {
             return [$markdown, null];
+        }
+
+        // As does whitespace, unless a parent trims it
+        if ($start > 0) {
+            return [$markdown, $exclamationMark];
         }
 
         [$count, $isAtStart] = $element->countPrecedingBackslashes();
