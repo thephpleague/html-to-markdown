@@ -1352,6 +1352,134 @@ EOT;
         $this->assertHtmlGivesMarkdown('<p>You forgot the &lt;!--more--&gt; tag!</p>', 'You forgot the &lt;!--more--&gt; tag!');
     }
 
+    /**
+     * @dataProvider provideUnescapedNodes
+     */
+    #[DataProvider('provideUnescapedNodes')]
+    public function testTextOfOtherNodesIsNotOutputAsHtml(string $html): void
+    {
+        $removeNodes = 'img script style iframe xmp noembed noframes plaintext';
+        foreach ([['strip_tags' => true], ['strip_tags' => true, 'preserve_comments' => true], ['remove_nodes' => $removeNodes]] as $options) {
+            foreach ([[], [new TableConverter()]] as $converters) {
+                $converter = new HtmlConverter($options);
+                foreach ($converters as $tableConverter) {
+                    $converter->getEnvironment()->addConverter($tableConverter);
+                }
+
+                // Newer versions of libxml parse processing instructions as comments, which can be preserved
+                $markdown = \preg_replace('/<!--(?!-?>)(?:(?!--).)*+-->/s', '', $converter->convert($html));
+                $this->assertStringNotContainsString('<img', (string) $markdown);
+            }
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideUnescapedNodes(): iterable
+    {
+        $unclosed = '<img src=x onerror=alert(1) a=\'';
+        $link     = '<a href="http://a/\'">http://a/\'</a>';
+        $encoded  = '&gt;&lt;img src=x onerror=alert(1)&gt;';
+
+        foreach (['x', 'xml', 'a', 'b', 'blockquote', 'br', 'code', 'div', 'em', 'h1', 'h3', 'hr', 'li', 'p', 'pre', 'span', 'table', 'td', 'ul'] as $target) {
+            yield $target . ' instruction' => ['<p>a<?' . $target . ' ' . $unclosed . '>' . $link . '</p>'];
+            yield $target . ' instruction with entities' => ['<p>a<?' . $target . ' ' . $encoded . '></p>'];
+            yield $target . ' instruction before the root' => ['<?' . $target . ' ' . $encoded . '><html><body><p>a</p></body></html>'];
+            yield $target . ' instruction after the root' => ['<html><body><p>a</p></body></html><?' . $target . ' ' . $encoded . '>'];
+            yield $target . ' instruction in the head' => ['<html><head><?' . $target . ' ' . $encoded . '></head><body><p>a</p></body></html>'];
+            yield $target . ' instruction in a table' => ['<table><?' . $target . ' ' . $encoded . '><tr><td>a</td></tr></table>'];
+        }
+
+        foreach ([$encoded, '--' . $encoded, '<img src=x onerror=alert(1)>', '<style><img src=x onerror=alert(1)></style>', '<?x ' . $encoded . '>'] as $i => $payload) {
+            yield 'after the root ' . $i => ['<p>a</p></html>' . $payload];
+            yield 'after several roots ' . $i => ['<html><body><p>a</p></body></html><html><head><title>b</title></head><body>' . $payload . '</body></html>' . $payload];
+            yield 'after a root without a body ' . $i => ['<title>a</title></head></html>' . $payload];
+            yield 'comment without a body ' . $i => ['<!-- ' . $payload . ' --><title>a</title>'];
+            yield 'instruction without a body ' . $i => ['<?x ' . $payload . '><title>a</title>'];
+        }
+
+        yield 'comment ended early without a body' => ['<!--><img src=x onerror=alert(1)>--><title>a</title>'];
+        yield 'comment ended early after a root without a body' => ['<title>a</title></head></html><!--><img src=x onerror=alert(1)>-->'];
+
+        yield 'doctype with a public identifier' => ['<!DOCTYPE html PUBLIC "' . $encoded . '"><p>a</p>'];
+        yield 'doctype with a system identifier' => ['<!DOCTYPE html SYSTEM "' . $encoded . '"><p>a</p>'];
+        yield 'doctype with both' => ['<!DOCTYPE html PUBLIC "' . $encoded . '" "' . $encoded . '"><p>a</p>'];
+
+        foreach (['style', 'script', 'iframe', 'xmp', 'noembed', 'noframes', 'plaintext'] as $tag) {
+            yield $tag => ['<p>a</p><' . $tag . '><b title="<img src=x onerror=alert(1)>"></b></' . $tag . '>'];
+        }
+    }
+
+    public function testProcessingInstructions(): void
+    {
+        foreach ([[], ['strip_tags' => true]] as $options) {
+            $this->assertHtmlGivesMarkdown('<p>a<?php echo 1; ?>b</p>', 'ab', $options);
+            $this->assertHtmlGivesMarkdown('<?x y?><p>a</p><?x y?>', 'a', $options);
+            $this->assertHtmlGivesMarkdown('<p><b><?x y?>a<?x y?></b><?x y?></p><?x y?><p>b</p>', "**a**\n\nb", $options);
+        }
+
+        // This would never finish if the text was moved into the instruction
+        $this->assertHtmlGivesMarkdown('<p><?b x><b>y</b></p>', '**y**');
+        $this->assertHtmlGivesMarkdown('<p><?em x><i>y</i></p>', '*y*');
+
+        // Newer versions of libxml parse these as comments
+        if (\LIBXML_VERSION >= 21400) {
+            return;
+        }
+
+        $this->assertStringContainsString('<?php echo 1;', (new HtmlConverter())->convert('<pre><?php echo 1; ?></pre>'));
+        $this->assertStringContainsString('`<?php echo 1;', (new HtmlConverter())->convert('<p><code><?php echo 1; ?></code></p>'));
+    }
+
+    public function testContentsAfterRootElement(): void
+    {
+        $this->assertHtmlGivesMarkdown('<html><body><p>a</p></body></html><p>b <b>c</b></p>', "a\n\nb **c**");
+        $this->assertHtmlGivesMarkdown('<html><body><p>a</p></body></html><p>b</p></html><p>c</p>', "a\n\nb\n\nc");
+        $this->assertHtmlGivesMarkdown('<html><body><p>a</p></body></html><html><head><title>t</title></head><body class="x"><p>b</p></body></html>', "a\n\nt\n\nb", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<html><body><p>a</p></body></html><script>b</script>', "a\n\n<script>b</script>");
+        $this->assertHtmlGivesMarkdown('<html><body><p>a</p></body></html><script>b</script>', 'a', ['remove_nodes' => 'script']);
+        $this->assertHtmlGivesMarkdown('<html><body><p>a</p></body></html><!-- b --><p>c</p>', "a\n\nc");
+        $this->assertHtmlGivesMarkdown('<p>a</p></body><p>b</p>', "a\n\nb");
+        $this->assertHtmlGivesMarkdown('<p>a</p></body><p>b</p><body><pre>&lt;img&gt;</pre>', "a\n\nb\n\n```\n<img>\n```");
+        $this->assertHtmlGivesMarkdown('<p>a</p></body><div><p>b</p><body><pre>&lt;img&gt;</pre></div>', "a\n\n<div>b\n\n<body>\n\n```\n<img>\n```\n\n</body></div>");
+        $this->assertHtmlGivesMarkdown('<p>a</p></body><div><p>b</p><body><code>&lt;b&gt;</code></div>', "a\n\n<div>b\n\n<body><code>&#60;b&#62;</code></body></div>");
+        $this->assertHtmlGivesMarkdown('<title>a</title></head></html><p>b</p>', "a\n\nb", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<!-- c --><title>a</title>', '<title>a</title>');
+        $this->assertHtmlGivesMarkdown('<!-- c --><title>a</title>', '<!-- c --><title>a</title>', ['preserve_comments' => true]);
+    }
+
+    public function testCodeInBodyAfterOtherContent(): void
+    {
+        $noFrames = '<head><noframes><body></noframes></head>';
+        foreach ([$noFrames . 'b', $noFrames . '<p>b</p>', $noFrames . '<p>b</p>' . \str_repeat('<p></p>', 150), '<noframes><body></html><p>b</p>'] as $before) {
+            $markdown = (new HtmlConverter())->convert($before . '<body><code>&lt;img&gt;</code>');
+            $this->assertStringNotContainsString('<body>`<img>`', $markdown);
+
+            $markdown = (new HtmlConverter())->convert($before . '<body><pre>&lt;img&gt;</pre>');
+            $this->assertStringNotContainsString('<body>```', $markdown);
+        }
+
+        // Newer versions of libxml parse the contents of <noframes> as text
+        if (\LIBXML_VERSION < 21400) {
+            $this->assertHtmlGivesMarkdown($noFrames . 'b<body><pre>&lt;img&gt;</pre>', "<noframes><body></body></noframes></head>b\n\n<body>\n\n```\n<img>\n```");
+        }
+
+        $this->assertHtmlGivesMarkdown('<html><head><title>a</title></head><body><p><code>&lt;b&gt;</code></p></body></html>', '<title>a</title></head><body><code>&#60;b&#62;</code>');
+    }
+
+    public function testContentsOfStrippedRawTextTags(): void
+    {
+        $options = ['strip_tags' => true];
+        $this->assertHtmlGivesMarkdown('<style>p > a {}</style><p>b</p>', "p &gt; a {}\n\nb", $options);
+        $this->assertHtmlGivesMarkdown('<p>a <script>b[0] < c</script></p>', 'a b\\[0\\] &lt; c', $options);
+        $this->assertHtmlGivesMarkdown('<p><style>`</style><code>&lt;img&gt;</code></p>', '&#96;`<img>`', $options);
+        $this->assertHtmlGivesMarkdown('<p><style>\\</style><code>&lt;img&gt;</code></p>', '\\\\`<img>`', $options);
+
+        // Kept as HTML, where escaping would change what it means
+        $this->assertHtmlGivesMarkdown('<style>p > a {}</style>', '<style>p > a {}</style>');
+    }
+
     public function testInstatiationWithEnvironment(): void
     {
         $markdown = new HtmlConverter(new Environment([]));

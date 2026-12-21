@@ -7,6 +7,8 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 ### Security
 
 - Fixed the output for level 1 and 2 headings nested inside of each other doubling in size with each level, which could use up all available memory (GHSA-92qr-wh4p-255f). The underlines of these headings are now at most 80 characters long, which also applies to any others with longer text.
+- Fixed parts of a document being output without being converted or escaped, which let HTML in them through, even with `strip_tags` or `remove_nodes` (GHSA-92fw-w3jq-f32r). This affected anything after `</html>`, code in a second `<body>`, processing instructions such as `<?x ... ?>`, entities in the doctype, comments in a document without a body, and with `strip_tags`, the contents of `<style>`, `<script>` and other tags whose contents aren't parsed as HTML. Anything after `</body>` or `</html>` is now converted as part of the body, processing instructions are left out unless they're inside of `<pre>` or `<code>`, and the contents of those tags are escaped like any other text when they're stripped.
+- Fixed a processing instruction named after bold or italic text next to such text, such as `<?b x><b>y</b>`, causing an infinite loop, since 5.2.4 with libxml older than 2.14 (GHSA-cm5w-67w7-gjjf)
 
 ### Fixed
 

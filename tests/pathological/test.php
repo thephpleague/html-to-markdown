@@ -48,6 +48,43 @@ $cases = [
             return '<p>' . str_repeat('<?pi x?>', $n) . '</p>';
         },
     ],
+    'Processing instructions around the root element' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return str_repeat('<?pi x?>', $n) . '<html><body><p>a</p></body></html>' . str_repeat('<?pi x?>', $n);
+        },
+        'expected' => static function (int $n): string {
+            return 'a';
+        },
+    ],
+    'Repeated root elements' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return str_repeat('<html><body><p>a</p></body></html>', $n);
+        },
+        'expected' => static function (int $n): string {
+            return str_repeat("a\n\n", $n);
+        },
+    ],
+    'Repeated bodies' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<html>' . str_repeat('<body><p>a</p></body>', $n) . '</html>';
+        },
+        'expected' => static function (int $n): string {
+            return str_repeat("a\n\n", $n);
+        },
+    ],
+    'Contents of stripped tags' => [
+        'options' => ['strip_tags' => true],
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<div>' . str_repeat('<style><</style>', $n) . '</div>';
+        },
+        'expected' => static function (int $n): string {
+            return str_repeat('&lt;', $n);
+        },
+    ],
     'Runs of emphasis broken up by removed ones' => [
         'options' => ['remove_nodes' => 'b'],
         'sizes' => [5000, 20000, 80000],
