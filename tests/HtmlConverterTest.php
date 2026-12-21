@@ -857,6 +857,12 @@ EOT;
         $this->assertHtmlGivesMarkdown('<p>Hello!<!-- c --><a href="u">x</a></p>', 'Hello!<!-- c -->[x](u)', ['preserve_comments' => true]);
         $this->assertHtmlGivesMarkdown('<p>Hello!<span><a href="u">x</a></span></p>', 'Hello!<span>[x](u)</span>');
         $this->assertHtmlGivesMarkdown('<p><a href="https://example.com/!">https://example.com/!</a><a href="u">x</a></p>', '<https://example.com/!>[x](u)');
+        $this->assertHtmlGivesMarkdown('<p>a<b>!</b><a href="u">x</a></p>', 'a<b>!</b>[x](u)');
+
+        // Emphasis is told apart from text the same way whether or not the `!` next to it is escaped
+        $this->assertHtmlGivesMarkdown('<p><b>Note:</b>!<a href="u">x</a></p>', '**Note:**\\![x](u)');
+        $this->assertHtmlGivesMarkdown('<p>a<b>!<a href="u">x</a>:</b>b</p>', 'a<b>\\![x](u):</b>b');
+        $this->assertHtmlGivesMarkdown('<p>a<b>!</b><a href="u">x</a></p>', 'a\\![x](u)', ['bold_style' => '']);
 
         // A backslash output for an earlier sibling already escapes it
         $this->assertHtmlGivesMarkdown('<div>\\<span>!</span><a href="u">x</a></div>', '\\![x](u)', ['strip_tags' => true]);
