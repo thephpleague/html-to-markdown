@@ -401,7 +401,7 @@ class HtmlConverterTest extends TestCase
         yield 'number' => ['<ul><li>1986. A great year</li><li>2) foo</li></ul>', "- 1986\\. A great year\n- 2\\) foo"];
         yield 'number in an ordered list' => ['<ol><li>1. foo</li></ol>', '1. 1\\. foo'];
         yield 'thematic break' => ['<ul><li>---</li></ul>', '- \\---'];
-        yield 'code fence' => ['<ul><li>~~~</li></ul>', '- \\~~~'];
+        yield 'code fence' => ['<ul><li>~~~</li></ul>', '- &#126;&#126;&#126;'];
         yield 'whitespace before' => ["<ul><li>\n  - foo</li></ul>", '- \\- foo'];
         yield 'nested list' => ['<ul><li>foo<ul><li>- bar</li></ul></li></ul>', "- foo\n    - \\- bar"];
         yield 'blockquote' => ['<blockquote>- foo</blockquote>', '> \\- foo'];
@@ -1478,6 +1478,46 @@ EOT;
 
         // Kept as HTML, where escaping would change what it means
         $this->assertHtmlGivesMarkdown('<style>p > a {}</style>', '<style>p > a {}</style>');
+    }
+
+    /**
+     * @dataProvider provideTildeFences
+     */
+    #[DataProvider('provideTildeFences')]
+    public function testTildesInTextDoNotStartCodeBlock(string $before, string $after = ''): void
+    {
+        foreach ([[], ['strip_tags' => true], ['hard_break' => true], ['header_style' => 'atx']] as $options) {
+            foreach (['<pre>%s</pre>', '<pre><code>%s</code></pre>'] as $code) {
+                $markdown = (new HtmlConverter($options))->convert($before . \sprintf($code, "~~~\n&lt;img&gt;") . $after);
+                $this->assertSame(1, \substr_count($markdown, '~~~'), $markdown);
+            }
+        }
+    }
+
+    /**
+     * @return iterable<string, string[]>
+     */
+    public static function provideTildeFences(): iterable
+    {
+        yield 'after a block' => ['<p>a</p>~~~'];
+        yield 'in a div' => ['<div>~~~</div>'];
+        yield 'in a span' => ['<span>~~~</span>'];
+        yield 'after a break in a list item' => ['<ul><li>a<br>~~~', '</li></ul>'];
+        yield 'after a break in a blockquote' => ['<blockquote>a<br>~~~', '</blockquote>'];
+        yield 'with an info string' => ['<p>a</p>~~~~ php'];
+        yield 'after spaces' => ['<p>a</p>&#8203;<br>   ~~~'];
+        yield 'split by an element' => ['<p>a</p>~<b></b>~~'];
+        yield 'split by a comment' => ['<p>a</p>~~<!-- b -->~'];
+        yield 'split by many elements' => ['<p>a</p>~' . \str_repeat('<b></b>', 150) . '~~'];
+        yield 'split inside of a list marker' => ['<p>a</p>- ~<b></b>~~'];
+    }
+
+    public function testTildes(): void
+    {
+        $this->assertHtmlGivesMarkdown('<p>~~~a~~~</p>', '&#126;&#126;&#126;a&#126;&#126;&#126;');
+        $this->assertHtmlGivesMarkdown('<p>~~a~~ takes ~5 minutes</p>', '~~a~~ takes ~5 minutes');
+        $this->assertHtmlGivesMarkdown('<p><a href="https://example.com/~me">https://example.com/~me</a></p>', '<https://example.com/~me>');
+        $this->assertHtmlGivesMarkdown('<p><code>~~~</code></p>', '`~~~`');
     }
 
     public function testInstatiationWithEnvironment(): void

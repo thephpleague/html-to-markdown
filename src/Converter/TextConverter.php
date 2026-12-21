@@ -57,6 +57,13 @@ class TextConverter implements ConverterInterface
 
         $markdown = Backticks::escapeText($markdown);
 
+        // These could start a code block, which any `~~~` inside of a <pre> would then end.
+        // Text split across nodes could still add up to a fence, which has to begin with one having nothing after its tildes
+        $markdown = \preg_replace_callback('/~{3,}+|^[^\p{L}~]*+\K~{1,2}+\z/u', static function (array $matches): string {
+            return \str_repeat('&#126;', \strlen($matches[0]));
+        }, $markdown);
+        \assert(\is_string($markdown));
+
         // Paragraphs do this on their own
         if ($this->startsItemOrQuote($element) && ($line = \ltrim($markdown, ' ')) !== '') {
             // The item or quote trims these spaces where it really starts, but they're needed after text that wasn't found

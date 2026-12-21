@@ -75,6 +75,12 @@ $cases = [
             return str_repeat("a\n\n", $n);
         },
     ],
+    'Tildes in text' => [
+        'sizes' => [10000, 40000, 160000],
+        'input' => static function (int $n): string {
+            return '<p>' . str_repeat('~<!---->', $n) . str_repeat('~', $n) . 'a' . str_repeat('- ', $n) . '</p>';
+        },
+    ],
     'Contents of stripped tags' => [
         'options' => ['strip_tags' => true],
         'sizes' => [5000, 20000, 80000],
