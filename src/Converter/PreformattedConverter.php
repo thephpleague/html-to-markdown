@@ -22,30 +22,32 @@ class PreformattedConverter implements ConverterInterface, ConfigurationAwareInt
 
     public function convert(ElementInterface $element): string
     {
-        if (RawHtml::cannotBeFenced($element, $this->config)) {
-            return RawHtml::fromCode($this->getContent($element), 'pre');
+        $original   = RawHtml::getContentWithoutTags($element, ['pre']);
+        $preContent = $original;
+        if ($this->config !== null && $this->config->getOption('strip_tags') && \strpos($original, '<') !== false) {
+            $preContent = RawHtml::getContentWithoutTags($element, ['pre'], true);
         }
 
-        return $this->convertToFencedCodeBlock($element) . "\n\n";
+        if (RawHtml::cannotBeFenced($element, $this->config)) {
+            return RawHtml::fromCode($preContent, 'pre');
+        }
+
+        return $this->convertToFencedCodeBlock($preContent, $original) . "\n\n";
     }
 
-    private function getContent(ElementInterface $element): string
+    private function convertToFencedCodeBlock(string $preContent, string $original): string
     {
-        return RawHtml::getContentWithoutTags($element, ['pre']);
-    }
-
-    private function convertToFencedCodeBlock(ElementInterface $element): string
-    {
-        $preContent = $this->getContent($element);
-
-        // A newline right after the <pre> start tag is not part of the content (HTML spec), but the parser keeps it.
-        // Not done in getContent(), as a <pre> kept as raw HTML gets this newline dropped when it is rendered.
-        $preContent = \preg_replace('/^(?:\r\n|\r|\n)/', '', $preContent);
-        \assert($preContent !== null);
+        // Stripping highlighting can expose a leading newline or a literal fenced example.
+        // Only discard a newline or reuse a fence that was already there before stripping.
+        // For raw HTML, the renderer drops the newline immediately after <pre> instead.
+        if (\strspn($original, "\r\n") > 0) {
+            $preContent = \preg_replace('/^(?:\r\n|\r|\n)/', '', $preContent);
+            \assert($preContent !== null);
+        }
 
         // A nested code tag has already been converted into a fenced code block, so there's nothing more to convert
         $trimmedContent = \trim($preContent);
-        if ($this->isFencedCodeBlock($trimmedContent)) {
+        if ($this->isFencedCodeBlock($trimmedContent) && $trimmedContent === \trim($original)) {
             return $trimmedContent;
         }
 

@@ -85,6 +85,8 @@ $markdown = $converter->convert($html); // $markdown now contains "Turnips!"
 
 Note that only the tags themselves are stripped, not the content they hold.
 
+With `strip_tags` enabled, `<pre>` blocks also drop syntax-highlighting `<span>` wrappers and turn `<br>` tags into line breaks, including inside `<pre><code>`. Escaped text such as `&lt;br&gt;` stays literal.
+
 To strip tags and their content, pass a space-separated list of tags in `remove_nodes`, like this:
 
 ```php

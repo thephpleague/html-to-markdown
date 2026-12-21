@@ -40,7 +40,7 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
             }
         }
 
-        $code = RawHtml::getCode($element);
+        $code = RawHtml::getCode($element, $this->config !== null && $this->config->getOption('strip_tags'));
 
         if ($this->isInsidePre($element)) {
             // Alongside anything else, or where a fence won't work, it's left to the parent to wrap all of it

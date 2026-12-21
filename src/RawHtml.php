@@ -173,10 +173,11 @@ final class RawHtml
         return '<' . $tag . '>' . $element->getValue() . '</' . $tag . '>';
     }
 
-    public static function getCode(ElementInterface $element): string
+    public static function getCode(ElementInterface $element, bool $stripTags = false): string
     {
         // Inside a <pre>, the code ends up as part of its content, which leaves out any nested <pre> tags as well
-        $code = self::getContentWithoutTags($element, $element->isDescendantOf('pre') ? ['code', 'pre'] : ['code']);
+        $inPre = $element->isDescendantOf('pre');
+        $code  = self::getContentWithoutTags($element, $inPre ? ['code', 'pre'] : ['code'], $inPre && $stripTags);
 
         // A carriage return alone also ends a line, and would be left out of any indentation added later
         $code = \preg_replace('/\r\n?/', "\n", $code);
@@ -190,13 +191,21 @@ final class RawHtml
      *
      * @param string[] $tagNames
      */
-    public static function getContentWithoutTags(ElementInterface $element, array $tagNames): string
+    public static function getContentWithoutTags(ElementInterface $element, array $tagNames, bool $stripFormatting = false): string
     {
+        $html = $element->getChildrenAsString();
+        if ($stripFormatting) {
+            // Canonical XML always includes a closing tag for each break. Escaped examples are still text here.
+            $html       = \str_replace('</br>', "\n", $html);
+            $tagNames[] = 'br';
+            $tagNames[] = 'span';
+        }
+
         // Text is still escaped here, so only actual tags match, whose attributes are always written as name="value"
         $html = \preg_replace(
             '~</?(?:' . \implode('|', $tagNames) . ')(?:\s++[^\s=>]++="[^"]*+")*+\s*+>~',
             '',
-            $element->getChildrenAsString()
+            $html
         );
         \assert($html !== null);
 

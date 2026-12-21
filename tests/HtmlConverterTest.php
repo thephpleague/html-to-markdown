@@ -554,6 +554,20 @@ EOT;
         $this->assertHtmlGivesMarkdown("<pre class='some-class'>test with attributes</pre>", "```\ntest with attributes\n```");
     }
 
+    /**
+     * @see https://github.com/thephpleague/html-to-markdown/issues/245
+     */
+    public function testStrippingHighlightingFromPreformattedCode(): void
+    {
+        $options = ['strip_tags' => true];
+        $this->assertHtmlGivesMarkdown('<pre><span class="keyword">if</span> (a &gt; b)<br>  foo()</pre>', "```\nif (a > b)\n  foo()\n```", $options);
+        $this->assertHtmlGivesMarkdown('<pre><code class="language-php"><span>one<br><br class="break">two</span></code></pre>', "```php\none\n\ntwo\n```", $options);
+        $this->assertHtmlGivesMarkdown('<pre><br>&lt;span&gt;&lt;br&gt;&lt;/span&gt;</pre>', "```\n\n<span><br></span>\n```", $options);
+        $this->assertHtmlGivesMarkdown("<pre>\n<span>\ntext</span></pre>", "```\n\ntext\n```", $options);
+        $this->assertHtmlGivesMarkdown("<pre><span>```</span>\nx\n<span>```</span></pre>", "````\n```\nx\n```\n````", $options);
+        $this->assertHtmlGivesMarkdown('<pre><span>one</span><br>two</pre>', "```\n<span>one</span><br></br>two\n```");
+    }
+
     public function testCodeContainingTextWhichLooksLikeItsOwnTags(): void
     {
         $this->assertHtmlGivesMarkdown('<pre>a &lt;/pre&gt; b</pre>', "```\na </pre> b\n```");
