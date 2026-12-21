@@ -290,6 +290,8 @@ class HtmlConverterTest extends TestCase
         yield 'stripped tags around' => ['<p><b>Note:</b><span>text</span></p>', '**Note:**text', ['strip_tags' => true]];
         yield 'underscores inside a word' => ['<p>foo<em>bar</em>baz <b>a</b>b</p>', 'foo<em>bar</em>baz <b>a</b>b', ['italic_style' => '_', 'bold_style' => '__']];
         yield 'empty code before text' => ['<p><b>Note:</b><code></code>text</p>', '<b>Note:</b>text'];
+        yield 'code with only a comment in it before text' => ['<p><b>Note:</b><code><!-- c --></code>text</p>', '<b>Note:</b>text'];
+        yield 'code with only empty code in it before text' => ['<p><b>Note:</b><code><code></code></code>text</p>', '<b>Note:</b>text'];
         yield 'empty emphasis of the other kind before text' => ['<p><b>Note:</b><em><code>' . "\n" . '</code></em>text</p>', '<b>Note:</b>text', ['italic_style' => '_']];
         yield 'dropped comment before text' => ['<p><b>Note:</b><!--drop-->text</p>', '<b>Note:</b>text', ['preserve_comments' => ['keep']]];
         yield 'comment which cannot be kept before text' => ['<p><b>Note:</b><!--a--b-->text</p>', '<b>Note:</b>text', ['preserve_comments' => true]];

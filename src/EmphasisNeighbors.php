@@ -17,10 +17,10 @@ final class EmphasisNeighbors
 {
     private const EMPHASIS = ['b', 'em', 'i', 'strong'];
 
-    /** How many siblings without any output are looked at before it's taken to be next to nothing */
+    /** How far is looked for any output before it's taken to be next to nothing, with each sibling as one step */
     private const MAX_STEPS = 100;
 
-    /** How many of those going up a level counts as, since each level of nested emphasis goes up through the rest */
+    /** How many steps each level takes, the emphasis's own included, as nested emphasis goes up through every level */
     private const STEPS_PER_LEVEL = 10;
 
     /** @var Configuration */
@@ -207,21 +207,16 @@ final class EmphasisNeighbors
     }
 
     /**
-     * Whether a code span has no output, which it has with any element inside of it
+     * Whether a code span has no output, which it has with anything other than line breaks, comments and nested code
      */
     private static function isEmptyCode(ElementInterface $code): bool
     {
+        // Most have text in them, which is cheaper to look for than writing all of it out
         if (\trim($code->getValue(), "\r\n") !== '') {
             return false;
         }
 
-        for ($child = $code->hasChildren() ? $code->getNext() : null; $child !== null; $child = $child->getNextSibling()) {
-            if (! $child->isText()) {
-                return false;
-            }
-        }
-
-        return true;
+        return \trim(RawHtml::getCode($code), "\r\n") === '';
     }
 
     /**
