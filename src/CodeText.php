@@ -36,6 +36,16 @@ final class CodeText
         return \array_merge($hidden, \explode(' ', Coerce::toString($config->getOption('remove_nodes') ?? '')));
     }
 
+    public static function getTagName(ElementInterface $element): string
+    {
+        // A processing instruction can have the same name as an element.
+        if ($element instanceof Element && $element->getProcessingInstruction() !== null) {
+            return '#processing-instruction';
+        }
+
+        return $element->getTagName();
+    }
+
     public static function inline(ElementInterface $element, ?Configuration $config): string
     {
         $code = new self($config);
@@ -55,13 +65,14 @@ final class CodeText
     private function read(ElementInterface $element, bool $inline, bool $stripFirstNewline = false): void
     {
         foreach ($element->getChildren() as $index => $child) {
-            $tag = $child->getTagName();
-            if (\in_array($tag, $this->removed, true)) {
+            $instruction = $child instanceof Element ? $child->getProcessingInstruction() : null;
+            $tag         = $child->getTagName();
+            if ($instruction === null && \in_array($tag, $this->removed, true)) {
                 continue;
             }
 
-            if ($child->isText() || $tag === '#cdata-section') {
-                $text = \str_replace(["\r\n", "\r"], "\n", $child->getValue());
+            if ($child->isText() || $tag === '#cdata-section' || $instruction !== null) {
+                $text = \str_replace(["\r\n", "\r"], "\n", $instruction ?? $child->getValue());
                 if ($inline) {
                     // Literal newlines in inline code have always been removed.
                     $text = \str_replace("\n", '', $text);

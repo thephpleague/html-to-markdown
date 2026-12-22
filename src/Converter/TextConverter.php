@@ -43,7 +43,7 @@ class TextConverter implements ConverterInterface
 
         if (\preg_match('~^\s++\z~u', $markdown) === 1) {
             $next = $element->getNext();
-            if (! $next || $next->isBlock() || \in_array($next->getTagName(), ['pre', 'table'], true)) {
+            if (! $next || $next->isBlock() || \in_array($next->getTagName(), ['pre', 'table'], true) || $this->isIndentationInList($element, $parent)) {
                 $markdown = '';
             }
         }
@@ -56,6 +56,13 @@ class TextConverter implements ConverterInterface
         }
 
         $markdown = Backticks::escapeText($markdown);
+
+        // These could start a code block, which any `~~~` inside of a <pre> would then end.
+        // Text split across nodes could still add up to a fence, which has to begin with one having nothing after its tildes
+        $markdown = \preg_replace_callback('/~{3,}+|^[^\p{L}~]*+\K~{1,2}+\z/u', static function (array $matches): string {
+            return \str_repeat('&#126;', \strlen($matches[0]));
+        }, $markdown);
+        \assert(\is_string($markdown));
 
         // Paragraphs do this on their own
         if ($this->startsItemOrQuote($element) && ($line = \ltrim($markdown, ' ')) !== '') {
@@ -100,6 +107,32 @@ class TextConverter implements ConverterInterface
         $parent = $element->getParent();
 
         return $parent !== null && \in_array($parent->getTagName(), ['blockquote', 'li'], true) && ! PrecedingMarkdown::hasContent($element);
+    }
+
+    /**
+     * Whether whitespace is at the start of a line directly inside of a list, where it would indent the next list item
+     */
+    private function isIndentationInList(ElementInterface $element, ?ElementInterface $parent): bool
+    {
+        if ($parent === null || ! \in_array($parent->getTagName(), ['ol', 'ul'], true) || ! RawHtml::startsLine($element)) {
+            return false;
+        }
+
+        if (PrecedingMarkdown::getEndOfSiblings($element) !== '') {
+            return true;
+        }
+
+        // At the start of the list, it could still separate words unless an item comes next
+        $siblings = 0;
+        for ($next = $element->getNextSibling(); $next !== null && $siblings < PrecedingMarkdown::MAX_SIBLINGS; $next = $next->getNextSibling()) {
+            if ($next->getTagName() !== '#comment' && ! $next->isWhitespace()) {
+                return $next->getTagName() === 'li';
+            }
+
+            $siblings++;
+        }
+
+        return false;
     }
 
     private function isOwnLineAfterBreak(ElementInterface $element): bool

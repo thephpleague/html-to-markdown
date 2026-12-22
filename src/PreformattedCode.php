@@ -24,14 +24,15 @@ final class PreformattedCode
      */
     public function __construct(array $children, ?Configuration $config)
     {
-        $this->startsWithCode = isset($children[0]) && $children[0]->getTagName() === 'code';
+        $this->startsWithCode = isset($children[0]) && CodeText::getTagName($children[0]) === 'code';
         $removed              = CodeText::removedTags($config);
         foreach ($children as $child) {
-            if ($child->isWhitespace() || \in_array($child->getTagName(), $removed, true)) {
+            $tag = CodeText::getTagName($child);
+            if ($child->isWhitespace() || \in_array($tag, $removed, true)) {
                 continue;
             }
 
-            if ($this->code !== null || $child->getTagName() !== 'code') {
+            if ($this->code !== null || $tag !== 'code') {
                 $this->code = null;
 
                 return;

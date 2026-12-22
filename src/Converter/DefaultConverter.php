@@ -26,6 +26,11 @@ class DefaultConverter implements ConverterInterface, ConfigurationAwareInterfac
         // If strip_tags is false (the default), preserve tags that don't have Markdown equivalents,
         // such as <span> nodes on their own.
         if ($this->config->getOption('strip_tags', false)) {
+            // The contents of tags such as <style> are text which hasn't been escaped, unlike the Markdown inside of others
+            if ($element->getTagName() === '#cdata-section') {
+                return (new TextConverter())->convert($element);
+            }
+
             return $element->getValue();
         }
 
