@@ -959,6 +959,16 @@ EOT;
 
         // Unless a blank line has ended the block
         $this->assertHtmlGivesMarkdown('<div><p>Intro</p>Hello!<a href="u">x</a></div>', "<div>Intro\n\nHello\\![x](u)</div>");
+
+        // A link is right after the `!` once what's between them is left out, or it's moved into the body
+        $this->assertHtmlGivesMarkdown('<p>Hello!<?pi x?><a href="u">x</a></p>', 'Hello\\![x](u)');
+        $this->assertHtmlGivesMarkdown('<html><body>Hello!</body></html><a href="u">x</a>', 'Hello\\![x](u)');
+        $this->assertHtmlGivesMarkdown('<ul><li>a</li>!<a href="u">x</a><li>b</li></ul>', "- a\n\\![x](u)\n\n- b");
+
+        // A blockquote or list item past the nesting limit outputs nothing before its contents
+        $this->assertHtmlGivesMarkdown(\str_repeat('<blockquote>', 33) . '!<a href="u">x</a>' . \str_repeat('</blockquote>', 33), \str_repeat('> ', 32) . '\\![x](u)');
+        $this->assertHtmlGivesMarkdown(\str_repeat('<ul><li>', 33) . 'a!<a href="u">x</a>' . \str_repeat('</li></ul>', 33), \str_repeat('- ', 32) . 'a\\![x](u)');
+        $this->assertHtmlGivesMarkdown('<div><p>a</p>\\' . \str_repeat('<blockquote>', 33) . '!<a href="u">x</a>' . \str_repeat('</blockquote>', 33) . '</div>', "a\n\n\\\n\n" . \str_repeat('> ', 32) . '\\![x](u)', ['strip_tags' => true]);
     }
 
     public function testCodeDelimitersCannotBeEscaped(): void
