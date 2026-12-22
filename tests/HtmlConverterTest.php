@@ -1530,7 +1530,7 @@ EOT;
         $empty = \str_repeat('<span></span>', 100);
         $this->assertHtmlGivesMarkdown('<p>a' . $empty . '<code>x</code></p>', 'a`x`', ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<p>a\\' . $empty . '<!--c--></p>', 'a\\\\<!--c-->', ['strip_tags' => true, 'preserve_comments' => true]);
-        $this->assertHtmlGivesMarkdown('a<div>' . $nest(20, '<p>b</p>') . '</div>', "a\n\nb", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<p>a</p><div>' . $nest(20, '<p>b</p>') . '</div>', "a\n\nb", ['strip_tags' => true]);
 
         // Past it, code and comments are kept apart from a backslash which could be there
         $empty .= '<span></span>';
@@ -1544,7 +1544,7 @@ EOT;
         }
 
         // The limit is for every level taken together
-        $this->assertHtmlGivesMarkdown('a<div>' . $nest(30, '<p>b</p>') . '</div>', "a\n\n\n\nb", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<p>a</p><div>' . $nest(30, '<p>b</p>') . '</div>', "a\n\n\n\nb", ['strip_tags' => true]);
 
         $list = '<ul><li><pre>&lt;b&gt;</pre></li></ul>';
         $this->assertHtmlGivesMarkdown($nest(30, $list), "- ```\n    <b>\n    ```", ['strip_tags' => true]);
