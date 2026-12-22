@@ -1264,6 +1264,51 @@ EOT;
         $this->assertHtmlGivesMarkdown('<p>Paragraph</p><div>Hello</div><div>World</div>', "Paragraph\n\nHello\n\nWorld", ['strip_tags' => true]);
     }
 
+    public function testStrippedBlocksKeepTheirTextApart(): void
+    {
+        $this->assertHtmlGivesMarkdown('<section>Hello</section><section>World</section>', "Hello\n\nWorld", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<article>Hello</article>World', "Hello\n\nWorld", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<section><p>Hello</p></section><section><section>World</section></section>!', "Hello\n\nWorld\n\n!", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<dl><dt>Term</dt><dd>Description</dd></dl>', "Term\n\nDescription", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<table><tr><th>Name</th><th>Level</th></tr><tr><td>Alice</td><td>120</td></tr></table>Total', "Name\n\nLevel\n\nAlice\n\n120\n\nTotal", ['strip_tags' => true]);
+
+        // Blocks without text add nothing
+        $this->assertHtmlGivesMarkdown('Hello <section></section>World', 'Hello World', ['strip_tags' => true]);
+
+        // Inline elements still run on
+        $this->assertHtmlGivesMarkdown('<span>Hello</span><span>World</span>', 'HelloWorld', ['strip_tags' => true]);
+    }
+
+    public function testStrippedTableCellsKeepBlockMarkersLiteral(): void
+    {
+        $html = '<table><tr><td>Name</td><td>---</td><td>- item</td><td><span>1. item</span></td><td><hr></td></tr></table>';
+
+        $this->assertHtmlGivesMarkdown($html, "Name\n\n\\---\n\n\\- item\n\n1\\. item\n\n---", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<section>Hello</section>+ item', "Hello\n\n\\+ item", ['strip_tags' => true]);
+    }
+
+    public function testStrippedBlocksInsideLinks(): void
+    {
+        $this->assertHtmlGivesMarkdown('<a href="u"><section>Hello</section>World</a>', '[Hello World](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<a href="u"><section>Hello</section></a>', '[Hello](u)', ['strip_tags' => true]);
+
+        // Whitespace at the end of a block still separates it from what follows an element around it
+        $this->assertHtmlGivesMarkdown('<a href="u"><ins><section>Hello </section></ins>World</a>', '[Hello World](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<a href="u"><section>Hello </section>World</a>', '[Hello World](u)', ['strip_tags' => true]);
+    }
+
+    public function testSpacesAfterStrippedBlocks(): void
+    {
+        $options = ['strip_tags' => true];
+        $this->assertHtmlGivesMarkdown('<section>Hello</section> 1. item', "Hello\n\n1\\. item", $options);
+        $this->assertHtmlGivesMarkdown('<section>Hello</section> - item', "Hello\n\n\\- item", $options);
+        $this->assertHtmlGivesMarkdown('<table><tr><td>Name</td><td> <span>- item</span></td></tr></table>', "Name\n\n\\- item", $options);
+
+        // The whitespace between nested blocks would otherwise add up to an indented code block
+        $html = "<div>Hello</div>\n<div>\n  <section>\n    <article>\n      <div>\n        World\n      </div>\n    </article>\n  </section>\n</div>";
+        $this->assertHtmlGivesMarkdown($html, "Hello\n\nWorld", $options);
+    }
+
     public function testRemoveNodes(): void
     {
         $this->assertHtmlGivesMarkdown('<div>Hello</div><div>World</div>', '', ['remove_nodes' => 'div']);

@@ -8,6 +8,7 @@ use League\HTMLToMarkdown\Converter\ConverterInterface;
 use League\HTMLToMarkdown\Converter\DefaultConverter;
 use League\HTMLToMarkdown\Converter\DivConverter;
 use League\HTMLToMarkdown\Converter\LinkConverter;
+use League\HTMLToMarkdown\Converter\TextConverter;
 
 /**
  * A helper class to convert HTML to Markdown.
@@ -535,8 +536,15 @@ class HtmlConverter implements HtmlConverterInterface
         }
 
         $converter = $this->environment->getConverterByTag($tag);
+        $markdown  = $converter->convert($element);
 
-        return $converter->convert($element);
+        // Escape only literal text at a new paragraph, before it mixes with Markdown from other converters.
+        // Spaces there would hide a marker from being escaped, or add up to the indentation of a code block.
+        if ($converter instanceof TextConverter && $this->getConfig()->getOption('strip_tags') && $this->followsBlankLine($element)) {
+            return LineStart::escape(\ltrim($markdown, ' '));
+        }
+
+        return $markdown;
     }
 
     private function isRemoved(string $tag): bool
