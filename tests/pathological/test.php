@@ -48,6 +48,49 @@ $cases = [
             return '<p>' . str_repeat('<?pi x?>', $n) . '</p>';
         },
     ],
+    'Processing instructions around the root element' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return str_repeat('<?pi x?>', $n) . '<html><body><p>a</p></body></html>' . str_repeat('<?pi x?>', $n);
+        },
+        'expected' => static function (int $n): string {
+            return 'a';
+        },
+    ],
+    'Repeated root elements' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return str_repeat('<html><body><p>a</p></body></html>', $n);
+        },
+        'expected' => static function (int $n): string {
+            return str_repeat("a\n\n", $n);
+        },
+    ],
+    'Repeated bodies' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<html>' . str_repeat('<body><p>a</p></body>', $n) . '</html>';
+        },
+        'expected' => static function (int $n): string {
+            return str_repeat("a\n\n", $n);
+        },
+    ],
+    'Tildes in text' => [
+        'sizes' => [10000, 40000, 160000],
+        'input' => static function (int $n): string {
+            return '<p>' . str_repeat('~<!---->', $n) . str_repeat('~', $n) . 'a' . str_repeat('- ', $n) . '</p>';
+        },
+    ],
+    'Contents of stripped tags' => [
+        'options' => ['strip_tags' => true],
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<div>' . str_repeat('<style><</style>', $n) . '</div>';
+        },
+        'expected' => static function (int $n): string {
+            return str_repeat('&lt;', $n);
+        },
+    ],
     'Runs of emphasis broken up by removed ones' => [
         'options' => ['remove_nodes' => 'b'],
         'sizes' => [5000, 20000, 80000],
@@ -124,6 +167,52 @@ $cases = [
             return '<div>' . str_repeat('<i> </i><span>!<a href="u">x</a></span>', $n) . '</div>';
         },
     ],
+    'Removed code spans' => [
+        'options' => ['remove_nodes' => 'b'],
+        'sizes' => [2500, 10000, 40000],
+        'input' => static function (int $n): string {
+            return '<p>' . str_repeat('<b><code>x</code></b>', $n) . '</p>';
+        },
+    ],
+    'Comments in captions' => [
+        'extension' => 'table',
+        'options' => ['preserve_comments' => true],
+        'sizes' => [2500, 10000, 40000],
+        'input' => static function (int $n): string {
+            return '<table>' . str_repeat('<caption><!--x--></caption>', $n) . '<tr><td>a</td></tr></table>';
+        },
+    ],
+    'Empty paragraphs at every level of stripped tags' => [
+        'options' => ['strip_tags' => true],
+        'sizes' => [6, 24, 96],
+        'input' => static function (int $n): string {
+            return str_repeat(str_repeat('<p></p>', $n) . '<section>', 200) . str_repeat('</section>', 200);
+        },
+    ],
+    'Empty lists at every level' => [
+        'sizes' => [6, 24, 96],
+        'input' => static function (int $n): string {
+            return str_repeat(str_repeat('<ul><p></p></ul>', $n) . '<div>', 200) . str_repeat('</div>', 200);
+        },
+    ],
+    'Empty lists at every level of a list item' => [
+        'sizes' => [6, 24, 96],
+        'input' => static function (int $n): string {
+            return '<ul><li>' . str_repeat(str_repeat('<ul><p></p></ul>', $n) . '<div>', 200) . str_repeat('</div>', 200) . '</li></ul>';
+        },
+    ],
+    'Empty lists after a large sibling in a list item' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<ul><li><b>' . str_repeat('<br>', 4 * $n) . '</b><div>' . str_repeat('<ul><p></p></ul>', $n) . '</div></li></ul>';
+        },
+    ],
+    'Whitespace between list items' => [
+        'sizes' => [2500, 10000, 40000],
+        'input' => static function (int $n): string {
+            return '<ol><li>a</li>' . str_repeat(' <!---->', $n) . str_repeat('<li></li> <!---->', $n) . '</ol>';
+        },
+    ],
     'Breaks at the end of emphasis, without the PCRE JIT' => [
         // A pattern which takes a step for each break runs out of the backtrack limit at the largest size
         'ini' => ['pcre.jit' => '0'],
@@ -133,6 +222,78 @@ $cases = [
         },
         'expected' => static function (int $n): string {
             return '**a**';
+        },
+    ],
+    'Nested headings' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return str_repeat(str_repeat('<h1>', 200) . 'a' . str_repeat('</h1>', 200), (int) ($n / 200));
+        },
+        'expected' => static function (int $n): string {
+            $heading = 'a';
+            foreach (array_merge([1, 5, 13, 29, 61], array_fill(0, 195, 80)) as $length) {
+                $heading .= "\n" . str_repeat('=', $length) . "\n\n";
+            }
+
+            return str_repeat($heading, (int) ($n / 200));
+        },
+    ],
+    'Long text in nested headings' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return str_repeat('<h1>', 200) . str_repeat('a', 5 * $n) . str_repeat('</h1>', 200);
+        },
+        'expected' => static function (int $n): string {
+            return str_repeat('a', 5 * $n) . str_repeat("\n" . str_repeat('=', 80) . "\n\n", 200);
+        },
+    ],
+    'Headings nested through table cells' => [
+        'extension' => 'table',
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return str_repeat(str_repeat('<h1><td>', 100) . 'a' . str_repeat('</td></h1>', 100), (int) ($n / 200));
+        },
+    ],
+    'Lines in nested blockquotes' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return str_repeat('<blockquote>', 240) . '<pre>a' . str_repeat("\n", $n) . 'b</pre>' . str_repeat('</blockquote>', 240);
+        },
+        'expected' => static function (int $n): string {
+            $prefix = str_repeat('> ', 32);
+
+            return $prefix . "```\n" . $prefix . 'a' . str_repeat("\n" . $prefix, $n) . "b\n" . $prefix . '```';
+        },
+    ],
+    'Lines in nested blockquotes, without the PCRE JIT' => [
+        'ini' => ['pcre.jit' => '0'],
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return str_repeat('<blockquote>', 240) . str_repeat('a<br>', $n) . 'b' . str_repeat('</blockquote>', 240);
+        },
+    ],
+    'Lines in nested lists' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return str_repeat('<ul><li>', 120) . str_repeat('a<br>', $n) . 'b' . str_repeat('</li></ul>', 120);
+        },
+        'expected' => static function (int $n): string {
+            return str_repeat('- ', 32) . str_repeat("a  \n" . str_repeat(' ', 128), $n) . 'b';
+        },
+    ],
+    'Lines in nested lists with long markers' => [
+        'sizes' => [2500, 10000, 40000],
+        'input' => static function (int $n): string {
+            return str_repeat('<ol start="999999999"><li>a', 120) . '<pre>a' . str_repeat("\n", $n) . 'b</pre>' . str_repeat('</li></ol>', 120);
+        },
+    ],
+    'No-break spaces at the end of nested blockquotes' => [
+        'sizes' => [20000, 80000, 320000],
+        'input' => static function (int $n): string {
+            return str_repeat('<blockquote>', 240) . 'a' . str_repeat("\u{A0}", $n) . str_repeat('</blockquote>', 240);
+        },
+        'expected' => static function (int $n): string {
+            return str_repeat('> ', 32) . 'a';
         },
     ],
 ];

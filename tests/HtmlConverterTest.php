@@ -127,6 +127,57 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<h3># Test</h3>', '### \# Test');
     }
 
+    public function testLongHeaders(): void
+    {
+        // The limit is on characters rather than bytes
+        foreach (['a', 'é'] as $character) {
+            $this->assertHtmlGivesMarkdown('<h1>' . \str_repeat($character, 79) . '</h1>', \str_repeat($character, 79) . "\n" . \str_repeat('=', 79));
+            $this->assertHtmlGivesMarkdown('<h1>' . \str_repeat($character, 80) . '</h1>', \str_repeat($character, 80) . "\n" . \str_repeat('=', 80));
+            $this->assertHtmlGivesMarkdown('<h2>' . \str_repeat($character, 81) . '</h2>', \str_repeat($character, 81) . "\n" . \str_repeat('-', 80));
+        }
+    }
+
+    public function testNestedHeaders(): void
+    {
+        $this->assertHtmlGivesMarkdown('<h1><h1>Foo</h1></h1>', "Foo\n===\n\n\n=========");
+        $this->assertHtmlGivesMarkdown('<h1>Foo <h2>Bar</h2></h1>', "Foo Bar\n---\n\n\n=============");
+        $this->assertHtmlGivesMarkdown('<h2><h1>Foo</h1></h2>', "Foo\n===\n\n\n---------");
+
+        $underlines = '';
+        foreach (\array_merge([1, 5, 13, 29, 61], \array_fill(0, 21, 80)) as $length) {
+            $underlines .= "\n" . \str_repeat('=', $length) . "\n\n";
+        }
+
+        $this->assertHtmlGivesMarkdown(\str_repeat('<h1>', 26) . 'x' . \str_repeat('</h1>', 26), 'x' . \rtrim($underlines));
+    }
+
+    /**
+     * @dataProvider provideElementsBetweenNestedHeaders
+     */
+    #[DataProvider('provideElementsBetweenNestedHeaders')]
+    public function testNestedHeadersInsideOfOtherElements(string $open, string $close): void
+    {
+        $converter = new HtmlConverter();
+        $converter->getEnvironment()->addConverter(new TableConverter());
+
+        $markdown = $converter->convert(\str_repeat('<h1>' . $open . '<h2>', 10) . 'x' . \str_repeat('</h2>' . $close . '</h1>', 10));
+
+        $this->assertLessThan(5000, \strlen($markdown));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideElementsBetweenNestedHeaders(): iterable
+    {
+        yield 'div' => ['<div>', '</div>'];
+        yield 'bold' => ['<b>', '</b>'];
+        yield 'list item' => ['<ul><li>', '</li></ul>'];
+
+        // Cells put their contents on one line, underlines included. A <table> would end the heading it's in.
+        yield 'table cell' => ['<td>', '</td>'];
+    }
+
     public function testSpans(): void
     {
         $this->assertHtmlGivesMarkdown('<em>Test</em>', '*Test*');
@@ -350,7 +401,7 @@ class HtmlConverterTest extends TestCase
         yield 'number' => ['<ul><li>1986. A great year</li><li>2) foo</li></ul>', "- 1986\\. A great year\n- 2\\) foo"];
         yield 'number in an ordered list' => ['<ol><li>1. foo</li></ol>', '1. 1\\. foo'];
         yield 'thematic break' => ['<ul><li>---</li></ul>', '- \\---'];
-        yield 'code fence' => ['<ul><li>~~~</li></ul>', '- \\~~~'];
+        yield 'code fence' => ['<ul><li>~~~</li></ul>', '- &#126;&#126;&#126;'];
         yield 'whitespace before' => ["<ul><li>\n  - foo</li></ul>", '- \\- foo'];
         yield 'nested list' => ['<ul><li>foo<ul><li>- bar</li></ul></li></ul>', "- foo\n    - \\- bar"];
         yield 'blockquote' => ['<blockquote>- foo</blockquote>', '> \\- foo'];
@@ -483,8 +534,8 @@ class HtmlConverterTest extends TestCase
 
     public function testListItemsAreNumberedByWhatWasOutputBeforeThem(): void
     {
-        $this->assertHtmlGivesMarkdown('<ol><!-- c --><li>A</li><span></span><li>B</li>text<li>C</li></ol>', "1. A\n<span></span>3. B\ntext5. C");
-        $this->assertHtmlGivesMarkdown('<ol><li>A</li><em>x</em><li>B</li><em>y</em><li>C</li></ol>', "1. A\n*x*3. B\n*y*5. C");
+        $this->assertHtmlGivesMarkdown('<ol><!-- c --><li>A</li><span></span><li>B</li>text<li>C</li></ol>', "1. A\n<span></span>\n\n3. B\ntext\n\n5. C");
+        $this->assertHtmlGivesMarkdown('<ol><li>A</li><em>x</em><li>B</li><em>y</em><li>C</li></ol>', "1. A\n*x*\n\n3. B\n*y*\n\n5. C");
         $this->assertHtmlGivesMarkdown('<ol><li>A</li><em>x</em><li>B</li><em>y</em><li>C</li></ol>', "1. A\n2. B\n3. C", ['remove_nodes' => 'em']);
         $this->assertHtmlGivesMarkdown("<ol>\n<li>A</li>\n\n<li>B<ol><li>N1</li> <li>N2</li></ol></li>\n<li>C</li></ol>", "1. A\n2. B\n    1. N1\n    2. N2\n3. C");
         $this->assertHtmlGivesMarkdown('<ul><li>A<ul><li>N1</li><li>N2</li></ul></li><li>B</li></ul><ul><li>C</li><li>D</li></ul>', "- A\n    * N1\n    * N2\n- B\n\n* C\n* D", ['list_item_style_alternate' => '*']);
@@ -1374,6 +1425,407 @@ EOT;
         $this->assertHtmlGivesMarkdown("<p>123456789) Foo and 1234567890) Bar!</p>\n<p>1. Platz in 'Das große Backen'</p>", "123456789\\) Foo and 1234567890) Bar!\n\n1\\. Platz in 'Das große Backen'");
         $this->assertHtmlGivesMarkdown("<p>\n+ Siri works well for TV and movies<br>\n- No 4K support\n</p>", "\+ Siri works well for TV and movies  \n\- No 4K support");
         $this->assertHtmlGivesMarkdown('<p>You forgot the &lt;!--more--&gt; tag!</p>', 'You forgot the &lt;!--more--&gt; tag!');
+    }
+
+    /**
+     * @dataProvider provideUnescapedNodes
+     */
+    #[DataProvider('provideUnescapedNodes')]
+    public function testTextOfOtherNodesIsNotOutputAsHtml(string $html): void
+    {
+        $removeNodes = 'img script style iframe xmp noembed noframes plaintext';
+        foreach ([['strip_tags' => true], ['strip_tags' => true, 'preserve_comments' => true], ['remove_nodes' => $removeNodes]] as $options) {
+            foreach ([[], [new TableConverter()]] as $converters) {
+                $converter = new HtmlConverter($options);
+                foreach ($converters as $tableConverter) {
+                    $converter->getEnvironment()->addConverter($tableConverter);
+                }
+
+                // Newer versions of libxml parse processing instructions as comments, which can be preserved
+                $markdown = \preg_replace('/<!--(?!-?>)(?:(?!--).)*+-->/s', '', $converter->convert($html));
+                $this->assertStringNotContainsString('<img', (string) $markdown);
+            }
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideUnescapedNodes(): iterable
+    {
+        $unclosed = '<img src=x onerror=alert(1) a=\'';
+        $link     = '<a href="http://a/\'">http://a/\'</a>';
+        $encoded  = '&gt;&lt;img src=x onerror=alert(1)&gt;';
+
+        foreach (['x', 'xml', 'a', 'b', 'blockquote', 'br', 'code', 'div', 'em', 'h1', 'h3', 'hr', 'li', 'p', 'pre', 'span', 'table', 'td', 'ul'] as $target) {
+            yield $target . ' instruction' => ['<p>a<?' . $target . ' ' . $unclosed . '>' . $link . '</p>'];
+            yield $target . ' instruction with entities' => ['<p>a<?' . $target . ' ' . $encoded . '></p>'];
+            yield $target . ' instruction before the root' => ['<?' . $target . ' ' . $encoded . '><html><body><p>a</p></body></html>'];
+            yield $target . ' instruction after the root' => ['<html><body><p>a</p></body></html><?' . $target . ' ' . $encoded . '>'];
+            yield $target . ' instruction in the head' => ['<html><head><?' . $target . ' ' . $encoded . '></head><body><p>a</p></body></html>'];
+            yield $target . ' instruction in a table' => ['<table><?' . $target . ' ' . $encoded . '><tr><td>a</td></tr></table>'];
+        }
+
+        foreach ([$encoded, '--' . $encoded, '<img src=x onerror=alert(1)>', '<style><img src=x onerror=alert(1)></style>', '<?x ' . $encoded . '>'] as $i => $payload) {
+            yield 'after the root ' . $i => ['<p>a</p></html>' . $payload];
+            yield 'after several roots ' . $i => ['<html><body><p>a</p></body></html><html><head><title>b</title></head><body>' . $payload . '</body></html>' . $payload];
+            yield 'after a root without a body ' . $i => ['<title>a</title></head></html>' . $payload];
+            yield 'comment without a body ' . $i => ['<!-- ' . $payload . ' --><title>a</title>'];
+            yield 'instruction without a body ' . $i => ['<?x ' . $payload . '><title>a</title>'];
+        }
+
+        yield 'comment ended early without a body' => ['<!--><img src=x onerror=alert(1)>--><title>a</title>'];
+        yield 'comment ended early after a root without a body' => ['<title>a</title></head></html><!--><img src=x onerror=alert(1)>-->'];
+
+        yield 'doctype with a public identifier' => ['<!DOCTYPE html PUBLIC "' . $encoded . '"><p>a</p>'];
+        yield 'doctype with a system identifier' => ['<!DOCTYPE html SYSTEM "' . $encoded . '"><p>a</p>'];
+        yield 'doctype with both' => ['<!DOCTYPE html PUBLIC "' . $encoded . '" "' . $encoded . '"><p>a</p>'];
+
+        foreach (['style', 'script', 'iframe', 'xmp', 'noembed', 'noframes', 'plaintext'] as $tag) {
+            yield $tag => ['<p>a</p><' . $tag . '><b title="<img src=x onerror=alert(1)>"></b></' . $tag . '>'];
+        }
+    }
+
+    public function testProcessingInstructions(): void
+    {
+        foreach ([[], ['strip_tags' => true]] as $options) {
+            $this->assertHtmlGivesMarkdown('<p>a<?php echo 1; ?>b</p>', 'ab', $options);
+            $this->assertHtmlGivesMarkdown('<?x y?><p>a</p><?x y?>', 'a', $options);
+            $this->assertHtmlGivesMarkdown('<p><b><?x y?>a<?x y?></b><?x y?></p><?x y?><p>b</p>', "**a**\n\nb", $options);
+        }
+
+        // This would never finish if the text was moved into the instruction
+        $this->assertHtmlGivesMarkdown('<p><?b x><b>y</b></p>', '**y**');
+        $this->assertHtmlGivesMarkdown('<p><?em x><i>y</i></p>', '*y*');
+
+        // Newer versions of libxml parse these as comments
+        if (\LIBXML_VERSION >= 21400) {
+            return;
+        }
+
+        $this->assertStringContainsString('<?php echo 1;', (new HtmlConverter())->convert('<pre><?php echo 1; ?></pre>'));
+        $this->assertStringContainsString('`<?php echo 1;', (new HtmlConverter())->convert('<p><code><?php echo 1; ?></code></p>'));
+    }
+
+    public function testContentsAfterRootElement(): void
+    {
+        $this->assertHtmlGivesMarkdown('<html><body><p>a</p></body></html><p>b <b>c</b></p>', "a\n\nb **c**");
+        $this->assertHtmlGivesMarkdown('<html><body><p>a</p></body></html><p>b</p></html><p>c</p>', "a\n\nb\n\nc");
+        $this->assertHtmlGivesMarkdown('<html><body><p>a</p></body></html><html><head><title>t</title></head><body class="x"><p>b</p></body></html>', "a\n\nt\n\nb", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<html><body><p>a</p></body></html><script>b</script>', "a\n\n<script>b</script>");
+        $this->assertHtmlGivesMarkdown('<html><body><p>a</p></body></html><script>b</script>', 'a', ['remove_nodes' => 'script']);
+        $this->assertHtmlGivesMarkdown('<html><body><p>a</p></body></html><!-- b --><p>c</p>', "a\n\nc");
+        $this->assertHtmlGivesMarkdown('<p>a</p></body><p>b</p>', "a\n\nb");
+        $this->assertHtmlGivesMarkdown('<p>a</p></body><p>b</p><body><pre>&lt;img&gt;</pre>', "a\n\nb\n\n```\n<img>\n```");
+        $this->assertHtmlGivesMarkdown('<p>a</p></body><div><p>b</p><body><pre>&lt;img&gt;</pre></div>', "a\n\n<div>b\n\n<body>\n\n```\n<img>\n```\n\n</body></div>");
+        $this->assertHtmlGivesMarkdown('<p>a</p></body><div><p>b</p><body><code>&lt;b&gt;</code></div>', "a\n\n<div>b\n\n<body><code>&#60;b&#62;</code></body></div>");
+        $this->assertHtmlGivesMarkdown('<title>a</title></head></html><p>b</p>', "a\n\nb", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<!-- c --><title>a</title>', '<title>a</title>');
+        $this->assertHtmlGivesMarkdown('<!-- c --><title>a</title>', '<!-- c --><title>a</title>', ['preserve_comments' => true]);
+    }
+
+    public function testCodeInBodyAfterOtherContent(): void
+    {
+        $noFrames = '<head><noframes><body></noframes></head>';
+        foreach ([$noFrames . 'b', $noFrames . '<p>b</p>', $noFrames . '<p>b</p>' . \str_repeat('<p></p>', 150), '<noframes><body></html><p>b</p>'] as $before) {
+            $markdown = (new HtmlConverter())->convert($before . '<body><code>&lt;img&gt;</code>');
+            $this->assertStringNotContainsString('<body>`<img>`', $markdown);
+
+            $markdown = (new HtmlConverter())->convert($before . '<body><pre>&lt;img&gt;</pre>');
+            $this->assertStringNotContainsString('<body>```', $markdown);
+        }
+
+        // Newer versions of libxml parse the contents of <noframes> as text
+        if (\LIBXML_VERSION < 21400) {
+            $this->assertHtmlGivesMarkdown($noFrames . 'b<body><pre>&lt;img&gt;</pre>', "<noframes><body></body></noframes></head>b\n\n<body>\n\n```\n<img>\n```");
+        }
+
+        $this->assertHtmlGivesMarkdown('<html><head><title>a</title></head><body><p><code>&lt;b&gt;</code></p></body></html>', '<title>a</title></head><body><code>&#60;b&#62;</code>');
+    }
+
+    public function testContentsOfStrippedRawTextTags(): void
+    {
+        $options = ['strip_tags' => true];
+        $this->assertHtmlGivesMarkdown('<style>p > a {}</style><p>b</p>', "p &gt; a {}\n\nb", $options);
+        $this->assertHtmlGivesMarkdown('<p>a <script>b[0] < c</script></p>', 'a b\\[0\\] &lt; c', $options);
+        $this->assertHtmlGivesMarkdown('<p><style>`</style><code>&lt;img&gt;</code></p>', '&#96;`<img>`', $options);
+        $this->assertHtmlGivesMarkdown('<p><style>\\</style><code>&lt;img&gt;</code></p>', '\\\\`<img>`', $options);
+
+        // Kept as HTML, where escaping would change what it means
+        $this->assertHtmlGivesMarkdown('<style>p > a {}</style>', '<style>p > a {}</style>');
+    }
+
+    /**
+     * @dataProvider provideTildeFences
+     */
+    #[DataProvider('provideTildeFences')]
+    public function testTildesInTextDoNotStartCodeBlock(string $before, string $after = ''): void
+    {
+        foreach ([[], ['strip_tags' => true], ['hard_break' => true], ['header_style' => 'atx']] as $options) {
+            foreach (['<pre>%s</pre>', '<pre><code>%s</code></pre>'] as $code) {
+                $markdown = (new HtmlConverter($options))->convert($before . \sprintf($code, "~~~\n&lt;img&gt;") . $after);
+                $this->assertSame(1, \substr_count($markdown, '~~~'), $markdown);
+            }
+        }
+    }
+
+    /**
+     * @return iterable<string, string[]>
+     */
+    public static function provideTildeFences(): iterable
+    {
+        yield 'after a block' => ['<p>a</p>~~~'];
+        yield 'in a div' => ['<div>~~~</div>'];
+        yield 'in a span' => ['<span>~~~</span>'];
+        yield 'after a break in a list item' => ['<ul><li>a<br>~~~', '</li></ul>'];
+        yield 'after a break in a blockquote' => ['<blockquote>a<br>~~~', '</blockquote>'];
+        yield 'with an info string' => ['<p>a</p>~~~~ php'];
+        yield 'after spaces' => ['<p>a</p>&#8203;<br>   ~~~'];
+        yield 'split by an element' => ['<p>a</p>~<b></b>~~'];
+        yield 'split by a comment' => ['<p>a</p>~~<!-- b -->~'];
+        yield 'split by many elements' => ['<p>a</p>~' . \str_repeat('<b></b>', 150) . '~~'];
+        yield 'split inside of a list marker' => ['<p>a</p>- ~<b></b>~~'];
+    }
+
+    public function testTildes(): void
+    {
+        $this->assertHtmlGivesMarkdown('<p>~~~a~~~</p>', '&#126;&#126;&#126;a&#126;&#126;&#126;');
+        $this->assertHtmlGivesMarkdown('<p>~~a~~ takes ~5 minutes</p>', '~~a~~ takes ~5 minutes');
+        $this->assertHtmlGivesMarkdown('<p><a href="https://example.com/~me">https://example.com/~me</a></p>', '<https://example.com/~me>');
+        $this->assertHtmlGivesMarkdown('<p><code>~~~</code></p>', '`~~~`');
+    }
+
+    public function testLongRunsOfEmptySiblings(): void
+    {
+        $nest = static function (int $empty, string $html): string {
+            return \str_repeat(\str_repeat('<p></p>', $empty) . '<section>', 5) . $html . \str_repeat('</section>', 5);
+        };
+
+        // What comes before is found up to a limit
+        $empty = \str_repeat('<span></span>', 100);
+        $this->assertHtmlGivesMarkdown('<p>a' . $empty . '<code>x</code></p>', 'a`x`', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<p>a\\' . $empty . '<!--c--></p>', 'a\\\\<!--c-->', ['strip_tags' => true, 'preserve_comments' => true]);
+        $this->assertHtmlGivesMarkdown('<p>a</p><div>' . $nest(20, '<p>b</p>') . '</div>', "a\n\nb", ['strip_tags' => true]);
+
+        // Past it, code and comments are kept apart from a backslash which could be there
+        $empty .= '<span></span>';
+        $this->assertHtmlGivesMarkdown('<p>a' . $empty . '<code>x</code></p>', 'a `x`', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<p>a\\' . $empty . '<!--c--></p>', 'a\\\\ <!--c-->', ['strip_tags' => true, 'preserve_comments' => true]);
+
+        // Each comment leaves an empty sibling between the backslashes
+        foreach ([50, 51, 52] as $count) {
+            $run = \str_repeat('\\<!---->', $count);
+            $this->assertHtmlGivesMarkdown('<p>' . $run . '<code>x</code></p>', \str_repeat('\\\\', $count) . ($count > 50 ? ' ' : '') . '`x`');
+        }
+
+        // The limit is for every level taken together
+        $this->assertHtmlGivesMarkdown('<p>a</p><div>' . $nest(30, '<p>b</p>') . '</div>', "a\n\n\n\nb", ['strip_tags' => true]);
+
+        $list = '<ul><li><pre>&lt;b&gt;</pre></li></ul>';
+        $this->assertHtmlGivesMarkdown($nest(30, $list), "- ```\n    <b>\n    ```", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<ul><li>a' . $nest(10, $list) . '</li></ul>', "- a\n    \n    \n    - ```\n        <b>\n        ```", ['strip_tags' => true]);
+
+        // Code in a list which might share its line with the item around it can't rely on a fence
+        $this->assertHtmlGivesMarkdown('<ul><li>a<section>' . \str_repeat('<p></p>', 101) . $list . '</section></li></ul>', "- a\n    \n    \n    - <pre>&#60;b&#62;</pre>", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<ul><li>a' . $nest(30, $list) . '</li></ul>', "- a\n    \n    \n    - <pre>&#60;b&#62;</pre>", ['strip_tags' => true]);
+    }
+
+    public function testListItemsAfterOtherContentInTheList(): void
+    {
+        $pre  = '<li><pre>&lt;b&gt;</pre></li></ul>';
+        $code = '<li><code>&lt;b&gt;</code></li></ul>';
+
+        // The item would otherwise be in the same paragraph or HTML block, where its code might not be parsed as code
+        $this->assertHtmlGivesMarkdown('<ul><li>a</li>b' . $pre, "- a\nb\n\n- ```\n    <b>\n    ```");
+        $this->assertHtmlGivesMarkdown('<ul><li>a</li>b<i></i> <!----> <i></i>' . $code, "- a\nb  \n\n- `<b>`");
+        $this->assertHtmlGivesMarkdown('<ul><div>a</div>' . $code, "<div>a</div>\n\n- `<b>`");
+        $this->assertHtmlGivesMarkdown('<ul><div>a</div><li>b</li>' . $code, "<div>a</div>\n\n- b\n- `<b>`");
+        $this->assertHtmlGivesMarkdown('<ul><div>a</div><br>' . $code, "<div>a</div>  \n\n- `<b>`");
+        $this->assertHtmlGivesMarkdown('<ol>a<br><li><pre>&lt;b&gt;</pre></li></ol>', "a  \n\n2. ```\n    <b>\n    ```");
+        $this->assertHtmlGivesMarkdown('<ol>a<li>b</li><li><pre>&lt;b&gt;</pre></li></ol>', "a\n\n2. b\n3. ```\n    <b>\n    ```");
+        $this->assertHtmlGivesMarkdown('<ul><b>a</b><li>b<p>c</p></li><li>d<blockquote>e</blockquote></li></ul>', "**a**\n\n- b\n    \n    c\n- d\n    \n    > e");
+
+        // There's already one after some of it
+        $this->assertHtmlGivesMarkdown('<ul><div>a</div><p>b</p>' . $code, "<div>a</div>b\n\n- `<b>`");
+        $this->assertHtmlGivesMarkdown('<ul>a<ul><li>b</li></ul>' . $code, "a\n\n- b\n\n- `<b>`");
+
+        // It's still found after a long run of siblings without any output
+        foreach ([99, 100, 101, 102] as $count) {
+            $empty = \str_repeat('<!---->', $count);
+            $this->assertHtmlGivesMarkdown('<ul><li>a</li>b' . $empty . $pre, "- a\nb\n\n- ```\n    <b>\n    ```");
+            $this->assertHtmlGivesMarkdown('<ul><div>a</div>' . $empty . $code, "<div>a</div>\n\n- `<b>`");
+        }
+
+        // Nothing can be put before an item where everything has to stay on one line
+        $this->assertHtmlGivesMarkdown('<p><a href="u"><ul>a<li><pre>&lt;b&gt;</pre></li></ul></a></p>', '[a- <pre>&#60;b&#62;</pre>](u)');
+
+        // A comment only affects what's on the same line
+        $this->assertHtmlGivesMarkdown('<ul><li>a</li><!--b--><li><pre>&lt;b&gt;</pre></li>' . $pre, "- a\n<!--b-->- <pre>&#60;b&#62;</pre>\n- ```\n    <b>\n    ```", ['preserve_comments' => true]);
+    }
+
+    public function testNestedOrderedListWhichCannotInterruptAParagraph(): void
+    {
+        $pre = '<li><pre>&lt;b&gt;</pre></li></ol></li></ul>';
+
+        $this->assertHtmlGivesMarkdown('<ul><li>a<ol>' . $pre, "- a\n    1. ```\n        <b>\n        ```");
+        $this->assertHtmlGivesMarkdown('<ul><li>a<ol start="2">' . $pre, "- a\n    \n    2. ```\n        <b>\n        ```");
+        $this->assertHtmlGivesMarkdown('<ul><li>a<ol start="0">' . $pre, "- a\n    \n    0. ```\n        <b>\n        ```");
+        $this->assertHtmlGivesMarkdown('<ul><li>a<ol><li></li>' . $pre, "- a\n    \n    1. \n    2. ```\n        <b>\n        ```");
+        $this->assertHtmlGivesMarkdown('<ul><li><p>a</p><ol start="2">' . $pre, "- a\n    \n    2. ```\n        <b>\n        ```");
+    }
+
+    public function testDeeplyNestedBlockquotes(): void
+    {
+        $nest = static function (int $levels, string $html): string {
+            return \str_repeat('<blockquote>', $levels) . $html . \str_repeat('</blockquote>', $levels);
+        };
+
+        foreach ([31 => 31, 32 => 32, 33 => 32, 34 => 32, 200 => 32] as $levels => $expected) {
+            $this->assertHtmlGivesMarkdown($nest($levels, 'a'), \str_repeat('> ', $expected) . 'a');
+        }
+
+        // Only those which contain each other are counted
+        $this->assertHtmlGivesMarkdown(\str_repeat('<blockquote>a</blockquote>', 40), \rtrim(\str_repeat("> a\n\n", 40)));
+
+        // Whatever is past the limit is still kept apart from what's around it
+        $prefix   = \str_repeat('> ', 32);
+        $expected = $prefix . \implode("\n" . $prefix . "\n" . $prefix, ['a', 'b', 'c', 'd']);
+        $markdown = (new HtmlConverter())->convert($nest(32, 'a<blockquote>b</blockquote><blockquote>c</blockquote>d'));
+        $this->assertEquals($expected, \preg_replace('/(?:\n(?:> )+(?=\n)){2,}/', "\n" . $prefix, $markdown));
+
+        $this->assertHtmlGivesMarkdown($nest(31, '<li>a<blockquote><span>---</span></blockquote></li>'), \str_repeat('> ', 31) . '1. a> ---', ['strip_tags' => true]);
+
+        // Only its first line gets a prefix where that's what keeps it from starting a line
+        $this->assertHtmlGivesMarkdown($nest(32, '<b>a<blockquote>b<br>c</blockquote></b>'), $prefix . "**a> b  \n" . $prefix . 'c**');
+    }
+
+    /**
+     * @dataProvider provideInlineContentsPastTheNestingLimit
+     */
+    #[DataProvider('provideInlineContentsPastTheNestingLimit')]
+    public function testInlineContentsPastTheNestingLimitAreNotSplitUp(string $html, string $expected): void
+    {
+        foreach ([1, 32, 100] as $levels) {
+            $html2    = \str_repeat('<blockquote>', $levels) . $html . \str_repeat('</blockquote>', $levels);
+            $markdown = (new HtmlConverter(['strip_tags' => true]))->convert($html2);
+            $this->assertSame($expected, \preg_replace('/^(?:> ){1,32}/m', '', $markdown));
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideInlineContentsPastTheNestingLimit(): iterable
+    {
+        yield 'link' => ['a<a href="u"><blockquote>b</blockquote></a>', 'a[> b](u)'];
+        yield 'list in a link' => ['a<a href="u"><ol><li>b</li><li>c</li></ol></a>', "a[1. b\n2. c](u)"];
+        yield 'list in bold text' => ['a<b><ol><li>b</li><li><span>10. c</span></li></ol></b>', "a**1. b\n2. 10. c**"];
+        yield 'heading' => ['<h3>a<blockquote><span>1. b</span></blockquote></h3>', '### a> 1. b'];
+        yield 'empty blockquote in bold text' => ['a<b><blockquote></blockquote></b>- b', 'a**>** - b'];
+    }
+
+    public function testCodeInTablesPastTheNestingLimit(): void
+    {
+        $open  = \str_repeat('<blockquote>', 32);
+        $close = \str_repeat('</blockquote>', 32);
+        $code  = '<pre>&lt;b&gt;</pre>';
+
+        foreach (['<blockquote>' . $code . '</blockquote>', '<ul><li>' . $code . '</li></ul>'] as $element) {
+            foreach (['<tr><td>%s</td></tr>', '<tr><th>%s</th></tr>', '<caption>%s</caption>'] as $part) {
+                $html = $open . '<table>' . \sprintf($part, $element) . '</table>' . $close;
+
+                foreach ([false, true] as $stripTags) {
+                    // The whole code block has to be at the same level, as it would otherwise end early
+                    $converter = new HtmlConverter(['strip_tags' => $stripTags]);
+                    $prefix    = "\n" . \str_repeat('> ', 32);
+                    $this->assertStringContainsString($prefix . '```' . $prefix . '<b>' . $prefix . '```', "\n" . $converter->convert($html));
+
+                    $converter->getEnvironment()->addConverter(new TableConverter());
+                    $this->assertStringNotContainsString('<b>', $converter->convert($html));
+                }
+            }
+        }
+    }
+
+    public function testDeeplyNestedLists(): void
+    {
+        $nest = static function (int $levels, string $tag, string $html): string {
+            return \str_repeat('<' . $tag . '><li>', $levels) . $html . \str_repeat('</li></' . $tag . '>', $levels);
+        };
+
+        foreach ([31 => 31, 32 => 32, 33 => 32, 100 => 32] as $levels => $expected) {
+            $this->assertHtmlGivesMarkdown($nest($levels, 'ul', 'a'), \str_repeat('- ', $expected) . 'a');
+            $this->assertHtmlGivesMarkdown($nest($levels, 'ol', 'a'), \str_repeat('1. ', $expected) . 'a');
+        }
+
+        // Blockquotes and list items are counted together
+        $html = \str_repeat('<blockquote><ul><li>', 20) . 'a' . \str_repeat('</li></ul></blockquote>', 20);
+        $this->assertHtmlGivesMarkdown($html, \str_repeat('> - ', 16) . 'a');
+
+        // Each item past the limit is a block of its own
+        $prefix = \str_repeat('> ', 31);
+        $lines  = ['- a', '    ', '    b', '    ', '    c'];
+        $html   = \str_repeat('<blockquote>', 31) . '<ul><li>a<ul><li>b</li><li>c</li></ul></li></ul>' . \str_repeat('</blockquote>', 31);
+        $this->assertHtmlGivesMarkdown($html, $prefix . \implode("\n" . $prefix, $lines));
+    }
+
+    /**
+     * @dataProvider provideContentsPastTheNestingLimit
+     */
+    #[DataProvider('provideContentsPastTheNestingLimit')]
+    public function testContentsPastTheNestingLimitAreStillEscaped(string $html, string $expected): void
+    {
+        foreach (['<blockquote>%s</blockquote>', '<ul><li>%s</li></ul>', 'x<ol start="5"><li>%s</li></ol>'] as $element) {
+            foreach ([false, true] as $stripTags) {
+                $html32   = \str_repeat('<blockquote>', 32) . \sprintf($element, $html) . \str_repeat('</blockquote>', 32);
+                $markdown = (new HtmlConverter(['strip_tags' => $stripTags]))->convert($html32);
+                $contents = \preg_replace('/^(?:> ){32}/m', '', $markdown);
+                $this->assertIsString($contents);
+                $contents = \preg_replace('/^x\n\n+/', '', $contents);
+                $this->assertSame($expected, $contents);
+            }
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideContentsPastTheNestingLimit(): iterable
+    {
+        yield 'bullet' => ['- a', '\- a'];
+        yield 'number' => ['1. a', '1\. a'];
+        yield 'quote' => ['&gt; a', '&gt; a'];
+        yield 'heading' => ['# a', '\# a'];
+        yield 'fence' => ['~~~', '&#126;&#126;&#126;'];
+        yield 'HTML' => ['&lt;b&gt;', '&lt;b&gt;'];
+        yield 'code' => ['<code>&lt;b&gt;</code>', '`<b>`'];
+        yield 'code block' => ['<pre>&lt;b&gt;' . "\n\n" . '- a</pre>', "```\n<b>\n\n- a\n```"];
+    }
+
+    public function testLongRunsOfWhitespaceAtTheEndAreTrimmed(): void
+    {
+        // Each of these takes up a different number of bytes
+        foreach (["\u{A0}", "\u{2007}", "\u{A0}\u{2007} \u{3000}\n"] as $whitespace) {
+            foreach ([1, 50, 85, 86, 127, 128, 129, 1000] as $count) {
+                $spaces = \str_repeat($whitespace, $count);
+                foreach (['a', "\u{E9}", "\u{1F600}"] as $text) {
+                    $this->assertHtmlGivesMarkdown('<blockquote>' . $text . $spaces . '</blockquote>', '> ' . $text);
+                    $this->assertHtmlGivesMarkdown('<ul><li>' . $text . $spaces . '</li></ul>', '- ' . $text);
+                }
+            }
+        }
+    }
+
+    public function testCommentsBetweenListItems(): void
+    {
+        $html = "<ul>\n  <li>a</li>\n  <!-- b -->\n  <li>c</li>\n  <!-- d -->\n  <!-- e -->\n  <li><pre>f</pre></li>\n</ul>";
+        $this->assertHtmlGivesMarkdown($html, "- a\n- c\n- ```\n    f\n    ```");
+
+        $this->assertHtmlGivesMarkdown("<ul>\n  <!-- a -->\n  <li>b</li>\n</ul>", '- b');
+
+        // Spaces between anything else still keep it apart
+        $this->assertHtmlGivesMarkdown('<ul><b>a</b> <i>b</i></ul>', '**a** *b*');
+        $this->assertHtmlGivesMarkdown('<ul><li>a<ul><b></b> <i>b</i></ul></li></ul>', '- a *b*');
     }
 
     public function testInstatiationWithEnvironment(): void

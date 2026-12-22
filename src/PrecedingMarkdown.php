@@ -14,12 +14,19 @@ namespace League\HTMLToMarkdown;
 final class PrecedingMarkdown
 {
     /**
-     * Returns the last two characters output for the earlier siblings of the given element
+     * How many siblings are looked at before giving up, which has to be counted across every level when looking further
+     * up, as each of many nested elements could otherwise have a long run of its own
      */
-    public static function getEndOfSiblings(ElementInterface $element): string
+    public const MAX_SIBLINGS = 100;
+
+    /**
+     * Returns the last two characters output for the earlier siblings of the given element
+     *
+     * @param int $siblings How many siblings have been looked at so far
+     */
+    public static function getEndOfSiblings(ElementInterface $element, int &$siblings = 0): string
     {
         $markdown = '';
-        $siblings = 0;
         foreach (self::getSiblingValues($element) as $value) {
             $markdown = $value . $markdown;
             if (\strlen($markdown) >= 2) {
@@ -27,7 +34,7 @@ final class PrecedingMarkdown
             }
 
             // Past a long run of empty ones, it's just taken not to end in a blank line
-            if (++$siblings > 100) {
+            if (++$siblings > self::MAX_SIBLINGS) {
                 return '  ';
             }
         }
@@ -41,7 +48,6 @@ final class PrecedingMarkdown
      */
     public static function getEndOfInlineContent(ElementInterface $element): string
     {
-        // Counted across every level, as each of many nested elements could otherwise have a long run of its own
         $siblings = 0;
         for ($node = $element; $node !== null && ! RawHtml::isBlockTag($node->getTagName()); $node = $node->getParent()) {
             foreach (self::getSiblingValues($node) as $value) {
@@ -49,7 +55,7 @@ final class PrecedingMarkdown
                     return (string) \substr($value, -1);
                 }
 
-                if (++$siblings > 100) {
+                if (++$siblings > self::MAX_SIBLINGS) {
                     return '';
                 }
             }
@@ -60,16 +66,17 @@ final class PrecedingMarkdown
 
     /**
      * Whether anything other than whitespace has been output for the nearest earlier siblings of the given element
+     *
+     * @param int $siblings How many siblings have been looked at so far, which is over the maximum after giving up
      */
-    public static function hasContent(ElementInterface $element): bool
+    public static function hasContent(ElementInterface $element, int &$siblings = 0): bool
     {
-        $siblings = 0;
         foreach (self::getSiblingValues($element) as $value) {
             if (\trim($value) !== '') {
                 return true;
             }
 
-            if (++$siblings > 100) {
+            if (++$siblings > self::MAX_SIBLINGS) {
                 break;
             }
         }
@@ -86,7 +93,7 @@ final class PrecedingMarkdown
         $siblings = 0;
         foreach (self::getSiblingValues($element) as $value) {
             $markdown = $value . $markdown;
-            if (\trim($markdown) !== '' || ++$siblings > 100) {
+            if (\trim($markdown) !== '' || ++$siblings > self::MAX_SIBLINGS) {
                 break;
             }
         }
@@ -113,18 +120,26 @@ final class PrecedingMarkdown
     }
 
     /**
+     * Past a long run of siblings which are empty or only backslashes, it's taken to end in an unescaped backslash.
+     * Where there isn't one, the space added can change how the line is laid out, but code and comments stay as they are.
+     *
      * @return array{int, string} The number of backslashes output at the end, and the last character before them
      */
     private static function getEnd(ElementInterface $element): array
     {
         // Only a whole run of backslashes says whether the last one is itself escaped
         $backslashes = 0;
+        $siblings    = 0;
         for ($node = $element; $node !== null; $node = $node->getParent()) {
             foreach (self::getSiblingValues($node) as $value) {
                 $trimmed      = \rtrim($value, '\\');
                 $backslashes += \strlen($value) - \strlen($trimmed);
                 if ($trimmed !== '') {
                     return [$backslashes, \substr($trimmed, -1)];
+                }
+
+                if (++$siblings > self::MAX_SIBLINGS) {
+                    return [1, ''];
                 }
             }
         }
