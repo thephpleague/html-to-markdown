@@ -240,6 +240,48 @@ $cases = [
             return str_repeat(str_repeat('<h1><td>', 100) . 'a' . str_repeat('</td></h1>', 100), (int) ($n / 200));
         },
     ],
+    'Lines in nested blockquotes' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return str_repeat('<blockquote>', 240) . '<pre>a' . str_repeat("\n", $n) . 'b</pre>' . str_repeat('</blockquote>', 240);
+        },
+        'expected' => static function (int $n): string {
+            $prefix = str_repeat('> ', 32);
+
+            return $prefix . "```\n" . $prefix . 'a' . str_repeat("\n" . $prefix, $n) . "b\n" . $prefix . '```';
+        },
+    ],
+    'Lines in nested blockquotes, without the PCRE JIT' => [
+        'ini' => ['pcre.jit' => '0'],
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return str_repeat('<blockquote>', 240) . str_repeat('a<br>', $n) . 'b' . str_repeat('</blockquote>', 240);
+        },
+    ],
+    'Lines in nested lists' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return str_repeat('<ul><li>', 120) . str_repeat('a<br>', $n) . 'b' . str_repeat('</li></ul>', 120);
+        },
+        'expected' => static function (int $n): string {
+            return str_repeat('- ', 32) . str_repeat("a  \n" . str_repeat(' ', 128), $n) . 'b';
+        },
+    ],
+    'Lines in nested lists with long markers' => [
+        'sizes' => [2500, 10000, 40000],
+        'input' => static function (int $n): string {
+            return str_repeat('<ol start="999999999"><li>a', 120) . '<pre>a' . str_repeat("\n", $n) . 'b</pre>' . str_repeat('</li></ol>', 120);
+        },
+    ],
+    'No-break spaces at the end of nested blockquotes' => [
+        'sizes' => [20000, 80000, 320000],
+        'input' => static function (int $n): string {
+            return str_repeat('<blockquote>', 240) . 'a' . str_repeat("\u{A0}", $n) . str_repeat('</blockquote>', 240);
+        },
+        'expected' => static function (int $n): string {
+            return str_repeat('> ', 32) . 'a';
+        },
+    ],
 ];
 
 $isCi = isset($_ENV['CI']) || isset($_SERVER['CI']);

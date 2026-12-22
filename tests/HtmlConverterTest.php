@@ -1599,6 +1599,148 @@ EOT;
         $this->assertHtmlGivesMarkdown('<ul><li><p>a</p><ol start="2">' . $pre, "- a\n    \n    2. ```\n        <b>\n        ```");
     }
 
+    public function testDeeplyNestedBlockquotes(): void
+    {
+        $nest = static function (int $levels, string $html): string {
+            return \str_repeat('<blockquote>', $levels) . $html . \str_repeat('</blockquote>', $levels);
+        };
+
+        foreach ([31 => 31, 32 => 32, 33 => 32, 34 => 32, 200 => 32] as $levels => $expected) {
+            $this->assertHtmlGivesMarkdown($nest($levels, 'a'), \str_repeat('> ', $expected) . 'a');
+        }
+
+        // Only those which contain each other are counted
+        $this->assertHtmlGivesMarkdown(\str_repeat('<blockquote>a</blockquote>', 40), \rtrim(\str_repeat("> a\n\n", 40)));
+
+        // Whatever is past the limit is still kept apart from what's around it
+        $prefix   = \str_repeat('> ', 32);
+        $expected = $prefix . \implode("\n" . $prefix . "\n" . $prefix, ['a', 'b', 'c', 'd']);
+        $markdown = (new HtmlConverter())->convert($nest(32, 'a<blockquote>b</blockquote><blockquote>c</blockquote>d'));
+        $this->assertEquals($expected, \preg_replace('/(?:\n(?:> )+(?=\n)){2,}/', "\n" . $prefix, $markdown));
+
+        $this->assertHtmlGivesMarkdown($nest(31, '<li>a<blockquote><span>---</span></blockquote></li>'), \str_repeat('> ', 31) . '1. a> ---', ['strip_tags' => true]);
+
+        // Only its first line gets a prefix where that's what keeps it from starting a line
+        $this->assertHtmlGivesMarkdown($nest(32, '<b>a<blockquote>b<br>c</blockquote></b>'), $prefix . "**a> b  \n" . $prefix . 'c**');
+    }
+
+    /**
+     * @dataProvider provideInlineContentsPastTheNestingLimit
+     */
+    #[DataProvider('provideInlineContentsPastTheNestingLimit')]
+    public function testInlineContentsPastTheNestingLimitAreNotSplitUp(string $html, string $expected): void
+    {
+        foreach ([1, 32, 100] as $levels) {
+            $html2    = \str_repeat('<blockquote>', $levels) . $html . \str_repeat('</blockquote>', $levels);
+            $markdown = (new HtmlConverter(['strip_tags' => true]))->convert($html2);
+            $this->assertSame($expected, \preg_replace('/^(?:> ){1,32}/m', '', $markdown));
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideInlineContentsPastTheNestingLimit(): iterable
+    {
+        yield 'link' => ['a<a href="u"><blockquote>b</blockquote></a>', 'a[> b](u)'];
+        yield 'list in a link' => ['a<a href="u"><ol><li>b</li><li>c</li></ol></a>', "a[1. b\n2. c](u)"];
+        yield 'list in bold text' => ['a<b><ol><li>b</li><li><span>10. c</span></li></ol></b>', "a**1. b\n2. 10. c**"];
+        yield 'heading' => ['<h3>a<blockquote><span>1. b</span></blockquote></h3>', '### a> 1. b'];
+        yield 'empty blockquote in bold text' => ['a<b><blockquote></blockquote></b>- b', 'a**>** - b'];
+    }
+
+    public function testCodeInTablesPastTheNestingLimit(): void
+    {
+        $open  = \str_repeat('<blockquote>', 32);
+        $close = \str_repeat('</blockquote>', 32);
+        $code  = '<pre>&lt;b&gt;</pre>';
+
+        foreach (['<blockquote>' . $code . '</blockquote>', '<ul><li>' . $code . '</li></ul>'] as $element) {
+            foreach (['<tr><td>%s</td></tr>', '<tr><th>%s</th></tr>', '<caption>%s</caption>'] as $part) {
+                $html = $open . '<table>' . \sprintf($part, $element) . '</table>' . $close;
+
+                foreach ([false, true] as $stripTags) {
+                    // The whole code block has to be at the same level, as it would otherwise end early
+                    $converter = new HtmlConverter(['strip_tags' => $stripTags]);
+                    $prefix    = "\n" . \str_repeat('> ', 32);
+                    $this->assertStringContainsString($prefix . '```' . $prefix . '<b>' . $prefix . '```', "\n" . $converter->convert($html));
+
+                    $converter->getEnvironment()->addConverter(new TableConverter());
+                    $this->assertStringNotContainsString('<b>', $converter->convert($html));
+                }
+            }
+        }
+    }
+
+    public function testDeeplyNestedLists(): void
+    {
+        $nest = static function (int $levels, string $tag, string $html): string {
+            return \str_repeat('<' . $tag . '><li>', $levels) . $html . \str_repeat('</li></' . $tag . '>', $levels);
+        };
+
+        foreach ([31 => 31, 32 => 32, 33 => 32, 100 => 32] as $levels => $expected) {
+            $this->assertHtmlGivesMarkdown($nest($levels, 'ul', 'a'), \str_repeat('- ', $expected) . 'a');
+            $this->assertHtmlGivesMarkdown($nest($levels, 'ol', 'a'), \str_repeat('1. ', $expected) . 'a');
+        }
+
+        // Blockquotes and list items are counted together
+        $html = \str_repeat('<blockquote><ul><li>', 20) . 'a' . \str_repeat('</li></ul></blockquote>', 20);
+        $this->assertHtmlGivesMarkdown($html, \str_repeat('> - ', 16) . 'a');
+
+        // Each item past the limit is a block of its own
+        $prefix = \str_repeat('> ', 31);
+        $lines  = ['- a', '    ', '    b', '    ', '    c'];
+        $html   = \str_repeat('<blockquote>', 31) . '<ul><li>a<ul><li>b</li><li>c</li></ul></li></ul>' . \str_repeat('</blockquote>', 31);
+        $this->assertHtmlGivesMarkdown($html, $prefix . \implode("\n" . $prefix, $lines));
+    }
+
+    /**
+     * @dataProvider provideContentsPastTheNestingLimit
+     */
+    #[DataProvider('provideContentsPastTheNestingLimit')]
+    public function testContentsPastTheNestingLimitAreStillEscaped(string $html, string $expected): void
+    {
+        foreach (['<blockquote>%s</blockquote>', '<ul><li>%s</li></ul>', 'x<ol start="5"><li>%s</li></ol>'] as $element) {
+            foreach ([false, true] as $stripTags) {
+                $html32   = \str_repeat('<blockquote>', 32) . \sprintf($element, $html) . \str_repeat('</blockquote>', 32);
+                $markdown = (new HtmlConverter(['strip_tags' => $stripTags]))->convert($html32);
+                $contents = \preg_replace('/^(?:> ){32}/m', '', $markdown);
+                $this->assertIsString($contents);
+                $contents = \preg_replace('/^x\n\n+/', '', $contents);
+                $this->assertSame($expected, $contents);
+            }
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideContentsPastTheNestingLimit(): iterable
+    {
+        yield 'bullet' => ['- a', '\- a'];
+        yield 'number' => ['1. a', '1\. a'];
+        yield 'quote' => ['&gt; a', '&gt; a'];
+        yield 'heading' => ['# a', '\# a'];
+        yield 'fence' => ['~~~', '&#126;&#126;&#126;'];
+        yield 'HTML' => ['&lt;b&gt;', '&lt;b&gt;'];
+        yield 'code' => ['<code>&lt;b&gt;</code>', '`<b>`'];
+        yield 'code block' => ['<pre>&lt;b&gt;' . "\n\n" . '- a</pre>', "```\n<b>\n\n- a\n```"];
+    }
+
+    public function testLongRunsOfWhitespaceAtTheEndAreTrimmed(): void
+    {
+        // Each of these takes up a different number of bytes
+        foreach (["\u{A0}", "\u{2007}", "\u{A0}\u{2007} \u{3000}\n"] as $whitespace) {
+            foreach ([1, 50, 85, 86, 127, 128, 129, 1000] as $count) {
+                $spaces = \str_repeat($whitespace, $count);
+                foreach (['a', "\u{E9}", "\u{1F600}"] as $text) {
+                    $this->assertHtmlGivesMarkdown('<blockquote>' . $text . $spaces . '</blockquote>', '> ' . $text);
+                    $this->assertHtmlGivesMarkdown('<ul><li>' . $text . $spaces . '</li></ul>', '- ' . $text);
+                }
+            }
+        }
+    }
+
     public function testCommentsBetweenListItems(): void
     {
         $html = "<ul>\n  <li>a</li>\n  <!-- b -->\n  <li>c</li>\n  <!-- d -->\n  <!-- e -->\n  <li><pre>f</pre></li>\n</ul>";

@@ -12,6 +12,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 - Fixed `~~~` in text starting a code block, which could then be ended by the contents of a later `<pre>`, letting the rest of them through as HTML (GHSA-rp97-j6m3-6p48). Such text is now output as `&#126;&#126;&#126;`.
 - Fixed the contents of `<pre>` and `<code>` in some list items being able to become live HTML (GHSA-qwh3-w46j-mj7q). This affected ordered lists inside of a list item which follow text and don't start with a non-empty item numbered 1, and items after text or HTML directly inside of the list. Both now have a blank line before them, without which they weren't recognized as list items.
 - Fixed the time taken to convert certain documents growing out of proportion to their size (GHSA-gqwm-x323-c48j). This affected empty lists at many levels of nesting or after a large sibling, empty paragraphs and other blocks at many levels of nesting when `strip_tags` is used, and many code spans or comments inside of elements which are left out, such as with `remove_nodes`.
+- Fixed documents with many lines inside of deeply nested blockquotes or lists taking a very long time to convert, and using up all available memory (GHSA-w6j5-gmf8-8crp). Only the first 32 levels of blockquotes and list items, counted together, are now output as such. The contents of any further ones are kept, as separate blocks inside of the last of those levels. Inside of links, headings and other inline text, they also keep the marker on their first line.
 
 ### Fixed
 

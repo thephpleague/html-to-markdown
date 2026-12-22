@@ -34,6 +34,11 @@ final class RawHtml
      */
     public const IS_INSIDE_INLINE_MARKDOWN = '__INTERNAL_is_inside_inline_markdown';
 
+    /**
+     * Tags whose contents are always put on the line they start on, so code is never fenced inside of them
+     */
+    public const INLINE_CONTENT_TAGS = ['a', 'b', 'em', 'i', 'strong', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p'];
+
     private const TABLE_TAGS = ['caption', 'col', 'colgroup', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'tr'];
 
     public static function isInsideTable(ElementInterface $element): bool
@@ -100,7 +105,7 @@ final class RawHtml
     {
         $tag = $node->getTagName();
 
-        if (\in_array($tag, ['a', 'b', 'em', 'i', 'strong', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p'], true)) {
+        if (\in_array($tag, self::INLINE_CONTENT_TAGS, true)) {
             return true;
         }
 
