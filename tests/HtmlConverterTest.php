@@ -1291,6 +1291,22 @@ EOT;
     {
         $this->assertHtmlGivesMarkdown('<a href="u"><section>Hello</section>World</a>', '[Hello World](u)', ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<a href="u"><section>Hello</section></a>', '[Hello](u)', ['strip_tags' => true]);
+
+        // Whitespace at the end of a block still separates it from what follows an element around it
+        $this->assertHtmlGivesMarkdown('<a href="u"><ins><section>Hello </section></ins>World</a>', '[Hello World](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<a href="u"><section>Hello </section>World</a>', '[Hello World](u)', ['strip_tags' => true]);
+    }
+
+    public function testSpacesAfterStrippedBlocks(): void
+    {
+        $options = ['strip_tags' => true];
+        $this->assertHtmlGivesMarkdown('<section>Hello</section> 1. item', "Hello\n\n1\\. item", $options);
+        $this->assertHtmlGivesMarkdown('<section>Hello</section> - item', "Hello\n\n\\- item", $options);
+        $this->assertHtmlGivesMarkdown('<table><tr><td>Name</td><td> <span>- item</span></td></tr></table>', "Name\n\n\\- item", $options);
+
+        // The whitespace between nested blocks would otherwise add up to an indented code block
+        $html = "<div>Hello</div>\n<div>\n  <section>\n    <article>\n      <div>\n        World\n      </div>\n    </article>\n  </section>\n</div>";
+        $this->assertHtmlGivesMarkdown($html, "Hello\n\nWorld", $options);
     }
 
     public function testRemoveNodes(): void

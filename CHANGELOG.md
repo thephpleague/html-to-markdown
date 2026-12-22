@@ -7,6 +7,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 ### Fixed
 
 - Fixed text running together after block elements removed by `strip_tags`, such as adjacent table cells without `TableConverter`. Stripped blocks now separate their text from what follows with a blank line, or a space inside links and other inline Markdown (#297)
+- Fixed text after a blank line not being escaped with `strip_tags` where it looks like a list marker, blockquote or thematic break, such as `<div>Hello</div>- item`, and being indented by the whitespace between nested blocks, which could make a code block of it (#297)
 
 ## [5.2.7] - 2026-12-21
 
