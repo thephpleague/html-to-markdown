@@ -4,6 +4,8 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+## [5.2.7] - 2026-12-21
+
 ### Security
 
 - Fixed the output for level 1 and 2 headings nested inside of each other doubling in size with each level, which could use up all available memory (GHSA-92qr-wh4p-255f). The underlines of these headings are now at most 80 characters long, which also applies to any others with longer text.
@@ -465,7 +467,8 @@ not ideally set, so this releases fixes that. Moving forwards this should reduce
 ### Added
  - Initial release
 
-[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.2.6...master
+[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.2.7...master
+[5.2.7]: https://github.com/thephpleague/html-to-markdown/compare/5.2.6...5.2.7
 [5.2.6]: https://github.com/thephpleague/html-to-markdown/compare/5.2.5...5.2.6
 [5.2.5]: https://github.com/thephpleague/html-to-markdown/compare/5.2.4...5.2.5
 [5.2.4]: https://github.com/thephpleague/html-to-markdown/compare/5.2.3...5.2.4
