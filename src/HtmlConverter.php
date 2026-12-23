@@ -73,6 +73,21 @@ class HtmlConverter implements HtmlConverterInterface
     private $followsOtherListContent = false;
 
     /**
+     * Whether the Markdown output for the element converted last starts with a link, or null when nothing was output for it
+     *
+     * @var bool|null
+     */
+    private $outputStartsWithLink;
+
+    /**
+     * Set where the output for the element converted last starts with a `!` before a link, with only whitespace and
+     * then backslashes before it: how many of those there are, and whether one of them was added to escape it
+     *
+     * @var array{int, bool}|null
+     */
+    private $leadingExclamationMark;
+
+    /**
      * Constructor
      *
      * @param Environment|array<string, mixed> $options Environment object or configuration options
@@ -387,10 +402,16 @@ class HtmlConverter implements HtmlConverterInterface
      */
     private function convertChildren(ElementInterface $element, ?PreformattedCode $preContext = null): void
     {
+        $this->outputStartsWithLink   = null;
+        $this->leadingExclamationMark = null;
+
         // A pre-converter can take one out of the document, such as by merging it into another
         if (! $element->hasParent()) {
             return;
         }
+
+        // Whatever is left as it is below doesn't start with a link either
+        $this->outputStartsWithLink = false;
 
         // Read highlighted code from the original DOM. Keep explicit removals and custom code converters.
         if ($element->isDescendantOf(['pre', 'code'])) {
@@ -435,6 +456,8 @@ class HtmlConverter implements HtmlConverterInterface
 
         // If the node has children, convert those to Markdown first
         $isInsideInlineMarkdown        = $this->isInsideInlineMarkdown;
+        $childStartsWithLink           = null;
+        $exclamationMark               = null;
         $hadOutputBlock                = $this->hasOutputBlock;
         $followsOtherListContent       = $this->followsOtherListContent;
         $this->hasOutputBlock          = false;
@@ -451,6 +474,12 @@ class HtmlConverter implements HtmlConverterInterface
 
             foreach ($children as $child) {
                 $this->convertChildren($child, $tag === 'pre' ? $preContext : null);
+                if ($childStartsWithLink === null) {
+                    $childStartsWithLink = $this->outputStartsWithLink;
+                }
+
+                // Only one child can have this set, as nothing but whitespace is output before it
+                $exclamationMark = $this->leadingExclamationMark ?? $exclamationMark;
             }
 
             $this->isInsideInlineMarkdown = $isInsideInlineMarkdown;
@@ -534,10 +563,57 @@ class HtmlConverter implements HtmlConverterInterface
             }
         }
 
+        // A `!` right before a link would make an image out of it. This is checked here rather than for the link
+        // itself, since only now is it known whether anything output around the link separates the two.
+        // A `[` from anything else, such as text left as it is, was never escaped either.
+        $isLink         = $converter instanceof LinkConverter && $element->getAttribute('href') !== '';
+        $startsWithLink = $markdown !== '' && $markdown[0] === '[' && ($isLink || $childStartsWithLink === true);
+        if ($startsWithLink && $element instanceof Element && ! $this->isWhereMarkdownMightNotBeParsed($element, $wasAfterRawHtml)) {
+            $exclamationMark = $element->escapePrecedingExclamationMark();
+        } elseif ($exclamationMark !== null && $element instanceof Element) {
+            [$markdown, $exclamationMark] = $this->escapeLeadingExclamationMark($element, $markdown, $exclamationMark);
+        }
+
         // Create a DOM text node containing the Markdown equivalent of the original node
 
         // Replace the old $node e.g. '<h3>Title</h3>' with the new $markdown_node e.g. '### Title'
         $element->setFinalMarkdown($markdown);
+
+        $this->outputStartsWithLink   = $markdown === '' ? null : $startsWithLink;
+        $this->leadingExclamationMark = $exclamationMark;
+    }
+
+    /**
+     * Settles whether a `!` at the start of an element is escaped, now that it's known what is output right before it
+     *
+     * @param array{int, bool} $exclamationMark
+     *
+     * @return array{string, array{int, bool}|null} The Markdown, and what the parent needs to do the same
+     */
+    private function escapeLeadingExclamationMark(Element $element, string $markdown, array $exclamationMark): array
+    {
+        [$backslashes, $isAdded] = $exclamationMark;
+
+        // Anything else output before them keeps the backslashes before the element apart from the ones inside of it
+        $start = \strspn($markdown, " \t\n\r\0\x0B");
+        if (\strspn($markdown, '\\', $start) !== $backslashes || \substr($markdown, $start + $backslashes, 2) !== '![') {
+            return [$markdown, null];
+        }
+
+        [$count, $isAtStart] = $element->countPrecedingBackslashes();
+
+        // As does whitespace, unless it's at the start of the parent as well, which might trim it
+        if ($start > 0) {
+            return [$markdown, $isAtStart && $count === 0 ? $exclamationMark : null];
+        }
+
+        if ($count % 2 === 1) {
+            $markdown     = $isAdded ? (string) \substr($markdown, 1) : '\\' . $markdown;
+            $backslashes += $isAdded ? -1 : 1;
+            $isAdded      = ! $isAdded;
+        }
+
+        return [$markdown, $isAtStart ? [$backslashes + $count, $isAdded] : null];
     }
 
     /**
@@ -618,9 +694,12 @@ class HtmlConverter implements HtmlConverterInterface
         return false;
     }
 
-    private function isWhereMarkdownMightNotBeParsed(ElementInterface $element): bool
+    /**
+     * @param bool|null $isAfterRawHtml Whether what came right before the element is raw HTML, if not the current state
+     */
+    private function isWhereMarkdownMightNotBeParsed(ElementInterface $element, ?bool $isAfterRawHtml = null): bool
     {
-        if ($this->isAfterRawHtml || $this->getConfig()->getOption(RawHtml::KEEPS_ALL_CODE_AS_HTML) === true) {
+        if (($isAfterRawHtml ?? $this->isAfterRawHtml) || $this->getConfig()->getOption(RawHtml::KEEPS_ALL_CODE_AS_HTML) === true) {
             return true;
         }
 

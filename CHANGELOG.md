@@ -8,6 +8,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 - The converter now reads the text inside `<pre>` and `<code>` without the highlighting tags, regardless of `strip_tags`. Line breaks from `<br>` and block elements become newlines in preformatted code and spaces in inline code. The contents of `<script>`, `<style>` and `<template>` are omitted (#245, #311)
 
+### Fixed
+
+- Fixed a `!` at the end of text directly before a link not being escaped, which made an image out of the link, such as in `<p>Hello!<a href="u">x</a></p>` (#290)
+
 ## [5.2.7] - 2026-12-21
 
 ### Security

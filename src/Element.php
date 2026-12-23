@@ -118,6 +118,78 @@ class Element implements ElementInterface
     }
 
     /**
+     * Escapes a `!` at the end of what was output for the nearest earlier sibling with any output, unless it is escaped already
+     *
+     * @internal
+     *
+     * @return array{int, bool}|null Set where nothing but whitespace and then backslashes was output before the `!`, so that
+     *                               any before the parent may count as well: how many there are now, and whether one was added
+     */
+    public function escapePrecedingExclamationMark(): ?array
+    {
+        for ($sibling = $this->node->previousSibling; $sibling !== null && $sibling->nodeType === XML_TEXT_NODE; $sibling = $sibling->previousSibling) {
+            $markdown = $sibling->textContent;
+            if ($markdown === '') {
+                continue;
+            }
+
+            if (\substr($markdown, -1) !== '!') {
+                break;
+            }
+
+            $markdown                  = (string) \substr($markdown, 0, -1);
+            [$backslashes, $isAtStart] = self::countBackslashesBefore($sibling, $markdown);
+
+            $isAdded = $backslashes % 2 === 0;
+            if ($isAdded) {
+                $sibling->nodeValue = $markdown . '\\!';
+            }
+
+            return $isAtStart ? [$backslashes + (int) $isAdded, $isAdded] : null;
+        }
+
+        return null;
+    }
+
+    /**
+     * @internal
+     *
+     * @return array{int, bool} How many backslashes end what was output for the earlier siblings, and whether nothing but
+     *                          whitespace, which the parent might trim, was output before them
+     */
+    public function countPrecedingBackslashes(): array
+    {
+        return self::countBackslashesBefore($this->node, '');
+    }
+
+    /**
+     * Only a whole run of backslashes says whether the last one is itself escaped, and it can span several siblings
+     *
+     * @return array{int, bool}
+     */
+    private static function countBackslashesBefore(\DOMNode $node, string $markdown): array
+    {
+        $backslashes = 0;
+        $isCounting  = true;
+        while (true) {
+            if ($isCounting) {
+                $trimmed      = \rtrim($markdown, '\\');
+                $backslashes += \strlen($markdown) - \strlen($trimmed);
+                $markdown     = $trimmed;
+                $isCounting   = $markdown === '';
+            }
+
+            $isBlank = \trim($markdown) === '';
+            $node    = $node->previousSibling;
+            if (! $isBlank || $node === null || $node->nodeType !== XML_TEXT_NODE) {
+                return [$backslashes, $isBlank && $node === null];
+            }
+
+            $markdown = $node->textContent;
+        }
+    }
+
+    /**
      * @internal
      */
     public function hasAttributes(): bool
