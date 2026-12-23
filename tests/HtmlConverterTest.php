@@ -737,6 +737,7 @@ EOT;
         $this->assertHtmlGivesMarkdown("<pre>a<div>\nb</div></pre>", "```\na\n\nb\n```");
 
         // Between blocks it only separates them
+        $this->assertHtmlGivesMarkdown("<pre><div>a</div><div><div></div>\n<div>b</div></div></pre>", "```\na\nb\n```");
         $this->assertHtmlGivesMarkdown("<pre><div>a</div>\n<div>b</div></pre>", "```\na\nb\n```");
         $this->assertHtmlGivesMarkdown("<pre><div>a</div><div></div>\n<div>b</div></pre>", "```\na\nb\n```");
         $this->assertHtmlGivesMarkdown("<code><div>a</div><div>\n</div><div>b</div></code>", '`a b`');
@@ -1180,6 +1181,28 @@ EOT;
         };
 
         $this->assertHtmlGivesMarkdown('<pre><code>one</code></pre>', "```php\ncustom\n```", [], [$converter]);
+    }
+
+    public function testCommentsNextToCodeAreIgnored(): void
+    {
+        $converter = new class extends CodeConverter {
+        };
+
+        foreach ([[], [$converter]] as $converters) {
+            $this->assertHtmlGivesMarkdown('<pre><!-- a --><code class="language-php">x</code><!-- b --></pre>', "```php\nx\n```", [], $converters);
+        }
+    }
+
+    public function testSubclassCanConvertCodeItself(): void
+    {
+        $converter = new class extends HtmlConverter {
+            protected function convertToMarkdown(ElementInterface $element): string
+            {
+                return $element->getTagName() === 'code' ? "```custom\nx\n```" : parent::convertToMarkdown($element);
+            }
+        };
+
+        $this->assertSame("```custom\nx\n```", $converter->convert('<pre><code>a</code></pre>'));
     }
 
     public function testCodeConverterSubclassCanCustomizeTheFence(): void

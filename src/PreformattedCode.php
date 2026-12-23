@@ -28,7 +28,7 @@ final class PreformattedCode
         $removed              = CodeText::removedTags($config);
         foreach ($children as $child) {
             $tag = CodeText::getTagName($child);
-            if ($child->isWhitespace() || \in_array($tag, $removed, true)) {
+            if ($child->isWhitespace() || $tag === '#comment' || \in_array($tag, $removed, true)) {
                 continue;
             }
 

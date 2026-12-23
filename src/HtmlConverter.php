@@ -423,7 +423,7 @@ class HtmlConverter implements HtmlConverterInterface
                 return;
             }
 
-            if ($preContext === null && \get_class($this->environment->getConverterByTag('code')) === CodeConverter::class) {
+            if ($preContext === null && $this->usesDefaultCodeConversion()) {
                 return;
             }
         }
@@ -468,7 +468,7 @@ class HtmlConverter implements HtmlConverterInterface
 
             // Custom converters expect a code child to be converted first. Decide once,
             // before an earlier sibling can disappear or be replaced with text.
-            if ($tag === 'pre' && (\get_class($converter) !== PreformattedConverter::class || \get_class($this->environment->getConverterByTag('code')) !== CodeConverter::class)) {
+            if ($tag === 'pre' && (\get_class($converter) !== PreformattedConverter::class || ! $this->usesDefaultCodeConversion())) {
                 $preContext = new PreformattedCode($children, $this->getConfig());
             }
 
@@ -706,6 +706,13 @@ class HtmlConverter implements HtmlConverterInterface
         return $this->getConfig()->getOption(RawHtml::FLATTENS_TABLE_CELLS) === true
             && RawHtml::isInsideTable($element)
             && ! $this->isInsideCleanTable;
+    }
+
+    private function usesDefaultCodeConversion(): bool
+    {
+        return \get_class($this->environment->getConverterByTag('code')) === CodeConverter::class
+            // A subclass can convert code itself
+            && (new \ReflectionMethod($this, 'convertToMarkdown'))->getDeclaringClass()->getName() === self::class;
     }
 
     /**
