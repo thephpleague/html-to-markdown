@@ -153,6 +153,20 @@ $cases = [
             return str_repeat('<p><b>' . $levels . '<br><br>a' . str_repeat('</span>', 200) . '</b></p>', (int) ($n / 200));
         },
     ],
+    'Exclamation marks before links, each inside of a removed node' => [
+        'options' => ['strip_tags' => true, 'remove_nodes' => 'span'],
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<p>' . str_repeat('<span>!<a href="u">x</a></span>', $n) . '</p>';
+        },
+    ],
+    'Exclamation marks before links, each at the start of a stripped tag after whitespace' => [
+        'options' => ['strip_tags' => true],
+        'sizes' => [2500, 10000, 40000],
+        'input' => static function (int $n): string {
+            return '<div>' . str_repeat('<i> </i><span>!<a href="u">x</a></span>', $n) . '</div>';
+        },
+    ],
     'Removed code spans' => [
         'options' => ['remove_nodes' => 'b'],
         'sizes' => [2500, 10000, 40000],

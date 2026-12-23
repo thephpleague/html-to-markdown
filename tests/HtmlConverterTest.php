@@ -924,6 +924,91 @@ EOT;
         $this->assertHtmlGivesMarkdown('<img alt="a" title="b c">', '![a](<> "b c")');
     }
 
+    public function testExclamationMarkBeforeALinkDoesNotMakeItAnImage(): void
+    {
+        $this->assertHtmlGivesMarkdown('<p>Hello!<a href="u">x</a></p>', 'Hello\\![x](u)');
+        $this->assertHtmlGivesMarkdown('<p>a\\!<a href="u">x</a></p>', 'a\\\\\\![x](u)');
+        $this->assertHtmlGivesMarkdown('<p>Hello! <a href="u">x</a> !</p>', 'Hello! [x](u) !');
+        $this->assertHtmlGivesMarkdown('<p>Hello!<!-- c --><a href="u">x</a></p>', 'Hello\\![x](u)');
+        $this->assertHtmlGivesMarkdown('<p>Hello!<em></em><a href="u">x</a></p>', 'Hello\\![x](u)');
+        $this->assertHtmlGivesMarkdown('<p>Hello!<span><a href="u">x</a></span></p>', 'Hello\\![x](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<p>Hello!<span></span><span><span><a href="u">x</a></span></span></p>', 'Hello\\![x](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<p><span>Hello!</span><a href="u">x</a></p>', 'Hello\\![x](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<p><span>Hello!<a href="u">x</a></span></p>', '<span>Hello\\![x](u)</span>');
+        $this->assertHtmlGivesMarkdown('<address>Hello!<a href="u">x</a></address>', 'Hello\\![x](u)', ['strip_tags' => true]);
+
+        $this->assertHtmlGivesMarkdown('<p>Hello!<b>removed</b><a href="u">x</a></p>', 'Hello\\![x](u)', ['remove_nodes' => 'b']);
+
+        $this->assertHtmlGivesMarkdown('<table><tr><th>Hi!<a href="u">x</a></th></tr></table>', "| Hi\\![x](u) |\n|---|", [], [new TableConverter()]);
+
+        // Something output in between already keeps them apart
+        $this->assertHtmlGivesMarkdown('<p><em>Hello!</em><a href="u">x</a></p>', '*Hello!*[x](u)');
+        $this->assertHtmlGivesMarkdown('<p>Hello!<!-- c --><a href="u">x</a></p>', 'Hello!<!-- c -->[x](u)', ['preserve_comments' => true]);
+        $this->assertHtmlGivesMarkdown('<p>Hello!<span><a href="u">x</a></span></p>', 'Hello!<span>[x](u)</span>');
+        $this->assertHtmlGivesMarkdown('<p><a href="https://example.com/!">https://example.com/!</a><a href="u">x</a></p>', '<https://example.com/!>[x](u)');
+        $this->assertHtmlGivesMarkdown('<p>a<b>!</b><a href="u">x</a></p>', 'a<b>!</b>[x](u)');
+
+        // Emphasis is told apart from text the same way whether or not the `!` next to it is escaped
+        $this->assertHtmlGivesMarkdown('<p><b>Note:</b>!<a href="u">x</a></p>', '**Note:**\\![x](u)');
+        $this->assertHtmlGivesMarkdown('<p>a<b>!<a href="u">x</a>:</b>b</p>', 'a<b>\\![x](u):</b>b');
+        $this->assertHtmlGivesMarkdown('<p>a<b>!</b><a href="u">x</a></p>', 'a\\![x](u)', ['bold_style' => '']);
+
+        // A backslash output for an earlier sibling already escapes it
+        $this->assertHtmlGivesMarkdown('<div>\\<span>!</span><a href="u">x</a></div>', '\\![x](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div>\\\\<span>!</span><a href="u">x</a></div>', '\\\\\\![x](u)', ['strip_tags' => true]);
+
+        // As does one output before an element which the `!` is at the start of, with nothing output for its tag
+        $this->assertHtmlGivesMarkdown('<div>\\<span>!<a href="u">x</a></span></div>', '\\![x](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div>\\<span>!<span><a href="u">x</a></span></span></div>', '\\![x](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div>!\\<font><!-- c -->!<a href="u">x</a></font></div>', '!\\![x](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div>\\<div>!<a href="u">x</a></div></div>', '\\![x](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div>\\<span>\\<span>!<a href="u">x</a></span></span></div>', '\\\\\\![x](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div>\\\\<span><span>!<a href="u">x</a></span></span></div>', '\\\\\\![x](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div>\\<a>!<span><a href="u">x</a></span></a></div>', '\\![x](u)', ['strip_tags' => true, 'strip_placeholder_links' => true]);
+        $this->assertHtmlGivesMarkdown('<li><div>\\<p>!<a href="u">x</a></p></div></li>', '1. \\![x](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<strong><div>Note\\<p>!<a href="u">x</a></p></div></strong>', '**Note\\![x](u)**', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div>\\<div>\\!<a href="u">x</a></div></div>', '\\\\\\![x](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div>\\<a><div><div></div>!<a href="u">x</a></div></a></div>', '\\![x](u)', ['strip_tags' => true, 'strip_placeholder_links' => true]);
+        $this->assertHtmlGivesMarkdown('<div>\\<a><span><br>!<a href="u">x</a></span></a></div>', '\\![x](u)', ['strip_tags' => true, 'strip_placeholder_links' => true, 'hard_break' => true]);
+
+        // Only for the first `!` in the element though
+        $this->assertHtmlGivesMarkdown('<div>\\<span>!<a href="u">x</a><p>\\!<a href="v">y</a></p></span></div>', "\\![x](u)\n\n\\\\\\![y](v)", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div>\\<span>!<a href="u">x</a><span> \\!<a href="v">y</a></span></span></div>', '\\![x](u) \\\\\\![y](v)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div>\\<div>\\![<span> !<a href="u">x</a></span></div></div>', '\\\\![ \\![x](u)', ['strip_tags' => true]);
+
+        // Unless something is output for the tag
+        $this->assertHtmlGivesMarkdown('<div>\\<em>!<a href="u">x</a></em></div>', '\\*\\![x](u)*', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div>\\<p>!<a href="u">x</a></p></div>', "\\\n\n\\![x](u)", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div><p>a</p>\\<span>!<a href="u">x</a></span></div>', "<div>a\n\n\\<span>\\![x](u)</span></div>");
+
+        // A `[` which doesn't start a link was never escaped either
+        $this->assertHtmlGivesMarkdown('<div>!<!-- c -->[x](u)</div>', '![x](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div>!<a><div>[x](u)</div></a></div>', '![x](u)', ['strip_tags' => true, 'strip_placeholder_links' => true]);
+        $this->assertHtmlGivesMarkdown('<p>Hello!<a name="n"><span><a href="u">x</a></span></a></p>', 'Hello\\![x](u)', ['strip_tags' => true, 'strip_placeholder_links' => true]);
+
+        // A heading escapes what starts its lines as well
+        $this->assertHtmlGivesMarkdown('<h2>- !<a href="u">x</a></h2>', "\\- \\![x](u)\n-----------");
+        $this->assertHtmlGivesMarkdown('<h2>1. a!<a href="u">x</a></h2>', "1\\. a\\![x](u)\n-------------");
+        $this->assertHtmlGivesMarkdown('<h1>!<a href="u">x</a></h1>', "\\![x](u)\n========");
+
+        // Markdown isn't parsed inside of a block kept as HTML, where the backslash would show
+        $this->assertHtmlGivesMarkdown('<address>Hello!<a href="u">x</a></address>', '<address>Hello![x](u)</address>');
+        $this->assertHtmlGivesMarkdown('<div><span>Hello!<a href="u">x</a></span></div>', '<div><span>Hello![x](u)</span></div>');
+
+        // Unless a blank line has ended the block
+        $this->assertHtmlGivesMarkdown('<div><p>Intro</p>Hello!<a href="u">x</a></div>', "<div>Intro\n\nHello\\![x](u)</div>");
+
+        // A link is right after the `!` once what's between them is left out, or it's moved into the body
+        $this->assertHtmlGivesMarkdown('<p>Hello!<?pi x?><a href="u">x</a></p>', 'Hello\\![x](u)');
+        $this->assertHtmlGivesMarkdown('<html><body>Hello!</body></html><a href="u">x</a>', 'Hello\\![x](u)');
+        $this->assertHtmlGivesMarkdown('<ul><li>a</li>!<a href="u">x</a><li>b</li></ul>', "- a\n\\![x](u)\n\n- b");
+
+        // A blockquote or list item past the nesting limit outputs nothing before its contents
+        $this->assertHtmlGivesMarkdown(\str_repeat('<blockquote>', 33) . '!<a href="u">x</a>' . \str_repeat('</blockquote>', 33), \str_repeat('> ', 32) . '\\![x](u)');
+        $this->assertHtmlGivesMarkdown(\str_repeat('<ul><li>', 33) . 'a!<a href="u">x</a>' . \str_repeat('</li></ul>', 33), \str_repeat('- ', 32) . 'a\\![x](u)');
+        $this->assertHtmlGivesMarkdown('<div><p>a</p>\\' . \str_repeat('<blockquote>', 33) . '!<a href="u">x</a>' . \str_repeat('</blockquote>', 33) . '</div>', "a\n\n\\\n\n" . \str_repeat('> ', 32) . '\\![x](u)', ['strip_tags' => true]);
+    }
+
     public function testCodeDelimitersCannotBeEscaped(): void
     {
         $this->assertHtmlGivesMarkdown('<ul><li>a<br><code>- b</code></li></ul>', "- a  \n    `- b`");
