@@ -48,6 +48,23 @@ class HeaderConverter implements ConverterInterface, ConfigurationAwareInterface
     }
 
     /**
+     * The heading which the element is in, without any other block in between
+     *
+     * @internal
+     *
+     * @param int $levels Set to how many levels up it is
+     */
+    public static function getHeadingAround(ElementInterface $element, int &$levels = 1): ?ElementInterface
+    {
+        $levels = 1;
+        for ($block = $element->getParent(); $block !== null && ! $block->isBlock(); $block = $block->getParent()) {
+            $levels++;
+        }
+
+        return $block !== null && \preg_match('/^h[1-6]\z/', $block->getTagName()) === 1 ? $block : null;
+    }
+
+    /**
      * Whether the heading is output with an underline rather than after a `#`
      *
      * @internal

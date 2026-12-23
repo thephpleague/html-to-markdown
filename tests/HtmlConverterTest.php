@@ -147,6 +147,22 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<h2>Foo<br></h2>', "Foo\n---", ['hard_break' => true]);
         $this->assertHtmlGivesMarkdown('<h2><b>Foo<br></b><br></h2><p>Bar</p>', "**Foo**   \n----------\n\nBar");
         $this->assertHtmlGivesMarkdown('<h2><br></h2><p>Bar</p>', 'Bar');
+
+        // Emphasis with only breaks in it
+        $this->assertHtmlGivesMarkdown('<h3>Foo<b><br></b>Bar</h3>', '### Foo<br>Bar');
+        $this->assertHtmlGivesMarkdown('<h2>Foo<b><br></b>Bar</h2>', "Foo  \nBar\n---------");
+        $this->assertHtmlGivesMarkdown('<h2>Foo<b><br></b><i><br></i>Bar</h2>', "Foo  \n<br>Bar\n-------------");
+        $this->assertHtmlGivesMarkdown('<h2>Foo<b><br><br></b>Bar</h2>', "Foo<br><br>Bar\n--------------");
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br><b><br></b></h2>', "Foo    \n-------");
+
+        // A comment at the start of a line would start an HTML block
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br><!--x-->Bar</h2>', "Foo<br><!--x-->Bar\n------------------", ['preserve_comments' => true]);
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br><!--x-->Bar</h2>', "Foo  \nBar\n---------");
+
+        // Nothing is output for what's after these
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br><!--x--></h2>', "Foo  \n-----");
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br><b><!--x--></b></h2>', "Foo  \n-----");
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br><span></span></h2>', "Foo  \n-----", ['strip_tags' => true]);
     }
 
     public function testLongHeaders(): void
