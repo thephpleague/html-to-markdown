@@ -730,6 +730,18 @@ EOT;
         $this->assertHtmlGivesMarkdown('<pre>a<hr>b</pre>', "```\na\nb\n```", ['strip_tags' => true]);
     }
 
+    public function testNewlineInAHighlightedBlockIsALineOfItsOwn(): void
+    {
+        $this->assertHtmlGivesMarkdown("<pre><div>a</div><div>\n</div><div>b</div></pre>", "```\na\n\nb\n```");
+        $this->assertHtmlGivesMarkdown("<pre><code><div><div>a</div></div><div><div>\n</div></div><div><div>b</div></div></code></pre>", "```\na\n\nb\n```");
+        $this->assertHtmlGivesMarkdown("<pre>a<div>\nb</div></pre>", "```\na\n\nb\n```");
+
+        // Between blocks it only separates them
+        $this->assertHtmlGivesMarkdown("<pre><div>a</div>\n<div>b</div></pre>", "```\na\nb\n```");
+        $this->assertHtmlGivesMarkdown("<pre><div>a</div><div></div>\n<div>b</div></pre>", "```\na\nb\n```");
+        $this->assertHtmlGivesMarkdown("<code><div>a</div><div>\n</div><div>b</div></code>", '`a b`');
+    }
+
     public function testBreakAfterHighlightedBlockStartsAnotherLine(): void
     {
         $this->assertHtmlGivesMarkdown('<pre><div>a</div><br>b</pre>', "```\na\n\nb\n```");

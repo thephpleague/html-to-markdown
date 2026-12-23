@@ -17,6 +17,9 @@ final class CodeText
     /** @var bool */
     private $boundary = false;
 
+    /** @var bool Whether the boundary is the start of a block, where a newline is a line of its own */
+    private $atStart = false;
+
     /** @var string[] */
     private $removed;
 
@@ -93,7 +96,7 @@ final class CodeText
             } else {
                 $block = RawHtml::isBlockTag($tag);
                 if ($block) {
-                    $this->boundary = true;
+                    $this->boundary = $this->atStart = true;
                 }
 
                 if ($child->hasChildren()) {
@@ -102,6 +105,7 @@ final class CodeText
 
                 if ($block) {
                     $this->boundary = true;
+                    $this->atStart  = false;
                 }
             }
         }
@@ -114,7 +118,7 @@ final class CodeText
         }
 
         // A newline in the source already separates the blocks.
-        if ($this->boundary && $text[0] !== "\n") {
+        if ($this->boundary && ($this->atStart || $text[0] !== "\n")) {
             $this->startLine();
         }
 
