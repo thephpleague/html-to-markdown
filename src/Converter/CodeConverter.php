@@ -60,9 +60,7 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
             return $fence . $language . "\n" . $code . $fence;
         }
 
-        // One line of code, removing new lines
-        $code = \preg_replace('/\r\n|\r|\n/', '', $code);
-        \assert($code !== null);
+        $code = RawHtml::joinLines($code);
         if ($code === '') {
             return '';
         }
