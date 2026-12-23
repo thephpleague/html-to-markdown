@@ -8,6 +8,7 @@ use League\HTMLToMarkdown\Converter\ConverterInterface;
 use League\HTMLToMarkdown\Converter\DefaultConverter;
 use League\HTMLToMarkdown\Converter\DivConverter;
 use League\HTMLToMarkdown\Converter\LinkConverter;
+use League\HTMLToMarkdown\Converter\StrikethroughConverter;
 
 /**
  * A helper class to convert HTML to Markdown.
@@ -176,6 +177,8 @@ class HtmlConverter implements HtmlConverterInterface
         $flattensTableCells = ! $this->environment->getConverterByTag('td') instanceof DefaultConverter;
         $this->getConfig()->setOption(RawHtml::FLATTENS_TABLE_CELLS, $flattensTableCells);
         $this->getConfig()->setOption(RawHtml::KEEPS_ALL_CODE_AS_HTML, $flattensTableCells && $this->hasMalformedTable($document));
+
+        $this->getConfig()->setOption(StrikethroughConverter::IS_ENABLED, $this->environment->getConverterByTag('del') instanceof StrikethroughConverter);
 
         $rootElement = new Element($root);
         try {
@@ -422,11 +425,12 @@ class HtmlConverter implements HtmlConverterInterface
 
         // Give converter a chance to inspect/modify the DOM before children are converted
         $tag       = $element->getTagName();
-        $converter = $this->environment->getConverterByTag($tag);
+        $converter = $this->getConverter($element);
         if ($converter instanceof PreConverterInterface) {
             $converter->preConvert($element);
         }
 
+        $isAroundBlock   = $converter !== $this->environment->getConverterByTag($tag);
         $wasAfterRawHtml = $this->isAfterRawHtml;
 
         // This has to be worked out first, since it depends on what came before the element
@@ -456,6 +460,10 @@ class HtmlConverter implements HtmlConverterInterface
         $this->followsOtherListContent = false;
         if ($element->hasChildren()) {
             $this->isInsideInlineMarkdown = $isInsideInlineMarkdown || RawHtml::putsContentsInline($element, $this->getConfig()->getOption(RawHtml::FLATTENS_TABLE_CELLS) === true, $followsOtherListContent);
+            if ($isAroundBlock && $element instanceof Element) {
+                $element->markAsAroundBlock(true);
+            }
+
             foreach ($element->getChildren() as $child) {
                 $this->convertChildren($child);
                 if ($childStartsWithLink === null) {
@@ -464,6 +472,10 @@ class HtmlConverter implements HtmlConverterInterface
 
                 // Only one child can have this set, as nothing but whitespace is output before it
                 $exclamationMark = $this->leadingExclamationMark ?? $exclamationMark;
+            }
+
+            if ($isAroundBlock && $element instanceof Element) {
+                $element->markAsAroundBlock(false);
             }
 
             $this->isInsideInlineMarkdown = $isInsideInlineMarkdown;
@@ -484,6 +496,8 @@ class HtmlConverter implements HtmlConverterInterface
         // Whatever converter it has, inline code can't be left as Markdown where that might not get parsed.
         if ($tag === 'code' && ! $element->isDescendantOf('pre') && $this->isWhereMarkdownMightNotBeParsed($element)) {
             $markdown = $this->isRemoved($tag) ? '' : RawHtml::fromCode(RawHtml::getCode($element));
+        } elseif ($isAroundBlock) {
+            $markdown = $converter->convert($element);
         } else {
             $this->getConfig()->setOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN, $isInsideInlineMarkdown);
             if ($isLeftAsItIs) {
@@ -590,6 +604,18 @@ class HtmlConverter implements HtmlConverterInterface
         }
 
         return [$markdown, $isAtStart ? [$backslashes + $count, $isAdded] : null];
+    }
+
+    /**
+     * Strikethrough can't go around blocks, so a deletion with any of those in it gets the default converter instead
+     */
+    private function getConverter(ElementInterface $element): ConverterInterface
+    {
+        $converter = $this->environment->getConverterByTag($element->getTagName());
+
+        return $converter instanceof StrikethroughConverter && StrikethroughConverter::isAroundBlock($element) && ! $this->isRemoved($element->getTagName())
+            ? $this->environment->getConverterByTag(DefaultConverter::DEFAULT_CONVERTER)
+            : $converter;
     }
 
     /**
@@ -711,7 +737,7 @@ class HtmlConverter implements HtmlConverterInterface
                 return true;
             }
 
-            if ($this->isKeptAsHtml($child, $this->environment->getConverterByTag($tag)) || $this->containsHtml($child)) {
+            if ($this->isKeptAsHtml($child, $this->getConverter($child)) || $this->containsHtml($child)) {
                 return true;
             }
         }
@@ -788,7 +814,7 @@ class HtmlConverter implements HtmlConverterInterface
                 continue;
             }
 
-            $isInline = \in_array($tag, ['a', 'b', 'em', 'i', 'strong'], true)
+            $isInline = \in_array($tag, StrikethroughConverter::addTags(['a', 'b', 'em', 'i', 'strong'], $this->getConfig()), true)
                 || ($tag[0] !== '#' && ! RawHtml::isBlockTag($tag) && $this->environment->getConverterByTag($tag) instanceof DefaultConverter);
 
             if (! $isInline || $this->canOutputLineBreak($child)) {
@@ -940,7 +966,7 @@ class HtmlConverter implements HtmlConverterInterface
             }
 
             // Only those which output nothing before their contents can be looked past
-            $converter = $this->environment->getConverterByTag($parent->getTagName());
+            $converter = $this->getConverter($parent);
             if ($this->isKeptAsHtml($parent, $converter) || ! ($converter instanceof DefaultConverter || $converter instanceof DivConverter)) {
                 return false;
             }

@@ -15,6 +15,8 @@ use League\HTMLToMarkdown\PreConverterInterface;
 
 class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterface, PreConverterInterface
 {
+    private const TAGS = ['em', 'i', 'strong', 'b'];
+
     /** @var Configuration */
     protected $config;
 
@@ -34,6 +36,11 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
         return '';
     }
 
+    protected function getStyle(string $tag): string
+    {
+        return Coerce::toString($this->config->getOption($tag === 'em' ? 'italic_style' : 'bold_style'));
+    }
+
     public function setConfig(Configuration $config): void
     {
         $this->config = $config;
@@ -45,9 +52,11 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
      */
     public function preConvert(ElementInterface $element): void
     {
-        // The first of the run has already taken in the rest
-        $tag = $this->getNormTag($element);
-        if (! $element instanceof Element || $this->getNormTag($element->getPreviousSibling()) === $tag) {
+        // After a removed one, the run has already been put together. Any other one before this would have taken it in,
+        // apart from a deletion around a block.
+        $tag      = $this->getNormTag($element);
+        $previous = $element->getPreviousSibling();
+        if (! $element instanceof Element || ($previous !== null && $this->getNormTag($previous) === $tag && $this->isRemoved($previous))) {
             return;
         }
 
@@ -100,12 +109,7 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
             return $value;
         }
 
-        if ($tag === 'em') {
-            $style = Coerce::toString($this->config->getOption('italic_style'));
-        } else {
-            $style = Coerce::toString($this->config->getOption('bold_style'));
-        }
-
+        $style  = $this->getStyle($tag);
         $prefix = $this->getOuterWhitespace($leading);
         $suffix = $this->getOuterWhitespace($trailing);
 
@@ -127,14 +131,14 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
             return $value;
         }
 
-        if (! $element instanceof Element || $element->getLevelsInside($this->getSupportedTags()) > 0) {
+        if (! $element instanceof Element || $element->getLevelsInside(StrikethroughConverter::addTags(self::TAGS, $this->config)) > 0) {
             return $value;
         }
 
         return \str_replace('<br>', $this->config->getOption('hard_break') ? "\n" : "  \n", $value);
     }
 
-    private function isRemoved(ElementInterface $element): bool
+    protected function isRemoved(ElementInterface $element): bool
     {
         $tagsToRemove = \explode(' ', Coerce::toString($this->config->getOption('remove_nodes') ?? ''));
 
@@ -154,6 +158,6 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
      */
     public function getSupportedTags(): array
     {
-        return ['em', 'i', 'strong', 'b'];
+        return self::TAGS;
     }
 }

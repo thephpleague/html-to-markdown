@@ -18,6 +18,9 @@ class Element implements ElementInterface
     /** @var SiblingPositionCache|null */
     private $siblingPositions;
 
+    /** An attribute which no HTML has, as the names of those are always parsed as lowercase */
+    private const AROUND_BLOCK = 'aroundBlock';
+
     private const BLOCKS = [
         'blockquote' => true,
         'body' => true,
@@ -230,6 +233,46 @@ class Element implements ElementInterface
         return $ret;
     }
 
+    /**
+     * Whether there's a block-level element anywhere inside of this one. It has to be marked for this to still be known
+     * once those have been converted.
+     *
+     * @internal
+     */
+    public function containsBlock(): bool
+    {
+        return self::isMarkedAsAroundBlock($this->node) || self::hasBlockInside($this->node);
+    }
+
+    /**
+     * @internal
+     */
+    public function markAsAroundBlock(bool $isAroundBlock): void
+    {
+        \assert($this->node instanceof \DOMElement);
+        if ($isAroundBlock) {
+            $this->node->setAttribute(self::AROUND_BLOCK, '');
+        } else {
+            $this->node->removeAttribute(self::AROUND_BLOCK);
+        }
+    }
+
+    private static function isMarkedAsAroundBlock(\DOMNode $node): bool
+    {
+        return $node instanceof \DOMElement && $node->hasAttribute(self::AROUND_BLOCK);
+    }
+
+    private static function hasBlockInside(\DOMNode $node): bool
+    {
+        for ($child = $node->firstChild; $child !== null; $child = $child->nextSibling) {
+            if ($child->nodeType === XML_ELEMENT_NODE && (RawHtml::isBlockTag($child->nodeName) || self::hasBlockInside($child))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function getNext(): ?ElementInterface
     {
         if ($this->nextCached === null) {
@@ -266,7 +309,8 @@ class Element implements ElementInterface
      * @param string[] $withoutTagNames
      *
      * @return int How many levels up the outermost ancestor with one of the names is, out of those before any block,
-     *             or 0 if there is none, or if one of them has any of the other names
+     *             or 0 if there is none, or if one of them has any of the other names. Any marked as being around
+     *             a block don't count.
      */
     public function getLevelsInside(array $tagNames, array $withoutTagNames = []): int
     {
@@ -283,7 +327,7 @@ class Element implements ElementInterface
             }
 
             $level++;
-            if (isset($tagNames[$name])) {
+            if (isset($tagNames[$name]) && ! self::isMarkedAsAroundBlock($p)) {
                 $levels = $level;
             }
         }

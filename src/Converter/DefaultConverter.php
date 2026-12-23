@@ -28,7 +28,10 @@ class DefaultConverter implements ConverterInterface, ConfigurationAwareInterfac
         if ($this->config->getOption('strip_tags', false)) {
             // The contents of tags such as <style> are text which hasn't been escaped, unlike the Markdown inside of others
             if ($element->getTagName() === '#cdata-section') {
-                return (new TextConverter())->convert($element);
+                $converter = new TextConverter();
+                $converter->setConfig($this->config);
+
+                return $converter->convert($element);
             }
 
             return $element->getValue();

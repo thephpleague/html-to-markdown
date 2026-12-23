@@ -197,6 +197,23 @@ $html = "<table><tr><th>A</th></tr><tr><td>a</td></tr></table>";
 $markdown = $converter->convert($html);
 ```
 
+### Strikethrough support
+
+Strikethrough isn't part of the original Markdown syntax either, so `del`, `s` and `strike` tags are only converted when you add the converter explicitly:
+
+```php
+use League\HTMLToMarkdown\HtmlConverter;
+use League\HTMLToMarkdown\Converter\StrikethroughConverter;
+
+$converter = new HtmlConverter();
+$converter->getEnvironment()->addConverter(new StrikethroughConverter());
+
+$html = '<p>Was <del>$20</del>, now ~$15</p>';
+$markdown = $converter->convert($html); // $markdown now contains "Was ~~$20~~, now \~$15"
+```
+
+Tildes in text are escaped once it is added. A deletion around whole blocks, such as `<del><p>A</p><p>B</p></del>`, can't be written with `~~`, so it is kept as HTML, or replaced by its contents if you use `strip_tags`.
+
 ### Limitations
 
 - Markdown Extra, MultiMarkdown and other variants aren't supported – just Markdown.

@@ -224,6 +224,27 @@ $cases = [
             return '**a**';
         },
     ],
+    'Long text in nested deletions' => [
+        'extension' => 'strikethrough',
+        'sizes' => [2500, 10000, 40000],
+        'input' => static function (int $n): string {
+            return '<p>' . str_repeat('<del>', 200) . str_repeat('a<!---->', $n) . str_repeat('</del>', 200) . '</p>';
+        },
+        'expected' => static function (int $n): string {
+            return '~~' . str_repeat('a', $n) . '~~';
+        },
+    ],
+    'Deletions around empty paragraphs' => [
+        'extension' => 'strikethrough',
+        'options' => ['strip_tags' => true],
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<del>' . str_repeat('<p></p>', $n) . '<p>a</p></del>';
+        },
+        'expected' => static function (int $n): string {
+            return 'a';
+        },
+    ],
     'Nested headings' => [
         'sizes' => [5000, 20000, 80000],
         'input' => static function (int $n): string {

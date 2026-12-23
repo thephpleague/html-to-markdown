@@ -87,7 +87,7 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
         // Inner emphasis with nothing else on the line has no delimiters of its own, so the outermost one counts.
         // Inside of a block inside of emphasis, the paragraph has already been ended. Nothing inside of a removed
         // node is output, so nothing would come before any later break inside of it either.
-        $levels = $element->getLevelsInside(self::EMPHASIS, $tagsToRemove);
+        $levels = $element->getLevelsInside(StrikethroughConverter::addTags(self::EMPHASIS, $this->config), $tagsToRemove);
         if ($levels === 0) {
             return null;
         }
@@ -118,7 +118,8 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
         $siblings = 0;
         for ($node = $element; $node instanceof Element && $levels > 0; $node = $node->getParent(), $levels--) {
             // Anything else it's the first thing inside of comes before it on the line, such as a tag kept as HTML
-            if (! $node->equals($element) && ! \in_array($node->getTagName(), self::EMPHASIS, true) && (! $stripsTags || $node->getTagName() === 'a')) {
+            $isEmphasis = \in_array($node->getTagName(), self::EMPHASIS, true) || StrikethroughConverter::isConverted($node, $this->config);
+            if (! $node->equals($element) && ! $isEmphasis && (! $stripsTags || $node->getTagName() === 'a')) {
                 return self::OTHER;
             }
 

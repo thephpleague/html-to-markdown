@@ -5,14 +5,24 @@ declare(strict_types=1);
 namespace League\HTMLToMarkdown\Converter;
 
 use League\HTMLToMarkdown\Backticks;
+use League\HTMLToMarkdown\Configuration;
+use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\ElementInterface;
 use League\HTMLToMarkdown\LineStart;
 use League\HTMLToMarkdown\NoBreakSpaces;
 use League\HTMLToMarkdown\PrecedingMarkdown;
 use League\HTMLToMarkdown\RawHtml;
 
-class TextConverter implements ConverterInterface
+class TextConverter implements ConverterInterface, ConfigurationAwareInterface
 {
+    /** @var Configuration|null */
+    protected $config;
+
+    public function setConfig(Configuration $config): void
+    {
+        $this->config = $config;
+    }
+
     public function convert(ElementInterface $element): string
     {
         $markdown = $element->getValue();
@@ -57,12 +67,16 @@ class TextConverter implements ConverterInterface
 
         $markdown = Backticks::escapeText($markdown);
 
-        // These could start a code block, which any `~~~` inside of a <pre> would then end.
-        // Text split across nodes could still add up to a fence, which has to begin with one having nothing after its tildes
-        $markdown = \preg_replace_callback('/~{3,}+|^[^\p{L}~]*+\K~{1,2}+\z/u', static function (array $matches): string {
-            return \str_repeat('&#126;', \strlen($matches[0]));
-        }, $markdown);
-        \assert(\is_string($markdown));
+        if ($this->config !== null && $this->config->getOption(StrikethroughConverter::IS_ENABLED) === true) {
+            $markdown = \str_replace('~', $isEscaped ? '\\~' : '&#126;', $markdown);
+        } else {
+            // These could start a code block, which any `~~~` inside of a <pre> would then end.
+            // Text split across nodes could still add up to a fence, which has to begin with one having nothing after its tildes
+            $markdown = \preg_replace_callback('/~{3,}+|^[^\p{L}~]*+\K~{1,2}+\z/u', static function (array $matches): string {
+                return \str_repeat('&#126;', \strlen($matches[0]));
+            }, $markdown);
+            \assert(\is_string($markdown));
+        }
 
         // Paragraphs do this on their own
         if ($this->startsItemOrQuote($element) && ($line = \ltrim($markdown, ' ')) !== '') {

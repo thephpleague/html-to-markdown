@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace League\HTMLToMarkdown\Test;
 
 use League\HTMLToMarkdown\Converter\ConverterInterface;
+use League\HTMLToMarkdown\Converter\StrikethroughConverter;
 use League\HTMLToMarkdown\Converter\TableConverter;
 use League\HTMLToMarkdown\Converter\TextConverter;
 use League\HTMLToMarkdown\ElementInterface;
@@ -376,6 +377,132 @@ class HtmlConverterTest extends TestCase
 
         yield 'nested in many levels' => ['<p>x' . $nested(5, '.a.') . '</p>', 'x' . $nested(5, '.a.')];
         yield 'nested in too many levels' => ['<p>x' . $nested(6, '.a.') . '</p>', 'x' . $nested(5, '***.a.***')];
+    }
+
+    /**
+     * @dataProvider provideStrikethrough
+     *
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('provideStrikethrough')]
+    public function testStrikethrough(string $html, string $expected, array $options = []): void
+    {
+        $this->assertHtmlGivesMarkdown($html, $expected, $options, [new StrikethroughConverter()]);
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: string, 2?: array<string, mixed>}>
+     */
+    public static function provideStrikethrough(): iterable
+    {
+        $stripTags = ['strip_tags' => true];
+
+        yield 'del' => ['<p>Was <del>$20</del></p>', 'Was ~~$20~~'];
+        yield 's' => ['<p>Was <s>$20</s></p>', 'Was ~~$20~~'];
+        yield 'strike' => ['<p>Was <strike>$20</strike></p>', 'Was ~~$20~~'];
+        yield 'only 0' => ['<del>0</del>', '~~0~~'];
+        yield 'other formatting' => ['<del>a <b>b</b> <a href="u">c</a> <code>~d</code></del>', '~~a **b** [c](u) `~d`~~'];
+        yield 'inside of other formatting' => ['<p><b><del>a</del> b</b></p>', '**~~a~~ b**'];
+        yield 'code after a tag around it' => ['<p><span><del>a</del></span><code>b</code></p>', '<span>~~a~~</span>`b`'];
+        yield 'list items' => ['<ul><li><s>a</s></li><li>b</li></ul>', "- ~~a~~\n- b"];
+
+        // Runs
+        yield 'empty one before' => ['<del></del><del>Text</del>', '~~Text~~'];
+        yield 'empty one after' => ['<del>Text</del><del></del>', '~~Text~~'];
+        yield 'run' => ['<del>foo</del><s>bar</s><strike> baz</strike>', '~~foobar baz~~'];
+        yield 'removed one after' => ['<del>foo</del><s>bar</s>', '~~foo~~', ['remove_nodes' => 's']];
+        yield 'removed one between' => ['<del>foo</del><s>x</s><del>bar</del>', '~~foobar~~', ['remove_nodes' => 's']];
+        yield 'run with a dropped comment in it' => ['<del>foo</del><!-- x --><del>bar</del>', '~~foo~~<del>bar</del>'];
+        yield 'separated by a space' => ['<del>foo</del> <del>bar</del>', '~~foo~~ ~~bar~~'];
+
+        // Whitespace
+        yield 'spaces at the edges' => ['a<del> b </del>c', 'a ~~b~~ c'];
+        yield 'no-break space at the end' => ['<del>a&nbsp;</del>b', "~~a~~\u{A0}b"];
+        yield 'only a space' => ['a<del> </del>b', 'a b'];
+        yield 'nothing' => ['a<del></del>b', 'ab'];
+
+        // Next to text
+        yield 'punctuation next to text' => ['<p><del>Old:</del>new</p>', '<del>Old:</del>new'];
+        yield 'punctuation next to a space' => ['<p><del>Old:</del> new</p>', '~~Old:~~ new'];
+        yield 'punctuation next to text, with strip_tags' => ['<p><del>Old:</del>new</p>', '~~Old:~~new', $stripTags];
+        yield 'emphasis next to an empty one' => ['<p><b>Note:</b><del></del>text</p>', '<b>Note:</b>text'];
+
+        // Nesting
+        yield 'nested' => ['<del><strike>Text</strike></del>', '~~Text~~'];
+        yield 'nested in part of it' => ['<del>a <s>b</s> c</del>', '~~a b c~~'];
+        yield 'nested next to emphasis' => ['<p><del><b>a:</b><s>b</s></del></p>', '~~<b>a:</b>b~~'];
+        yield 'nested in other formatting' => ['<del>a <b><s>b</s></b></del>', '~~a **b**~~'];
+
+        // Breaks
+        yield 'break' => ['<del>a<br>b</del>', "~~a  \nb~~"];
+        yield 'consecutive breaks' => ['<del>a<br><br>b</del>', '~~a<br><br>b~~'];
+        yield 'consecutive breaks in emphasis' => ['<del>a<b><br><br></b>b</del>', '~~a<br><br>b~~'];
+        yield 'consecutive breaks, one in a nested one' => ['<p><del>x<br><s><br>y</s></del></p>', "~~x  \n<br>y~~"];
+        yield 'break at the end' => ['<del>a<br></del>b', '~~a~~ b'];
+
+        // Blocks
+        yield 'paragraphs' => ['<del><p>A</p><p>B</p></del>', "<del>A\n\nB\n\n</del>"];
+        yield 'paragraphs, with strip_tags' => ['<del><p>A</p><p>B</p></del>', "A\n\nB", $stripTags];
+        yield 'paragraphs after another one' => ['<p>A</p><del><p>B</p></del><p>C</p>', "A\n\nB\n\nC", $stripTags];
+        yield 'block at any depth' => ['<del><span><p>A</p></span></del>', "<del><span>A\n\n</span></del>"];
+        yield 'one inside of a paragraph inside of one' => ['<del><p>A <s>B</s></p></del>', "<del>A ~~B~~\n\n</del>"];
+        yield 'one next to one around a block' => ['<del>A</del><del cite="u"><p>B</p></del>', "~~A~~<del cite=\"u\">B\n\n</del>"];
+        yield 'one directly inside of one around a block' => ['<del>A <s>B</s><p>C</p></del>', "A ~~B~~\n\nC", $stripTags];
+        yield 'run after one around a block' => ['<del><p>A</p></del><del>B</del><s>C</s>', "<del>A\n\n</del>~~BC~~"];
+        yield 'run after one around a block, with strip_tags' => ['<del><p>A</p></del><del>B</del><s>C</s>', "A\n\n~~BC~~", $stripTags];
+        yield 'runs on both sides of one around a block' => ['<del>A</del><s>B</s><del><p>C</p></del><del>D</del><s>E</s>', "~~AB~~\n\nC\n\n~~DE~~", $stripTags];
+        yield 'removed one around a block in a run' => ['<del>A</del><s><section>x</section></s><del>B</del>', '~~AB~~', ['remove_nodes' => 's']];
+        yield 'consecutive breaks before a block' => ['<del>a<br><br>b<p>c</p></del>', "<del>a  \n  \nbc\n\n</del>"];
+        yield 'consecutive breaks before a block, with strip_tags' => ['<del>a<br><br>b<p>c</p></del>', "a  \n  \nb\n\nc", $stripTags];
+        yield 'consecutive breaks after a block' => ['<del><p>a</p>b<br><br>c</del>', "a\n\nb  \n  \nc", $stripTags];
+        yield 'only breaks in emphasis in one around a block' => ['<del><section>a<b><br><br></b>b</section></del>', "a  \n  \nb", $stripTags];
+        yield 'consecutive breaks in one inside of one around a block' => ['<del><p>A</p><s>b<br><br>c</s></del>', "A\n\n~~b<br><br>c~~", $stripTags];
+        yield 'emphasis next to one around an empty block' => ['<p><b>Note:</b><del><section></section></del>text</p>', '**Note:**<del><section></section></del>text'];
+        yield 'break after a removed block in one' => ['<p><b>x<br><del><section></section><br>y</del></b></p>', "**x  \n<del>  \ny</del>**", ['remove_nodes' => 'section']];
+        yield 'removed one around a block' => ['<p>A</p><del><p>B</p></del>', 'A', ['remove_nodes' => 'del']];
+
+        // Tildes in text
+        yield 'tilde next to the delimiters' => ['<del>~2</del>', '~~\~2~~'];
+        yield 'tilde before the closing delimiter' => ['<del>2~</del>', '~~2\~~~'];
+        yield 'tildes in text' => ['<p>~~not struck~~ or ~this~</p>', '\~\~not struck\~\~ or \~this\~'];
+        yield 'tildes split across nodes' => ['<p>~<!-- x -->~a~~</p>', '\~\~a\~\~'];
+        yield 'fence' => ['<p>~~~</p>', '\~\~\~'];
+        yield 'tildes where text is not escaped' => ['<div>~~a~~</div>', '&#126;&#126;a&#126;&#126;', $stripTags];
+        yield 'tildes in the contents of a stripped tag' => ['<style>~~a~~</style>', '\~\~a\~\~', $stripTags];
+        yield 'tildes in the alternative text of an image' => ['<img src="u" alt="~~a~~ *b*">', '![&#126;&#126;a&#126;&#126; &#42;b&#42;](u)'];
+        yield 'autolink' => ['<a href="https://example.com/~u">https://example.com/~u</a>', '<https://example.com/~u>'];
+    }
+
+    public function testStrikethroughIsNotConvertedByDefault(): void
+    {
+        $this->assertHtmlGivesMarkdown('<p><del>a</del> <s>b</s> ~~c~~</p>', '<del>a</del> <s>b</s> ~~c~~');
+        $this->assertHtmlGivesMarkdown('<p><del>a</del> <s>b</s> ~~c~~</p>', 'a b ~~c~~', ['strip_tags' => true]);
+    }
+
+    public function testStrikethroughInsideOfATable(): void
+    {
+        $this->assertHtmlGivesMarkdown(
+            '<table><tr><th><del>a</del></th><th><code>b</code></th></tr></table>',
+            "| ~~a~~ | `b` |\n|---|---|",
+            [],
+            [new TableConverter(), new StrikethroughConverter()]
+        );
+
+        // One around a block is kept as HTML there, so code in the same table has to stay as HTML too
+        $this->assertHtmlGivesMarkdown(
+            '<table><tr><th><code>a</code></th><th><del><p>b</p></del></th></tr></table>',
+            "| <code>a</code> | <del>b  </del> |\n|---|---|",
+            [],
+            [new TableConverter(), new StrikethroughConverter()]
+        );
+    }
+
+    public function testCodeAfterADeletionAroundABlockStaysAsHtml(): void
+    {
+        $html = '<del><p>A</p></del><code>&lt;b&gt;</code>';
+
+        $this->assertHtmlGivesMarkdown($html, "<del>A\n\n</del><code>&#60;b&#62;</code>");
+        $this->assertHtmlGivesMarkdown($html, "<del>A\n\n</del><code>&#60;b&#62;</code>", [], [new StrikethroughConverter()]);
     }
 
     public function testNesting(): void

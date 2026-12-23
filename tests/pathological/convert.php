@@ -3,6 +3,7 @@
 
 declare(strict_types=1);
 
+use League\HTMLToMarkdown\Converter\StrikethroughConverter;
 use League\HTMLToMarkdown\Converter\TableConverter;
 use League\HTMLToMarkdown\HtmlConverter;
 
@@ -21,6 +22,8 @@ $options = json_decode($argv[1] ?? '[]', true);
 $converter = new HtmlConverter(is_array($options) ? $options : []);
 if (($argv[2] ?? null) === 'table') {
     $converter->getEnvironment()->addConverter(new TableConverter());
+} elseif (($argv[2] ?? null) === 'strikethrough') {
+    $converter->getEnvironment()->addConverter(new StrikethroughConverter());
 }
 
 echo $converter->convert($html);

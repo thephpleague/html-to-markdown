@@ -61,7 +61,7 @@ class LinkConverter implements ConverterInterface, ConfigurationAwareInterface
     private function getPlainText(string $markdown): ?string
     {
         // Text has all of these escaped, and its line breaks collapsed, so any others came from elements inside of the link
-        if (\preg_match('~^(?:\\\\[*_\[\]|\\\\#]|[^*_\[\]|\\\\`<>\n])*+\z~u', $markdown) !== 1) {
+        if (\preg_match('~^(?:\\\\[*_\[\]|\\\\#\~]|[^*_\[\]|\\\\`<>\n])*+\z~u', $markdown) !== 1) {
             return null;
         }
 
