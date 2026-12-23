@@ -1068,7 +1068,7 @@ class HtmlConverter implements HtmlConverterInterface
         }
 
         if ($converter instanceof LinkConverter) {
-            return ! $element->getAttribute('href') && ! $this->getConfig()->getOption('strip_placeholder_links');
+            return $element->getAttribute('href') === '' && ! $this->getConfig()->getOption('strip_placeholder_links');
         }
 
         if (! $converter instanceof DefaultConverter && ! $converter instanceof DivConverter) {

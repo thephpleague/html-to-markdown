@@ -1936,6 +1936,16 @@ EOT;
         $this->assertHtmlGivesMarkdown('<div><p>a</p>\\' . \str_repeat('<blockquote>', 33) . '!<a href="u">x</a>' . \str_repeat('</blockquote>', 33) . '</div>', "a\n\n\\\\\n\n" . \str_repeat('> ', 32) . '\\![x](u)', ['strip_tags' => true]);
     }
 
+    public function testLinkTo0IsNotTreatedAsRawHtml(): void
+    {
+        $this->assertHtmlGivesMarkdown('<p><a href="0">a<br>b</a> <code>c</code></p>', "[a  \nb](0) `c`");
+        $this->assertHtmlGivesMarkdown('<p><a href="0">a<br>b</a> <a href="https://e.com">https://e.com</a></p>', "[a  \nb](0) <https://e.com>");
+        $this->assertHtmlGivesMarkdown('<table><tr><th><a href="0">a</a> <code>c</code></th></tr></table>', "| [a](0) `c` |\n|---|", [], [new TableConverter()]);
+
+        // Unlike one without a destination
+        $this->assertHtmlGivesMarkdown('<p><a href="">a<br>b</a> <code>c</code></p>', "<a href=\"\">a  \nb</a> <code>c</code>");
+    }
+
     public function testCodeDelimitersCannotBeEscaped(): void
     {
         $this->assertHtmlGivesMarkdown('<ul><li>a<br><code>- b</code></li></ul>', "- a  \n    `- b`");
