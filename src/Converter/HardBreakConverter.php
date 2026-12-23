@@ -38,6 +38,11 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
         $return = $this->config->getOption('hard_break') ? "\n" : "  \n";
 
         if ($element instanceof Element) {
+            $insideHeading = $this->convertInsideHeading($element, $return);
+            if ($insideHeading !== null) {
+                return $insideHeading;
+            }
+
             $insideEmphasis = $this->convertInsideEmphasis($element, $return);
             if ($insideEmphasis !== null) {
                 return $insideEmphasis;
@@ -70,6 +75,98 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
     public static function escapesListMarker(?ElementInterface $parent, string $nextValue): bool
     {
         return $parent !== null && $parent->getTagName() === 'li' && \in_array(\substr($nextValue, 0, 2), ['- ', '* ', '+ '], true);
+    }
+
+    /**
+     * An ATX heading is a single line, so a line break would end it, and in a setext heading so would the blank line
+     * after a run of breaks, or a comment at the start of a line. Those breaks are kept as HTML instead. Any at the end have no effect, and would only put
+     * a blank line before the underline, so there the new line is left out.
+     *
+     * @return string|null What to output for it, or nothing if it's converted like anywhere else
+     */
+    private function convertInsideHeading(Element $element, string $lineBreak): ?string
+    {
+        $levels  = 0;
+        $heading = HeaderConverter::getHeadingAround($element, $levels);
+        if ($heading === null) {
+            return null;
+        }
+
+        $tagsToRemove = \explode(' ', Coerce::toString($this->config->getOption('remove_nodes') ?? ''));
+        if ($this->isAtEnd($element, $levels, $tagsToRemove)) {
+            return \rtrim($lineBreak, "\n");
+        }
+
+        $end  = $this->getEndOfPrecedingOutput($element, $levels);
+        $next = $this->getNextOutput($element, $levels, $tagsToRemove);
+        if ($next === self::BLOCK) {
+            return $end === self::KEPT_BREAK ? $lineBreak . $lineBreak : null;
+        }
+
+        if (! HeaderConverter::isSetext($heading, $this->config)) {
+            return '<br>';
+        }
+
+        return $end !== self::OTHER || $next !== self::OTHER ? '<br>' : null;
+    }
+
+    /**
+     * Whether nothing with any output other than whitespace and breaks comes after the break, without looking far
+     *
+     * @param int      $levels       How many levels up to look
+     * @param string[] $tagsToRemove
+     */
+    private function isAtEnd(Element $element, int $levels, array $tagsToRemove): bool
+    {
+        $siblings = 0;
+        for ($node = $element; $node instanceof Element && $levels > 0; $node = $node->getParent(), $levels--) {
+            for ($sibling = $node->getNextSibling(); $sibling !== null; $sibling = $sibling->getNextSibling()) {
+                if (! $this->isEmpty($sibling, $tagsToRemove, $siblings)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Whether nothing but whitespace and breaks is output for the element, or whatever is inside of it
+     *
+     * @param string[] $tagsToRemove
+     * @param int      $seen         How many elements have been looked at, which is only done for so many
+     */
+    private function isEmpty(ElementInterface $element, array $tagsToRemove, int &$seen): bool
+    {
+        if (++$seen > 100) {
+            return false;
+        }
+
+        $tag = $element->getTagName();
+        if ($tag === 'br' || $element->isWhitespace() || \in_array($tag, $tagsToRemove, true)) {
+            return true;
+        }
+
+        if ($tag === '#comment') {
+            return ! CommentConverter::isKept($element, $this->config);
+        }
+
+        // Anything else has output of its own, such as a tag kept as HTML
+        if (! \in_array($tag, self::EMPHASIS, true) && (! $this->config->getOption('strip_tags') || $element->isBlock() || \in_array($tag, ['a', 'code', 'img', 'pre', 'table'], true))) {
+            return false;
+        }
+
+        if (! $element->hasChildren()) {
+            return $element->getValue() === '';
+        }
+
+        for ($child = $element->getNext(); $child !== null; $child = $child->getNextSibling()) {
+            if (! $this->isEmpty($child, $tagsToRemove, $seen)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

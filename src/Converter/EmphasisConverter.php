@@ -119,7 +119,8 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
 
     /**
      * With nothing but whitespace and breaks kept as HTML in it, there are no delimiters for those to be inside of,
-     * so they're turned back into line breaks, unless they're still inside of other emphasis
+     * so they're turned back into line breaks, unless they're still inside of other emphasis,
+     * or of a heading, which those would end
      */
     private function withoutKeptBreaks(ElementInterface $element, string $value): string
     {
@@ -127,7 +128,7 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
             return $value;
         }
 
-        if (! $element instanceof Element || $element->getLevelsInside($this->getSupportedTags()) > 0) {
+        if (! $element instanceof Element || $element->getLevelsInside($this->getSupportedTags()) > 0 || HeaderConverter::getHeadingAround($element) !== null) {
             return $value;
         }
 
