@@ -41,7 +41,9 @@ class PreformattedConverter implements ConverterInterface, ConfigurationAwareInt
         $pre    = $original ?? new PreformattedCode($element->getChildren(), $this->config);
         $source = $original === null && $pre->code !== null ? $pre->code : $element;
         $text   = CodeText::preformatted($source, $this->config, $startsWithCode);
-        if ($original !== null && $pre->code !== null && $this->isFencedCodeBlock(\trim($text))) {
+        // Without a configuration, there's no way to tell whether the code was already converted
+        $mayBeConverted = $this->config === null || ($original !== null && $pre->code !== null);
+        if ($mayBeConverted && $this->isFencedCodeBlock(\trim($text))) {
             return \trim($text) . "\n\n";
         }
 

@@ -1225,6 +1225,26 @@ EOT;
         $this->assertHtmlGivesMarkdown('<pre><code class="language-php">x</code></pre>', "[```php\nx\n```]", [], [$converter]);
     }
 
+    public function testCustomPreConverterCanWrapTheDefaultOneWithoutAConfiguration(): void
+    {
+        $converter = new class implements ConverterInterface {
+            public function convert(ElementInterface $element): string
+            {
+                return (new PreformattedConverter())->convert($element);
+            }
+
+            /** @return string[] */
+            public function getSupportedTags(): array
+            {
+                return ['pre'];
+            }
+        };
+
+        $this->assertHtmlGivesMarkdown('<pre><code class="language-php">x</code></pre>', "```php\nx\n```", [], [$converter]);
+        $this->assertHtmlGivesMarkdown('<pre><code></code></pre>', "```\n```", [], [$converter]);
+        $this->assertHtmlGivesMarkdown('<pre>a<br>b</pre>', "```\na\nb\n```", [], [$converter]);
+    }
+
     public function testCustomCodeConverterIsOverriddenInsideOfRawHtml(): void
     {
         $converter = new class implements ConverterInterface {
