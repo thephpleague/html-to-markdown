@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace League\HTMLToMarkdown;
 
+use League\HTMLToMarkdown\Converter\CodeConverter;
 use League\HTMLToMarkdown\Converter\ConverterInterface;
 use League\HTMLToMarkdown\Converter\DefaultConverter;
 use League\HTMLToMarkdown\Converter\DivConverter;
 use League\HTMLToMarkdown\Converter\LinkConverter;
+use League\HTMLToMarkdown\Converter\PreformattedConverter;
 
 /**
  * A helper class to convert HTML to Markdown.
@@ -165,6 +167,7 @@ class HtmlConverter implements HtmlConverterInterface
         $wasInsideInlineMarkdown = $this->isInsideInlineMarkdown;
         $hadOutputBlock          = $this->hasOutputBlock;
         $followedOtherContent    = $this->followsOtherListContent;
+        $previousPre             = PreformattedCode::getContext($this->getConfig());
         $wasLeftAsItIs           = $this->getConfig()->getOption(LineStart::IS_LEFT_AS_IT_IS);
 
         $this->isAfterRawHtml          = false;
@@ -172,6 +175,7 @@ class HtmlConverter implements HtmlConverterInterface
         $this->isInsideInlineMarkdown  = false;
         $this->followsOtherListContent = false;
         $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, null);
+        $this->getConfig()->setOption(PreformattedCode::CONTEXT, null);
 
         $flattensTableCells = ! $this->environment->getConverterByTag('td') instanceof DefaultConverter;
         $this->getConfig()->setOption(RawHtml::FLATTENS_TABLE_CELLS, $flattensTableCells);
@@ -185,6 +189,7 @@ class HtmlConverter implements HtmlConverterInterface
             $this->hasOutputBlock          = $hadOutputBlock;
             $this->followsOtherListContent = $followedOtherContent;
             $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, $wasLeftAsItIs);
+            $this->getConfig()->setOption(PreformattedCode::CONTEXT, $previousPre);
         }
 
         // Store the now-modified DOMDocument as a string
@@ -395,7 +400,7 @@ class HtmlConverter implements HtmlConverterInterface
      * Finds children of each node and convert those to #text nodes containing their Markdown equivalent,
      * starting with the innermost element and working up to the outermost element.
      */
-    private function convertChildren(ElementInterface $element): void
+    private function convertChildren(ElementInterface $element, ?PreformattedCode $preContext = null): void
     {
         $this->outputStartsWithLink   = null;
         $this->leadingExclamationMark = null;
@@ -408,16 +413,19 @@ class HtmlConverter implements HtmlConverterInterface
         // Whatever is left as it is below doesn't start with a link either
         $this->outputStartsWithLink = false;
 
-        // Don't convert HTML code inside <code> and <pre> blocks to Markdown - that should stay as HTML
-        // except if the current node is a code tag, which needs to be converted by the CodeConverter.
-        if ($element->isDescendantOf(['pre', 'code']) && $element->getTagName() !== 'code') {
-            return;
-        }
+        // Read highlighted code from the original DOM. Keep explicit removals and custom code converters.
+        if ($element->isDescendantOf(['pre', 'code'])) {
+            if (CodeText::getTagName($element) !== 'code') {
+                return;
+            }
 
-        // Code kept as HTML takes the text of any code inside of it as it is.
-        // Anything else inside of code returned above, so only code itself can still be inside of code.
-        if ($element->getTagName() === 'code' && $element->isDescendantOf('code') && ! $element->isDescendantOf('pre') && $this->isWhereMarkdownMightNotBeParsed($element)) {
-            return;
+            if ($element->isDescendantOf('code') && ! $element->isDescendantOf('pre') && $this->isWhereMarkdownMightNotBeParsed($element)) {
+                return;
+            }
+
+            if ($preContext === null && $this->usesDefaultCodeConversion()) {
+                return;
+            }
         }
 
         // Give converter a chance to inspect/modify the DOM before children are converted
@@ -456,8 +464,16 @@ class HtmlConverter implements HtmlConverterInterface
         $this->followsOtherListContent = false;
         if ($element->hasChildren()) {
             $this->isInsideInlineMarkdown = $isInsideInlineMarkdown || RawHtml::putsContentsInline($element, $this->getConfig()->getOption(RawHtml::FLATTENS_TABLE_CELLS) === true, $followsOtherListContent);
-            foreach ($element->getChildren() as $child) {
-                $this->convertChildren($child);
+            $children                     = $element->getChildren();
+
+            // Custom converters expect a code child to be converted first. Decide once,
+            // before an earlier sibling can disappear or be replaced with text.
+            if ($tag === 'pre' && (\get_class($converter) !== PreformattedConverter::class || ! $this->usesDefaultCodeConversion())) {
+                $preContext = new PreformattedCode($children, $this->getConfig());
+            }
+
+            foreach ($children as $child) {
+                $this->convertChildren($child, $tag === 'pre' ? $preContext : null);
                 if ($childStartsWithLink === null) {
                     $childStartsWithLink = $this->outputStartsWithLink;
                 }
@@ -483,8 +499,12 @@ class HtmlConverter implements HtmlConverterInterface
         // Now that child nodes have been converted, convert the original node.
         // Whatever converter it has, inline code can't be left as Markdown where that might not get parsed.
         if ($tag === 'code' && ! $element->isDescendantOf('pre') && $this->isWhereMarkdownMightNotBeParsed($element)) {
-            $markdown = $this->isRemoved($tag) ? '' : RawHtml::fromCode(RawHtml::getCode($element));
+            $markdown = $this->isRemoved($tag) ? '' : RawHtml::fromCode(CodeText::inline($element, $this->getConfig()));
         } else {
+            if ($preContext !== null) {
+                $this->getConfig()->setOption(PreformattedCode::CONTEXT, $preContext);
+            }
+
             $this->getConfig()->setOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN, $isInsideInlineMarkdown);
             if ($isLeftAsItIs) {
                 $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, true);
@@ -493,6 +513,10 @@ class HtmlConverter implements HtmlConverterInterface
             try {
                 $markdown = $this->convertToMarkdown($element);
             } finally {
+                if ($preContext !== null) {
+                    $this->getConfig()->setOption(PreformattedCode::CONTEXT, null);
+                }
+
                 $this->getConfig()->setOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN, null);
                 if ($isLeftAsItIs) {
                     $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, null);
@@ -682,6 +706,13 @@ class HtmlConverter implements HtmlConverterInterface
         return $this->getConfig()->getOption(RawHtml::FLATTENS_TABLE_CELLS) === true
             && RawHtml::isInsideTable($element)
             && ! $this->isInsideCleanTable;
+    }
+
+    private function usesDefaultCodeConversion(): bool
+    {
+        return \get_class($this->environment->getConverterByTag('code')) === CodeConverter::class
+            // A subclass can convert code itself
+            && (new \ReflectionMethod($this, 'convertToMarkdown'))->getDeclaringClass()->getName() === self::class;
     }
 
     /**

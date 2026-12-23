@@ -4,6 +4,12 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+### Changed
+
+- The converter now reads the text inside `<pre>` and `<code>` without the highlighting tags, regardless of `strip_tags`. Line breaks from `<br>` and block elements become newlines in preformatted code and spaces in inline code. The contents of `<script>`, `<style>` and `<template>` are omitted (#245, #311)
+- `remove_nodes` now also applies inside `<pre>` and `<code>`. Syntax highlighters often wrap code in `<span>` or `<div>`, so removing those can leave out some or all of the code (#311)
+- Text inside a `<pre>` which looks like a fenced code block is now output as code, fences included, rather than used as the code block itself (#311)
+
 ### Fixed
 
 - Fixed a `!` at the end of text directly before a link not being escaped, which made an image out of the link, such as in `<p>Hello!<a href="u">x</a></p>` (#290)
