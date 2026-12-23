@@ -7,6 +7,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 ### Fixed
 
 - Fixed a `!` at the end of text directly before a link not being escaped, which made an image out of the link, such as in `<p>Hello!<a href="u">x</a></p>` (#290)
+- Fixed line breaks inside of inline code being removed without leaving a space, which ran the text around them together, such as `<code>git commit\n--amend</code>` becoming `` `git commit--amend` ``
 
 ## [5.2.7] - 2026-12-21
 

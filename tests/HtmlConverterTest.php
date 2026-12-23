@@ -654,14 +654,14 @@ EOT;
     public function testCodeSamples(): void
     {
         $this->assertHtmlGivesMarkdown('<code>&lt;p&gt;Some sample HTML&lt;/p&gt;</code>', '`<p>Some sample HTML</p>`');
-        $this->assertHtmlGivesMarkdown("<code>\n&lt;p&gt;Some sample HTML&lt;/p&gt;\n&lt;p&gt;And another line&lt;/p&gt;\n</code>", '`<p>Some sample HTML</p><p>And another line</p>`');
+        $this->assertHtmlGivesMarkdown("<code>\n&lt;p&gt;Some sample HTML&lt;/p&gt;\n&lt;p&gt;And another line&lt;/p&gt;\n</code>", '`<p>Some sample HTML</p> <p>And another line</p>`');
         $this->assertHtmlGivesMarkdown('<code>`</code>', '`` ` ``');
         $this->assertHtmlGivesMarkdown('<code>test</code>', '`test`');
         $this->assertHtmlGivesMarkdown('<code>test `` test</code>', '`test `` test`');
         $this->assertHtmlGivesMarkdown('<code>test` `test</code>', '``test` `test``');
-        $this->assertHtmlGivesMarkdown("<p><code>\n&lt;p&gt;Some sample HTML&lt;/p&gt;\n&lt;p&gt;And another line&lt;/p&gt;\n</code></p><p>Paragraph after code.</p>", "`<p>Some sample HTML</p><p>And another line</p>`\n\nParagraph after code.");
-        $this->assertHtmlGivesMarkdown("<p><code>\n#sidebar h1 {\n    font-size: 1.5em;\n    font-weight: bold;\n}\n</code></p>", '`#sidebar h1 {    font-size: 1.5em;    font-weight: bold;}`');
-        $this->assertHtmlGivesMarkdown("<p><code>#sidebar h1 {\n    font-size: 1.5em;\n    font-weight: bold;\n}\n</code></p>", '`#sidebar h1 {    font-size: 1.5em;    font-weight: bold;}`');
+        $this->assertHtmlGivesMarkdown("<p><code>\n&lt;p&gt;Some sample HTML&lt;/p&gt;\n&lt;p&gt;And another line&lt;/p&gt;\n</code></p><p>Paragraph after code.</p>", "`<p>Some sample HTML</p> <p>And another line</p>`\n\nParagraph after code.");
+        $this->assertHtmlGivesMarkdown("<p><code>\n#sidebar h1 {\n    font-size: 1.5em;\n    font-weight: bold;\n}\n</code></p>", '`#sidebar h1 {    font-size: 1.5em;    font-weight: bold; }`');
+        $this->assertHtmlGivesMarkdown("<p><code>#sidebar h1 {\n    font-size: 1.5em;\n    font-weight: bold;\n}\n</code></p>", '`#sidebar h1 {    font-size: 1.5em;    font-weight: bold; }`');
         $this->assertHtmlGivesMarkdown('<pre><code>&lt;p&gt;Some sample HTML&lt;/p&gt;</code></pre>', "```\n<p>Some sample HTML</p>\n```");
         $this->assertHtmlGivesMarkdown('<pre><code class="language-php">&lt;?php //Some php code ?&gt;</code></pre>', "```php\n<?php //Some php code ?>\n```");
         $this->assertHtmlGivesMarkdown("<pre><code class=\"language-php\">&lt;?php //Some multiline php code\n\$myVar = 2; ?&gt;</code></pre>", "```php\n<?php //Some multiline php code\n\$myVar = 2; ?>\n```");
@@ -753,7 +753,27 @@ EOT;
         $this->assertHtmlGivesMarkdown('<code> a </code>', '`  a  `');
         $this->assertHtmlGivesMarkdown('<code>  </code>', '`  `');
         $this->assertHtmlGivesMarkdown('<code>a<code>b</code></code>', '`` a`b` ``');
-        $this->assertHtmlGivesMarkdown("<p>x <code>a` `\n```\n**b**</code> y</p>", 'x ``a` ````**b**`` y');
+        $this->assertHtmlGivesMarkdown("<p>x <code>a` `\n```\n**b**</code> y</p>", 'x ``a` ` ``` **b**`` y');
+    }
+
+    public function testLineBreaksInsideInlineCode(): void
+    {
+        $this->assertHtmlGivesMarkdown("<p>Run <code>git commit\n--amend</code> now</p>", 'Run `git commit --amend` now');
+        $this->assertHtmlGivesMarkdown("<p><code>a\r\nb\rc</code></p>", '`a b c`');
+        $this->assertHtmlGivesMarkdown("<p><code>a\n\nb</code></p>", '`a b`');
+        $this->assertHtmlGivesMarkdown("<p><code>a\n`b</code></p>", '``a `b``');
+        $this->assertHtmlGivesMarkdown("<h3><code>a\nb</code></h3>", '### `a b`');
+
+        // Kept as HTML
+        $this->assertHtmlGivesMarkdown("<div>x <code>a\nb</code></div>", '<div>x <code>a b</code></div>');
+        $this->assertHtmlGivesMarkdown("<div>x <code>\na\n</code></div>", '<div>x <code>a</code></div>');
+
+        // There's already something to keep these apart, or nothing to keep apart
+        $this->assertHtmlGivesMarkdown("<p><code>a\n    b</code></p>", '`a    b`');
+        $this->assertHtmlGivesMarkdown("<p><code>a \nb</code></p>", '`a b`');
+        $this->assertHtmlGivesMarkdown("<p><code>a\n \nb</code></p>", '`a b`');
+        $this->assertHtmlGivesMarkdown("<p>x<code>\na\n</code>y</p>", 'x`a`y');
+        $this->assertHtmlGivesMarkdown("<p>x<code>\n</code>y</p>", 'xy');
     }
 
     public function testCodeBlockContainingFences(): void

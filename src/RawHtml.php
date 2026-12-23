@@ -222,6 +222,17 @@ final class RawHtml
     }
 
     /**
+     * Puts inline code on one line, with a space where only the line break kept the text on either side of it apart
+     */
+    public static function joinLines(string $code): string
+    {
+        $code = \preg_replace(['/(?<=\S)[\r\n]++(?=\S)/', '/[\r\n]++/'], [' ', ''], $code);
+        \assert($code !== null);
+
+        return $code;
+    }
+
+    /**
      * Returns an element holding the code which is safe both as raw HTML and as inline HTML surrounded by Markdown
      */
     public static function fromCode(string $code, string $tag = 'code'): string
@@ -232,7 +243,7 @@ final class RawHtml
         \assert($code !== null);
 
         // An actual line break could end the HTML block which this is in
-        $code = \preg_replace('/\r\n|\r|\n/', $tag === 'pre' ? '&#10;' : '', $code);
+        $code = $tag === 'pre' ? \preg_replace('/\r\n|\r|\n/', '&#10;', $code) : self::joinLines($code);
         \assert($code !== null);
 
         return $code === '' ? '' : '<' . $tag . '>' . $code . '</' . $tag . '>';
