@@ -27,13 +27,12 @@ class HeaderConverter implements ConverterInterface, ConfigurationAwareInterface
     public function convert(ElementInterface $element): string
     {
         $level = (int) \substr($element->getTagName(), 1, 1);
-        $style = $this->config->getOption('header_style', self::STYLE_SETEXT);
 
-        if (\strlen($element->getValue()) === 0) {
+        if (\trim($element->getValue()) === '') {
             return "\n";
         }
 
-        if (($level === 1 || $level === 2) && ! $element->isDescendantOf('blockquote') && $style === self::STYLE_SETEXT) {
+        if (self::isSetext($element, $this->config)) {
             return $this->createSetextHeader($level, $element->getValue(), $this->config->getOption(LineStart::IS_LEFT_AS_IT_IS) !== true);
         }
 
@@ -46,6 +45,18 @@ class HeaderConverter implements ConverterInterface, ConfigurationAwareInterface
     public function getSupportedTags(): array
     {
         return ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
+    }
+
+    /**
+     * Whether the heading is output with an underline rather than after a `#`
+     *
+     * @internal
+     */
+    public static function isSetext(ElementInterface $element, Configuration $config): bool
+    {
+        return \in_array($element->getTagName(), ['h1', 'h2'], true)
+            && ! $element->isDescendantOf('blockquote')
+            && $config->getOption('header_style', self::STYLE_SETEXT) === self::STYLE_SETEXT;
     }
 
     private function createSetextHeader(int $level, string $content, bool $escapesLines): string

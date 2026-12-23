@@ -127,6 +127,28 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<h3># Test</h3>', '### \# Test');
     }
 
+    public function testLineBreaksInHeaders(): void
+    {
+        // An ATX heading is a single line
+        $this->assertHtmlGivesMarkdown('<h3>Foo<br>Bar</h3>', '### Foo<br>Bar');
+        $this->assertHtmlGivesMarkdown('<h3>Foo<br>Bar</h3>', '### Foo<br>Bar', ['hard_break' => true]);
+        $this->assertHtmlGivesMarkdown('<h1>Foo<br>Bar</h1>', '# Foo<br>Bar', ['header_style' => 'atx']);
+        $this->assertHtmlGivesMarkdown('<blockquote><h2>Foo<br>Bar</h2></blockquote>', '> ## Foo<br>Bar');
+        $this->assertHtmlGivesMarkdown('<h3><b>Foo<br>Bar</b></h3>', '### **Foo<br>Bar**');
+        $this->assertHtmlGivesMarkdown('<h3><br>Foo</h3>', '### <br>Foo');
+
+        // A blank line would end a setext heading
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br>Bar</h2>', "Foo  \nBar\n---------");
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br><br>Bar</h2>', "Foo<br><br>Bar\n--------------");
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br><br>Bar</h2>', "Foo<br><br>Bar\n--------------", ['hard_break' => true]);
+
+        // One at the end would put a blank line before the underline, making a paragraph and a horizontal rule
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br></h2>', "Foo  \n-----");
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br></h2>', "Foo\n---", ['hard_break' => true]);
+        $this->assertHtmlGivesMarkdown('<h2><b>Foo<br></b><br></h2><p>Bar</p>', "**Foo**   \n----------\n\nBar");
+        $this->assertHtmlGivesMarkdown('<h2><br></h2><p>Bar</p>', 'Bar');
+    }
+
     public function testLongHeaders(): void
     {
         // The limit is on characters rather than bytes

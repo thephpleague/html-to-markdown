@@ -38,6 +38,11 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
         $return = $this->config->getOption('hard_break') ? "\n" : "  \n";
 
         if ($element instanceof Element) {
+            $insideHeading = $this->convertInsideHeading($element, $return);
+            if ($insideHeading !== null) {
+                return $insideHeading;
+            }
+
             $insideEmphasis = $this->convertInsideEmphasis($element, $return);
             if ($insideEmphasis !== null) {
                 return $insideEmphasis;
@@ -70,6 +75,65 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
     public static function escapesListMarker(?ElementInterface $parent, string $nextValue): bool
     {
         return $parent !== null && $parent->getTagName() === 'li' && \in_array(\substr($nextValue, 0, 2), ['- ', '* ', '+ '], true);
+    }
+
+    /**
+     * An ATX heading is a single line, so a line break would end it, and in a setext heading so would the blank line
+     * after a run of breaks. Those breaks are kept as HTML instead. Any at the end have no effect, and would only put
+     * a blank line before the underline, so there the new line is left out.
+     *
+     * @return string|null What to output for it, or nothing if it's converted like anywhere else
+     */
+    private function convertInsideHeading(Element $element, string $lineBreak): ?string
+    {
+        $levels = 1;
+        for ($heading = $element->getParent(); $heading !== null && ! $heading->isBlock(); $heading = $heading->getParent()) {
+            $levels++;
+        }
+
+        if ($heading === null || \preg_match('/^h[1-6]\z/', $heading->getTagName()) !== 1) {
+            return null;
+        }
+
+        $tagsToRemove = \explode(' ', Coerce::toString($this->config->getOption('remove_nodes') ?? ''));
+        if ($this->isAtEnd($element, $levels, $tagsToRemove)) {
+            return \rtrim($lineBreak, "\n");
+        }
+
+        $next = $this->getNextOutput($element, $levels, $tagsToRemove);
+        if ($next === self::BLOCK) {
+            return null;
+        }
+
+        if (! HeaderConverter::isSetext($heading, $this->config)) {
+            return '<br>';
+        }
+
+        return $next === self::BREAK || $this->getEndOfPrecedingOutput($element, $levels) !== self::OTHER ? '<br>' : null;
+    }
+
+    /**
+     * Whether nothing but whitespace and other breaks comes after the break, without looking far
+     *
+     * @param int      $levels       How many levels up to look
+     * @param string[] $tagsToRemove
+     */
+    private function isAtEnd(Element $element, int $levels, array $tagsToRemove): bool
+    {
+        $siblings = 0;
+        for ($node = $element; $node instanceof Element && $levels > 0; $node = $node->getParent(), $levels--) {
+            for ($sibling = $node->getNextSibling(); $sibling !== null; $sibling = $sibling->getNextSibling()) {
+                if (++$siblings > 100) {
+                    return false;
+                }
+
+                if ($sibling->getTagName() !== 'br' && ! $sibling->isWhitespace() && ! \in_array($sibling->getTagName(), $tagsToRemove, true)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     /**
