@@ -486,6 +486,9 @@ class HtmlConverter implements HtmlConverterInterface
             $markdown = $this->isRemoved($tag) ? '' : RawHtml::fromCode(RawHtml::getCode($element));
         } else {
             $this->getConfig()->setOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN, $isInsideInlineMarkdown);
+            // Already set when a converter is converting other HTML with this same instance, to use in its own output
+            $mightNotBeParsed = $this->getConfig()->getOption(RawHtml::MIGHT_NOT_BE_PARSED);
+            $this->getConfig()->setOption(RawHtml::MIGHT_NOT_BE_PARSED, $mightNotBeParsed === true || ($tag[0] !== '#' && $this->isWhereMarkdownMightNotBeParsed($element)));
             if ($isLeftAsItIs) {
                 $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, true);
             }
@@ -494,6 +497,7 @@ class HtmlConverter implements HtmlConverterInterface
                 $markdown = $this->convertToMarkdown($element);
             } finally {
                 $this->getConfig()->setOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN, null);
+                $this->getConfig()->setOption(RawHtml::MIGHT_NOT_BE_PARSED, $mightNotBeParsed);
                 if ($isLeftAsItIs) {
                     $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, null);
                 }
@@ -544,8 +548,8 @@ class HtmlConverter implements HtmlConverterInterface
         // A `[` in text is escaped on its own.
         $isLink         = $converter instanceof LinkConverter && $element->getAttribute('href') !== '';
         $startsWithLink = $markdown !== '' && $markdown[0] === '[' && ($isLink || $childStartsWithLink === true);
-        if ($startsWithLink && $element instanceof Element && ! $this->isWhereMarkdownMightNotBeParsed($element, $wasAfterRawHtml)) {
-            $exclamationMark = $element->escapePrecedingExclamationMark();
+        if ($startsWithLink && $element instanceof Element) {
+            $exclamationMark = $element->escapePrecedingExclamationMark($this->isWhereMarkdownMightNotBeParsed($element, $wasAfterRawHtml));
         } elseif ($exclamationMark !== null && $element instanceof Element) {
             [$markdown, $exclamationMark] = $this->escapeLeadingExclamationMark($element, $markdown, $exclamationMark);
         }

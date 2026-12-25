@@ -108,10 +108,12 @@ class Element implements ElementInterface
      *
      * @internal
      *
+     * @param bool $mightNotBeParsed Whether this might be where Markdown isn't parsed, so that a backslash could show
+     *
      * @return array{int, bool}|null Set where nothing but whitespace and then backslashes was output before the `!`, so that
      *                               any before the parent may count as well: how many there are now, and whether one was added
      */
-    public function escapePrecedingExclamationMark(): ?array
+    public function escapePrecedingExclamationMark(bool $mightNotBeParsed): ?array
     {
         for ($sibling = $this->node->previousSibling; $sibling !== null && $sibling->nodeType === XML_TEXT_NODE; $sibling = $sibling->previousSibling) {
             $markdown = $sibling->textContent;
@@ -128,7 +130,11 @@ class Element implements ElementInterface
 
             $isAdded = $backslashes % 2 === 0;
             if ($isAdded) {
-                $sibling->nodeValue = $markdown . '\\!';
+                $sibling->nodeValue = $markdown . ($mightNotBeParsed ? '&#33;' : '\\!');
+            }
+
+            if ($mightNotBeParsed) {
+                return null;
             }
 
             return $isAtStart ? [$backslashes + (int) $isAdded, $isAdded] : null;

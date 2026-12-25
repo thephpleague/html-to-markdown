@@ -35,6 +35,12 @@ final class RawHtml
     public const IS_INSIDE_INLINE_MARKDOWN = '__INTERNAL_is_inside_inline_markdown';
 
     /**
+     * Set on the configuration while an element is converted: whether its Markdown might be left as it is, as part of
+     * HTML, rather than parsed
+     */
+    public const MIGHT_NOT_BE_PARSED = '__INTERNAL_might_not_be_parsed';
+
+    /**
      * Tags whose contents are always put on the line they start on, so code is never fenced inside of them
      */
     public const INLINE_CONTENT_TAGS = ['a', 'b', 'em', 'i', 'strong', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p'];

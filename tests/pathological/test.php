@@ -12,6 +12,20 @@ require_once __DIR__ . '/../../vendor/autoload.php';
 // Each size should be at least 4x the one before it, as smaller steps leave too little room
 // between the linear time allowed and the quadratic time this is meant to catch
 $cases = [
+    'Slashes in the URL of a link' => [
+        'sizes' => [40000, 160000, 640000],
+        'input' => static function (int $n): string {
+            $url = 'https://example.com' . str_repeat('/a', $n);
+
+            return '<p><a href="' . $url . '">' . $url . '</a></p>';
+        },
+    ],
+    'Exclamation marks before links inside of raw HTML' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<div>' . str_repeat('\\<i></i>!<a href="https://example.com/">https://example.com/</a>', $n) . '</div>';
+        },
+    ],
     'Backslashes before a code span' => [
         // The comments keep each backslash in a text node of its own
         'sizes' => [10000, 40000, 160000],

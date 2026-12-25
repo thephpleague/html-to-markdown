@@ -495,6 +495,132 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<a href="0" title="Title">Test</a>', '[Test](0 "Title")', ['strip_placeholder_links' => true]);
     }
 
+    /**
+     * @dataProvider provideAutolinksWhereMarkdownMightNotBeParsed
+     *
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('provideAutolinksWhereMarkdownMightNotBeParsed')]
+    public function testNoAutolinksWhereMarkdownMightNotBeParsed(string $html, string $expected, array $options = [], bool $hasTableConverter = false): void
+    {
+        $url   = 'https://example.com/a';
+        $email = 'me@example.com';
+
+        $converters = $hasTableConverter ? [new TableConverter()] : [];
+        $this->assertHtmlGivesMarkdown(\str_replace('%', '<a href="' . $url . '">' . $url . '</a>', $html), \str_replace('%', '[' . $url . '](' . $url . ')', $expected), $options, $converters);
+        $this->assertHtmlGivesMarkdown(\str_replace('%', '<a href="mailto:' . $email . '">' . $email . '</a>', $html), \str_replace('%', '[' . $email . '](mailto:' . $email . ')', $expected), $options, $converters);
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: string, 2?: array<string, mixed>, 3?: bool}>
+     */
+    public static function provideAutolinksWhereMarkdownMightNotBeParsed(): iterable
+    {
+        yield 'div' => ['<div>%</div>', '<div>%</div>'];
+        yield 'section' => ['<section>%</section>', '<section>%</section>'];
+        yield 'inline tag in a div' => ['<div><span>%</span></div>', '<div><span>%</span></div>'];
+        yield 'first paragraph in a div' => ['<div><p>%</p></div>', "<div>%\n\n</div>"];
+        yield 'atx heading in a div' => ['<div><h3>%</h3></div>', "<div>### %\n\n</div>"];
+        yield 'div in a list item' => ['<ul><li><div>%</div></li></ul>', '- <div>%</div>'];
+        yield 'div in a blockquote' => ['<blockquote><div>%</div></blockquote>', '> <div>%</div>'];
+        yield 'after a div' => ['<div>a</div>%', '<div>a</div>%'];
+        yield 'paragraph after a div' => ['<div>a</div><p>%</p>', '<div>a</div>%'];
+        yield 'inline tag alone on its line' => ['<span><br>%</span>', "<span>  \n%</span>"];
+        yield 'after a comment' => ['<!-- c -->%', '<!-- c -->%', ['preserve_comments' => true]];
+        yield 'past the nesting limit' => [\str_repeat('<blockquote>', 33) . '<div>%</div>' . \str_repeat('</blockquote>', 33), \str_repeat('> ', 32) . '<div>%</div>'];
+        yield 'table without a converter' => ['<table><tr><td>%</td></tr></table>', '<table><tr><td>%</td></tr></table>'];
+        yield 'table with a converter, containing a div' => ['<table><tr><td><div>%</div></td></tr></table>', "| <div>%</div> |\n|---|", [], true];
+    }
+
+    /**
+     * @dataProvider provideAutolinksWhereMarkdownIsParsed
+     *
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('provideAutolinksWhereMarkdownIsParsed')]
+    public function testAutolinksWhereMarkdownIsParsed(string $html, string $expected, array $options = [], bool $hasTableConverter = false): void
+    {
+        $link = '<a href="https://example.com/a">https://example.com/a</a>';
+        $this->assertHtmlGivesMarkdown(\str_replace('%', $link, $html), \str_replace('%', '<https://example.com/a>', $expected), $options, $hasTableConverter ? [new TableConverter()] : []);
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: string, 2?: array<string, mixed>, 3?: bool}>
+     */
+    public static function provideAutolinksWhereMarkdownIsParsed(): iterable
+    {
+        yield 'inline tag' => ['<p>a <span>%</span></p>', 'a <span>%</span>'];
+        yield 'after a blank line in a div' => ['<div><p>a</p><p>%</p></div>', "<div>a\n\n%\n\n</div>"];
+        yield 'list in a div' => ['<div><ul><li>%</li></ul></div>', "<div>\n\n- %\n\n</div>"];
+        yield 'second paragraph after a div' => ['<div>a</div><p>b</p><p>%</p>', "<div>a</div>b\n\n%"];
+        yield 'stripped div' => ['<div>%</div>', '%', ['strip_tags' => true]];
+        yield 'table with a converter' => ['<table><tr><td>%</td></tr></table>', "| % |\n|---|", [], true];
+    }
+
+    /**
+     * @dataProvider provideUrlsWhichCouldBeTakenForAttributes
+     */
+    #[DataProvider('provideUrlsWhichCouldBeTakenForAttributes')]
+    public function testUrlsWhichCouldBeTakenForAttributesAreNeverAutolinked(string $url, string $text): void
+    {
+        $this->assertHtmlGivesMarkdown('<p><a href="' . $url . '">' . $text . '</a></p>', '[' . $text . '](' . $url . ')');
+    }
+
+    /**
+     * @return iterable<array{string, string}>
+     */
+    public static function provideUrlsWhichCouldBeTakenForAttributes(): iterable
+    {
+        $urls = [
+            'https://autofocus/contenteditable/onfocus=document.title=1',
+            'https://example.com/ONFOCUS=1',
+            'https://example.com/?a/onfocus=1',
+            'https://example.com/style=color:red',
+            "https://example.com/?a='b'onfocus=1",
+        ];
+        foreach ($urls as $url) {
+            yield [$url, $url];
+        }
+
+        yield ['mailto:a/onfocus=b@example.com', 'a/onfocus=b@example.com'];
+    }
+
+    public function testQueryStringsAreStillAutolinked(): void
+    {
+        $this->assertHtmlGivesMarkdown('<p><a href="https://example.com/a/?b=c/d#e=f">https://example.com/a/?b=c/d#e=f</a></p>', '<https://example.com/a/?b=c/d#e=f>');
+        $this->assertHtmlGivesMarkdown("<p><a href=\"https://example.com/it's\">https://example.com/it's</a></p>", "<https://example.com/it's>");
+    }
+
+    public function testNoAutolinksInHtmlConvertedByAConverterForRawHtml(): void
+    {
+        $converter = new HtmlConverter();
+        $converter->getEnvironment()->addConverter(new class ($converter) implements ConverterInterface {
+            /** @var HtmlConverter */
+            private $converter;
+
+            public function __construct(HtmlConverter $converter)
+            {
+                $this->converter = $converter;
+            }
+
+            public function convert(ElementInterface $element): string
+            {
+                return $this->converter->convert('<a href="https://example.com/">https://example.com/</a>');
+            }
+
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['custom'];
+            }
+        });
+
+        $this->assertSame('<div>[https://example.com/](https://example.com/)</div>', $converter->convert('<div><custom>x</custom></div>'));
+        $this->assertSame('<https://example.com/>', $converter->convert('<custom>x</custom>'));
+    }
+
     public function testHorizontalRule(): void
     {
         $this->assertHtmlGivesMarkdown('<hr>', '---');
@@ -983,9 +1109,13 @@ EOT;
         $this->assertHtmlGivesMarkdown('<h2>1. a!<a href="u">x</a></h2>', "1\\. a\\![x](u)\n-------------");
         $this->assertHtmlGivesMarkdown('<h1>!<a href="u">x</a></h1>', "\\![x](u)\n========");
 
-        // Markdown isn't parsed inside of a block kept as HTML, where the backslash would show
-        $this->assertHtmlGivesMarkdown('<address>Hello!<a href="u">x</a></address>', '<address>Hello![x](u)</address>');
-        $this->assertHtmlGivesMarkdown('<div><span>Hello!<a href="u">x</a></span></div>', '<div><span>Hello![x](u)</span></div>');
+        // Markdown isn't parsed inside of a block kept as HTML, where a backslash would show
+        $this->assertHtmlGivesMarkdown('<address>Hello!<a href="u">x</a></address>', '<address>Hello&#33;[x](u)</address>');
+        $this->assertHtmlGivesMarkdown('<div><span>Hello!<a href="u">x</a></span></div>', '<div><span>Hello&#33;[x](u)</span></div>');
+
+        // Nor might it be in some places where it turns out to be parsed after all
+        $this->assertHtmlGivesMarkdown('<p>a <span><br>Hi!<a href="https://example.com/">https://example.com/</a></span></p>', "a <span>  \nHi&#33;[https://example.com/](https://example.com/)</span>");
+        $this->assertHtmlGivesMarkdown('<table><caption>Hi!<a href="u">x</a></caption><tr><td>a</td></tr></table>', "Hi&#33;[x](u)\n\n| a |\n|---|", [], [new TableConverter()]);
 
         // Unless a blank line has ended the block
         $this->assertHtmlGivesMarkdown('<div><p>Intro</p>Hello!<a href="u">x</a></div>', "<div>Intro\n\nHello\\![x](u)</div>");
