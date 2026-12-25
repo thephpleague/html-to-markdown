@@ -112,6 +112,12 @@ $cases = [
             return str_repeat('&lt;', $n);
         },
     ],
+    'Line separators in a style' => [
+        'sizes' => [10000, 40000, 160000],
+        'input' => static function (int $n): string {
+            return '<p>a <style>' . str_repeat("\u{2028}", $n) . '</style></p>';
+        },
+    ],
     'Runs of emphasis broken up by removed ones' => [
         'options' => ['remove_nodes' => 'b'],
         'sizes' => [5000, 20000, 80000],
@@ -306,6 +312,113 @@ $cases = [
         'sizes' => [2500, 10000, 40000],
         'input' => static function (int $n): string {
             return str_repeat('<ol start="999999999"><li>a', 120) . '<pre>a' . str_repeat("\n", $n) . 'b</pre>' . str_repeat('</li></ol>', 120);
+        },
+    ],
+    'Stripped placeholder links inside of removed elements' => [
+        'sizes' => [5000, 20000, 80000],
+        'options' => ['strip_placeholder_links' => true, 'remove_nodes' => 'span'],
+        'input' => static function (int $n): string {
+            // Each removed element leaves another empty sibling to look back through
+            return '<p>' . str_repeat('<span><a><h3></h3><code>x</code></a></span>', $n) . '</p>';
+        },
+    ],
+    'Dashes on a line of their own inside of nested tags' => [
+        'sizes' => [2500, 10000, 40000],
+        'options' => ['strip_tags' => true],
+        'input' => static function (int $n): string {
+            return str_repeat('<span>', 200) . 'a<br>' . str_repeat('<b></b>:', $n) . str_repeat('<br>-<u></u>-', $n);
+        },
+    ],
+    'Removed elements after a large sibling' => [
+        'sizes' => [2500, 10000, 40000],
+        'options' => ['strip_tags' => true, 'remove_nodes' => 's'],
+        'input' => static function (int $n): string {
+            $tree = "<s><code>x</code>\n:<hr></s>";
+            for ($i = 1; $i < $n; $i *= 2) {
+                $tree = '<u>' . $tree . '</u><u>' . $tree . '</u>';
+            }
+
+            return '<div>' . str_repeat('x', 100 * $n) . $tree . '</div>';
+        },
+        'expected' => static function (int $n): string {
+            return str_repeat('x', 100 * $n);
+        },
+    ],
+    'Empty lists after a large sibling and other empty lists' => [
+        'sizes' => [1250, 5000, 20000],
+        'options' => ['strip_tags' => true],
+        'input' => static function (int $n): string {
+            $tree = '<ul><b></b></ul>';
+            for ($i = 1; $i < $n; $i *= 2) {
+                $tree = '<u>' . $tree . '</u><u>' . $tree . '</u>';
+            }
+
+            return '<ul><li>' . str_repeat('x', 100 * $n) . ' ' . $tree . '</li></ul>';
+        },
+    ],
+    'Code after more than one of the same large sibling' => [
+        'sizes' => [50000, 200000, 800000],
+        'input' => static function (int $n): string {
+            $tree = '<noembed><u></u><code>a</code></noembed>';
+            while (strlen($tree) < 2 * $n) {
+                $tree = '<noembed>' . $tree . $tree . '<u></u></noembed>';
+            }
+
+            return '<div>' . str_repeat('<u>' . str_repeat('\\', $n), 2) . $tree;
+        },
+    ],
+    'Nested code after a URL' => [
+        'sizes' => [15, 60, 240],
+        'input' => static function (int $n): string {
+            return 'http://' . str_repeat('<code>', $n) . '&lt;b&gt;' . str_repeat('</code>', $n);
+        },
+        'expected' => static function (int $n): string {
+            return 'http://<code>&#60;b&#62;</code>';
+        },
+    ],
+    'Nested code with text at each level' => [
+        'sizes' => [15, 60, 240],
+        'input' => static function (int $n): string {
+            return str_repeat('a<code>', $n) . 'b' . str_repeat('</code>', $n);
+        },
+        'expected' => static function (int $n): string {
+            return 'a`' . str_repeat('a', $n - 1) . 'b`';
+        },
+    ],
+    'Runs of backticks of many different lengths in code' => [
+        'sizes' => [250000, 1000000, 4000000],
+        'input' => static function (int $n): string {
+            $runs = '';
+            for ($i = 1; $i * $i < $n; $i++) {
+                $runs .= ' ' . str_repeat('`', $i);
+            }
+
+            return '<code>' . str_repeat('` ', (int) ($n / 4)) . $runs . '</code>';
+        },
+    ],
+    'Empty lists after a large sibling which grows when escaped' => [
+        'sizes' => [45000, 180000, 720000],
+        'options' => ['strip_tags' => true],
+        'input' => static function (int $n): string {
+            $tree = '<ul><b></b></ul>';
+            for ($i = 1; $i < $n / 180; $i *= 2) {
+                $tree = '<u>' . $tree . '</u><u>' . $tree . '</u>';
+            }
+
+            return '<ul><li>' . str_repeat('~', 4 * $n) . ' ' . $tree . '</li></ul>';
+        },
+    ],
+    'Comments in captions after a large sibling' => [
+        'extension' => 'table',
+        'sizes' => [1250, 5000, 20000],
+        'options' => ['strip_tags' => true, 'preserve_comments' => true],
+        'input' => static function (int $n): string {
+            $tree = '<caption><!--x--></caption>';
+            for ($i = 1; $i < $n; $i *= 2) {
+                $tree = '<u>' . $tree . '</u><u>' . $tree . '</u>';
+            }
+
+            return '<div>' . str_repeat('x', 100 * $n) . '\\<b></b>\\' . $tree . '</div>';
         },
     ],
     'No-break spaces at the end of nested blockquotes' => [

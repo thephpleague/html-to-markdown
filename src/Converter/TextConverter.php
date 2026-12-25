@@ -46,10 +46,15 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
             \assert(\is_string($markdown));
         }
 
-        if ($this->isOwnLineAfterBreak($element) && ! $this->isInsideRawHtmlBlock($parent) && ! HardBreakConverter::escapesListMarker($parent, $element->getValue())) {
+        if ($this->isOwnLineAfterBreak($element) && ! $this->isInsideRawHtmlBlock($parent)) {
             // It would otherwise underline the line before it as a setext heading
             $markdown = \preg_replace('~^( *+)(?=(?:=++|-++)\s*+\z)~u', '$1\\\\', $markdown);
             \assert(\is_string($markdown));
+        }
+
+        if (\preg_match('~^[-+] ~', $markdown) === 1 && $this->isAfterBreakInListItem($element)) {
+            // Any `*` is already escaped
+            $markdown = '\\' . $markdown;
         }
 
         if (\preg_match('~^\s++\z~u', $markdown) === 1) {
@@ -70,6 +75,14 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
             \assert(\is_string($markdown));
         }
 
+        // Right after the `[` of a link, or before one, this would make a footnote out of it with parsers which support them.
+        // Some of those would end it at a `]` in code, taking in the backtick before that.
+        if (\strpos($markdown, '^') !== false) {
+            $pattern  = $element->isDescendantOf('a') ? '~^\s*+\K\^|\^(?=\s*+\z)~u' : '~\^\z~u';
+            $markdown = \preg_replace($pattern, '&#94;', $markdown);
+            \assert(\is_string($markdown));
+        }
+
         $markdown = Backticks::escapeText($markdown);
 
         // These could start a code block, which any `~~~` inside of a <pre> would then end.
@@ -78,6 +91,12 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
             return \str_repeat('&#126;', \strlen($matches[0]));
         }, $markdown);
         \assert(\is_string($markdown));
+
+        // On a line of its own, such as `:-`, this would make a table out of the line before it, and any `|` in code after
+        // it would then end the code. Text split across nodes could add up to one. As `- ` can't, it's left as a list marker.
+        if (\preg_match('~^\s*+\K(?!-\s)[:-](?=[:-]*+\s*+\z)~u', $markdown, $matches, PREG_OFFSET_CAPTURE) === 1 && $this->mightStartLine($element)) {
+            $markdown = \substr_replace($markdown, $matches[0][0] === ':' ? '&#58;' : '&#45;', $matches[0][1], 1);
+        }
 
         // Paragraphs do this on their own
         if ($this->startsItemOrQuote($element) && ($line = \ltrim($markdown, ' ')) !== '') {
@@ -101,6 +120,26 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
         $before = PrecedingMarkdown::getEndOfInlineContent($element);
 
         return $before !== '' && \rtrim($before) === $before;
+    }
+
+    /**
+     * Whether the text could end up at the start of a line, after another line of the same paragraph
+     */
+    private function mightStartLine(ElementInterface $element): bool
+    {
+        // Paragraphs escape each of their lines
+        if ($element->isDescendantOf('p')) {
+            return false;
+        }
+
+        // These put a marker before their contents. So does a blockquote, but it could carry on another one before it.
+        $boundaries = ['h3', 'h4', 'h5', 'h6', 'li'];
+        if ($this->config !== null && $this->config->getOption(RawHtml::FLATTENS_TABLE_CELLS) === true) {
+            // Cells are put on one line, and the others aren't output where they are
+            $boundaries = \array_merge($boundaries, ['caption', 'col', 'colgroup', 'td', 'th']);
+        }
+
+        return PrecedingMarkdown::endsInNewline($element, \array_flip($boundaries));
     }
 
     private function isInsideKeptDiv(?ElementInterface $parent): bool
@@ -155,6 +194,19 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
         }
 
         return false;
+    }
+
+    /**
+     * Whether the text starts a line of a list item other than its first, with no other block in between
+     */
+    private function isAfterBreakInListItem(ElementInterface $element): bool
+    {
+        $parent = $element->getParent();
+        while ($parent !== null && ! RawHtml::isBlockTag($parent->getTagName())) {
+            $parent = $parent->getParent();
+        }
+
+        return $parent !== null && $parent->getTagName() === 'li' && PrecedingMarkdown::endsInNewline($element, ['li' => true]);
     }
 
     private function isOwnLineAfterBreak(ElementInterface $element): bool

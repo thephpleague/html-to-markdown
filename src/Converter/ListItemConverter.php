@@ -41,7 +41,7 @@ class ListItemConverter implements ConverterInterface, ConfigurationAwareInterfa
             return NestingLimit::unwrap($element, $value);
         }
 
-        $value = \trim($isIndented ? \str_replace("\n", "\n    ", $value) : $value);
+        $value = \trim($isIndented ? \str_replace(["\r\n", "\r", "\n"], ["\n", "\n", "\n    "], $value) : $value);
 
         // If list item is the first in a nested list, add a newline before it,
         // unless what comes before the list (such as a paragraph) already ends in a blank line

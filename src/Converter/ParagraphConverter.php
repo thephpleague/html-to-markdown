@@ -25,7 +25,10 @@ class ParagraphConverter implements ConverterInterface
              * Some special characters need to be escaped based on the position that they appear
              * The following function will deal with those special cases.
              */
-            $markdown .= LineStart::escape($line);
+            $trimmed = \ltrim($line, ' ');
+
+            // Escaping leaves out any spaces, but they could be all that's between this and whatever is before the paragraph
+            $markdown .= $markdown === '' && $trimmed !== $line ? ' ' . LineStart::escape($trimmed) : LineStart::escape($line);
             $markdown .= "\n";
         }
 

@@ -7,6 +7,7 @@ namespace League\HTMLToMarkdown\Converter;
 use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\ElementInterface;
+use League\HTMLToMarkdown\LineStart;
 use League\HTMLToMarkdown\LinkSyntax;
 use League\HTMLToMarkdown\RawHtml;
 
@@ -26,19 +27,21 @@ class LinkConverter implements ConverterInterface, ConfigurationAwareInterface
         $title = LinkSyntax::escapeText($element->getAttribute('title'));
         $text  = \trim($element->getValue(), "\t\n\r\0\x0B");
 
+        $destination = LinkSyntax::escapeEntities($href);
+
         if ($title !== '') {
-            $markdown = '[' . $text . '](' . $href . ' "' . $title . '")';
-        } elseif (($label = $this->getPlainText($text)) !== null && $this->isSameUrl($href, $label) && $this->isValidAutolink($href)) {
+            $markdown = '[' . $text . '](' . $destination . ' "' . $title . '")';
+        } elseif ($destination === $href && ($label = $this->getPlainText($text)) !== null && \strpos($label, '|') === false && $this->isSameUrl($href, $label) && $this->isValidAutolink($href)) {
             $markdown = '<' . $href . '>';
         } elseif ($href === 'mailto:' . $text && $this->isValidEmail($text) && \strpbrk($text[0], '!?') === false && $this->canBeAutolink($text)) {
             $markdown = '<' . $text . '>';
         } else {
-            $markdown = '[' . $text . '](' . $href . ')';
+            $markdown = '[' . $text . '](' . $destination . ')';
         }
 
         if ($href === '') {
             if ($this->shouldStrip()) {
-                $markdown = $text;
+                $markdown = LineStart::endsInDashes($element->getValue()) ? $text . "\n\n" : $text;
             } else {
                 $markdown = RawHtml::fromElement($element);
             }
@@ -69,7 +72,7 @@ class LinkConverter implements ConverterInterface, ConfigurationAwareInterface
         \assert(\is_string($text));
 
         // Backticks were escaped last, so are undone first
-        return \htmlspecialchars_decode(\str_replace('&#96;', '`', $text), \ENT_NOQUOTES);
+        return \htmlspecialchars_decode(\str_replace(['&#96;', '&#94;'], ['`', '^'], $text), \ENT_NOQUOTES);
     }
 
     private function isSameUrl(string $href, string $label): bool
@@ -80,8 +83,7 @@ class LinkConverter implements ConverterInterface, ConfigurationAwareInterface
 
     private function isValidAutolink(string $href): bool
     {
-        // A table could escape a `|` as an entity, which isn't decoded in an autolink
-        return $this->canBeAutolink($href) && \strpos($href, '|') === false && (\preg_match('/^[A-Za-z][A-Za-z0-9.+-]{1,31}:[^<>\x00-\x20]*/i', $href) === 1);
+        return $this->canBeAutolink($href) && (\preg_match('/^[A-Za-z][A-Za-z0-9.+-]{1,31}:[^<>\x00-\x20]*/i', $href) === 1);
     }
 
     /**
