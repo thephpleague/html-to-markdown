@@ -78,6 +78,11 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
         $tag   = $this->getNormTag($element);
         $value = $element->getValue();
 
+        // Another pair of delimiters would change what the outer ones mean, such as `**foo**` for italics inside of italics
+        if (EmphasisNeighbors::isInsideOfSameKind($element)) {
+            return $value;
+        }
+
         // Breaks kept as HTML at either end would be next to the delimiters, like whitespace, so they count as it.
         // They're replaced by as many spaces rather than matched, as a long run of them would run out of the limit.
         $spaced = \strpos($value, '<br>') === false ? $value : \str_replace('<br>', '    ', $value);
