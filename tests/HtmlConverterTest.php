@@ -1433,6 +1433,14 @@ EOT;
         $this->assertHtmlGivesMarkdown('<ul><li>Foo<br>- Bar</li></ul>', "- Foo  \n    \\- Bar");
         $this->assertHtmlGivesMarkdown('Foo<br />* Bar', "Foo  \n\\* Bar");
         $this->assertHtmlGivesMarkdown("<p>123456789) Foo and 1234567890) Bar!</p>\n<p>1. Platz in 'Das große Backen'</p>", "123456789\\) Foo and 1234567890) Bar!\n\n1\\. Platz in 'Das große Backen'");
+        $this->assertHtmlGivesMarkdown("<p>\n  1. Foo\n</p>", ' 1\. Foo');
+        $this->assertHtmlGivesMarkdown('<p>Foo<br> 1) Bar</p>', "Foo  \n 1\\) Bar");
+        $this->assertHtmlGivesMarkdown("<p>\n  # Foo\n</p>", ' \# Foo');
+        $this->assertHtmlGivesMarkdown('<p>Foo<br> ###### Bar</p>', "Foo  \n \\###### Bar");
+        $this->assertHtmlGivesMarkdown('<p>Foo<br> #</p>', "Foo  \n \\#");
+        $this->assertHtmlGivesMarkdown('<blockquote> # Foo</blockquote>', '> \# Foo');
+        $this->assertHtmlGivesMarkdown('<ul><li> ## Foo</li></ul>', '- \## Foo');
+        $this->assertHtmlGivesMarkdown('<p> #Foo and ####### Bar</p>', ' #Foo and ####### Bar');
         $this->assertHtmlGivesMarkdown("<p>\n+ Siri works well for TV and movies<br>\n- No 4K support\n</p>", "\+ Siri works well for TV and movies  \n\- No 4K support");
         $this->assertHtmlGivesMarkdown('<p>You forgot the &lt;!--more--&gt; tag!</p>', 'You forgot the &lt;!--more--&gt; tag!');
     }

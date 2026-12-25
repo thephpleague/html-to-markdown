@@ -7,6 +7,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 ### Fixed
 
 - Fixed a `!` at the end of text directly before a link not being escaped, which made an image out of the link, such as in `<p>Hello!<a href="u">x</a></p>` (#290)
+- Fixed text which looks like an ordered list marker or a heading not being escaped after a space at the start of a line, such as in `<p> 1. foo</p>` or `<p> # foo</p>`, which made a list or a heading out of it
 
 ## [5.2.7] - 2026-12-21
 
