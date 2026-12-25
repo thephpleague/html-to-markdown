@@ -38,6 +38,16 @@ final class EmphasisNeighbors
     }
 
     /**
+     * Whether an emphasis is already inside of another one of the same kind, and so gets no delimiters of its own
+     */
+    public static function isInsideOfSameKind(ElementInterface $element): bool
+    {
+        $sameKind = \in_array($element->getTagName(), ['b', 'strong'], true) ? ['b', 'strong'] : ['em', 'i'];
+
+        return $element instanceof Element && $element->getLevelsInside($sameKind) > 0;
+    }
+
+    /**
      * Whether delimiters around the given content would be recognized. With punctuation at the inner side of them, such
      * as in `**Note:**text`, they're only recognized next to whitespace or punctuation. Underscores always are.
      */
@@ -229,7 +239,7 @@ final class EmphasisNeighbors
         if (\in_array($tag, self::EMPHASIS, true)) {
             $style = Coerce::toString($this->config->getOption($tag === 'b' || $tag === 'strong' ? 'bold_style' : 'italic_style'));
 
-            return $style === '' || $style[0] === $delimiter ? null : $style[0];
+            return $style === '' || $style[0] === $delimiter || self::isInsideOfSameKind($element) ? null : $style[0];
         }
 
         // A link without a destination is either kept as HTML or replaced by its contents

@@ -315,6 +315,39 @@ class HtmlConverterTest extends TestCase
     }
 
     /**
+     * @dataProvider provideEmphasisInsideOfTheSameKind
+     *
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('provideEmphasisInsideOfTheSameKind')]
+    public function testEmphasisInsideOfTheSameKind(string $html, string $expected, array $options = []): void
+    {
+        $this->assertHtmlGivesMarkdown($html, $expected, $options);
+    }
+
+    /**
+     * @return iterable<string, array<mixed>>
+     */
+    public static function provideEmphasisInsideOfTheSameKind(): iterable
+    {
+        yield 'bold in bold' => ['<p><b><strong>foo</strong></b></p>', '**foo**'];
+        yield 'italics in italics' => ['<p><i><em>foo</em></i></p>', '*foo*'];
+        yield 'around part of the text' => ['<p><strong>foo <b>bar</b> baz</strong></p>', '**foo bar baz**'];
+        yield 'at the end' => ['<p><strong>foo<strong>bar</strong></strong></p>', '**foobar**'];
+        yield 'whitespace' => ['<p><b>foo<b> bar </b>baz</b></p>', '**foo bar baz**'];
+        yield 'with the other kind in between' => ['<p><b><i><b>foo</b></i></b></p>', '***foo***'];
+        yield 'with a link in between' => ['<p><b><a href="u"><b>foo</b></a></b></p>', '**[foo](u)**'];
+        yield 'other kind only' => ['<p><b><i>foo</i></b></p>', '***foo***'];
+        yield 'line breaks' => ['<p><b>foo<br><br><b>bar</b></b></p>', '**foo<br><br>bar**'];
+        yield 'list marker after a line break' => ['<p><em>foo<br><em>1. bar</em></em></p>', "*foo  \n1\\. bar*"];
+        yield 'punctuation before text' => ['<p><b>foo<b>bar:</b></b>baz</p>', '<b>foobar:</b>baz'];
+        yield 'punctuation next to it' => ['<p><b><i><b>foo:</b></i>bar</b></p>', '**<i>foo:</i>bar**'];
+        yield 'underscores' => ['<p><i>foo <i>bar</i> <b>a<b>b</b></b></i></p>', '_foo bar __ab___', ['italic_style' => '_', 'bold_style' => '__']];
+        yield 'different delimiters' => ['<p><b><i><b>foo</b></i></b></p>', '**_foo_**', ['italic_style' => '_']];
+        yield 'strip_tags' => ['<p><b><span><b>foo</b></span></b></p>', '**foo**', ['strip_tags' => true]];
+    }
+
+    /**
      * @dataProvider provideEmphasisNextToText
      *
      * @param array<string, mixed> $options
@@ -371,11 +404,11 @@ class HtmlConverterTest extends TestCase
 
         // Only so many levels are looked through, past which the delimiters are used as before
         $nested = static function (int $levels, string $content): string {
-            return \str_repeat('<i><b>', $levels) . $content . \str_repeat('</b></i>', $levels);
+            return \str_repeat('<i>', $levels) . $content . \str_repeat('</i>', $levels);
         };
 
-        yield 'nested in many levels' => ['<p>x' . $nested(5, '.a.') . '</p>', 'x' . $nested(5, '.a.')];
-        yield 'nested in too many levels' => ['<p>x' . $nested(6, '.a.') . '</p>', 'x' . $nested(5, '***.a.***')];
+        yield 'nested in many levels' => ['<p>x' . $nested(9, '<b>.a.</b>') . '</p>', 'x<i><b>.a.</b></i>'];
+        yield 'nested in too many levels' => ['<p>x' . $nested(10, '<b>.a.</b>') . '</p>', 'x<i>**.a.**</i>'];
     }
 
     public function testNesting(): void
