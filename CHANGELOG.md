@@ -7,6 +7,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 ### Fixed
 
 - Fixed a `!` at the end of text directly before a link not being escaped, which made an image out of the link, such as in `<p>Hello!<a href="u">x</a></p>` (#290)
+- Fixed code blocks at the start of a list item gaining spaces at the start of each line, such as in `<ul><li><pre>a</pre></li></ul>`
 
 ## [5.2.7] - 2026-12-21
 
