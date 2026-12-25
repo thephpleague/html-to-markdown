@@ -639,7 +639,8 @@ class HtmlConverter implements HtmlConverterInterface
         $other      = $this->getConfig()->getOption('preserve_comments') ? 'node()[self::processing-instruction() or self::comment()]' : 'processing-instruction()';
 
         $paths = [
-            '//table//table',
+            // `//table//table` would go through the contents of each table again for every table around it
+            '//table[ancestor::table]',
             '//tr[not(ancestor::table)]',
             '//td[not(parent::tr)]',
             '//th[not(parent::tr)]',

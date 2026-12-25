@@ -40,6 +40,13 @@ $cases = [
             return '<ul>' . str_repeat('x', 20 * $n) . '<li>' . str_repeat('<p>a</p>', $n) . '</li></ul>';
         },
     ],
+    'Tables inside of nested tables' => [
+        'extension' => 'table',
+        'sizes' => [1000, 4000, 16000],
+        'input' => static function (int $n): string {
+            return str_repeat('<table>', 150) . str_repeat('<table><span></span></table>', $n);
+        },
+    ],
     'Misplaced table cells' => [
         'extension' => 'table',
         'sizes' => [5000, 20000, 80000],
