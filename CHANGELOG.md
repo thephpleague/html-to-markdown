@@ -4,6 +4,8 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+## [5.2.8] - 2026-12-28
+
 ### Added
 
 - Added a "Writing custom converters" section to the README, with what converters of your own are responsible for
@@ -521,7 +523,8 @@ not ideally set, so this releases fixes that. Moving forwards this should reduce
 ### Added
  - Initial release
 
-[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.2.7...master
+[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.2.8...master
+[5.2.8]: https://github.com/thephpleague/html-to-markdown/compare/5.2.7...5.2.8
 [5.2.7]: https://github.com/thephpleague/html-to-markdown/compare/5.2.6...5.2.7
 [5.2.6]: https://github.com/thephpleague/html-to-markdown/compare/5.2.5...5.2.6
 [5.2.5]: https://github.com/thephpleague/html-to-markdown/compare/5.2.4...5.2.5
