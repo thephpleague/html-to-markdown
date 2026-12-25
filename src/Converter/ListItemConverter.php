@@ -64,7 +64,14 @@ class ListItemConverter implements ConverterInterface, ConfigurationAwareInterfa
                 $this->listItemStyle = $this->listItemStyle === $listItemStyle ? $listItemStyleAlternate : $listItemStyle;
             }
 
-            return $prefix . $this->listItemStyle . ' ' . $value . "\n";
+            $marker = $this->listItemStyle . ' ';
+
+            // With any other style, the lines after the first may not belong to the item, and code in them could become HTML
+            if ($isIndented && \in_array($this->listItemStyle, ['-', '*', '+'], true)) {
+                $value = $this->fitIndentation($value, $marker);
+            }
+
+            return $prefix . $marker . $value . "\n";
         }
 
         if ($listType === 'ol' && ($parent = $element->getParent()) && \is_numeric($start = $parent->getAttribute('start'))) {
@@ -78,13 +85,23 @@ class ListItemConverter implements ConverterInterface, ConfigurationAwareInterfa
             $number = $element->getSiblingPosition();
         }
 
-        // The lines after the first only belong to the item when indented as far as the end of its marker
         $marker = $number . '. ';
-        if ($isIndented && \strlen($marker) > 4) {
-            $value = \str_replace("\n    ", "\n" . \str_repeat(' ', \strlen($marker)), $value);
+
+        return $prefix . $marker . ($isIndented ? $this->fitIndentation($value, $marker) : $value) . "\n";
+    }
+
+    /**
+     * Changes the indentation of four spaces to the length of the marker where the lines need it
+     */
+    private function fitIndentation(string $value, string $marker): string
+    {
+        // The lines after the first only belong to the item when indented as far as the end of its marker.
+        // Any further spaces would become part of the code when the item starts with a code block.
+        if (\strlen($marker) <= 4 && \preg_match('/^`{3,}[^`\n]*\n/', $value) !== 1) {
+            return $value;
         }
 
-        return $prefix . $marker . $value . "\n";
+        return \str_replace("\n    ", "\n" . \str_repeat(' ', \strlen($marker)), $value);
     }
 
     /**
