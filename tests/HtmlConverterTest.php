@@ -1297,6 +1297,52 @@ EOT;
         $this->assertHtmlGivesMarkdown('<p><a href="u" title="d&#10;e">t</a></p>', '[t](u "d e")');
     }
 
+    public function testTablesAreNotAffectedByOtherDocuments(): void
+    {
+        $table     = '<table><tr><td>x</td></tr></table>';
+        $converter = new HtmlConverter();
+        $converter->getEnvironment()->addConverter(new TableConverter());
+
+        $converter->convert('<div><caption>a</caption></div>');
+        $this->assertSame("| x |\n|---|", $converter->convert($table));
+
+        $converter->getConfig()->setOption('remove_nodes', 'table');
+        $converter->convert('<table><caption>a</caption><tr><td>b</td></tr></table>');
+        $converter->getConfig()->setOption('remove_nodes', '');
+        $this->assertSame("| x |\n|---|", $converter->convert($table));
+    }
+
+    public function testTableIsNotAffectedByAnotherConvertedInsideOfIt(): void
+    {
+        $converter = new HtmlConverter();
+        $converter->getEnvironment()->addConverter(new TableConverter());
+        $converter->getEnvironment()->addConverter(new class ($converter) implements ConverterInterface {
+            /** @var HtmlConverter */
+            private $converter;
+
+            public function __construct(HtmlConverter $converter)
+            {
+                $this->converter = $converter;
+            }
+
+            public function convert(ElementInterface $element): string
+            {
+                $this->converter->convert('<table><caption>b</caption><tr><td>c</td></tr></table>');
+
+                return 'd';
+            }
+
+            /** @return string[] */
+            public function getSupportedTags(): array
+            {
+                return ['span'];
+            }
+        });
+
+        $html = '<table><caption>a</caption><tr><th align="right">x</th><th align="center"><span></span></th></tr></table>';
+        $this->assertSame("a\n\n| x | d |\n|--:|:-:|", $converter->convert($html));
+    }
+
     public function testCodeInATableContainingHtmlStaysAsHtml(): void
     {
         $converters = [new TableConverter()];

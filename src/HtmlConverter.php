@@ -8,6 +8,7 @@ use League\HTMLToMarkdown\Converter\ConverterInterface;
 use League\HTMLToMarkdown\Converter\DefaultConverter;
 use League\HTMLToMarkdown\Converter\DivConverter;
 use League\HTMLToMarkdown\Converter\LinkConverter;
+use League\HTMLToMarkdown\Converter\TableConverter;
 
 /**
  * A helper class to convert HTML to Markdown.
@@ -177,6 +178,9 @@ class HtmlConverter implements HtmlConverterInterface
         $this->getConfig()->setOption(RawHtml::FLATTENS_TABLE_CELLS, $flattensTableCells);
         $this->getConfig()->setOption(RawHtml::KEEPS_ALL_CODE_AS_HTML, $flattensTableCells && $this->hasMalformedTable($document));
 
+        $tableConverter = $this->environment->getConverterByTag('table');
+        $tableState     = $tableConverter instanceof TableConverter ? $tableConverter->swapState() : null;
+
         $rootElement = new Element($root);
         try {
             $this->convertChildren($rootElement);
@@ -185,6 +189,9 @@ class HtmlConverter implements HtmlConverterInterface
             $this->hasOutputBlock          = $hadOutputBlock;
             $this->followsOtherListContent = $followedOtherContent;
             $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, $wasLeftAsItIs);
+            if ($tableConverter instanceof TableConverter && $tableState !== null) {
+                $tableConverter->swapState($tableState);
+            }
         }
 
         // Store the now-modified DOMDocument as a string

@@ -113,6 +113,24 @@ class TableConverter implements ConverterInterface, PreConverterInterface, Confi
     }
 
     /**
+     * Replaces what is kept between the parts of a table, so none of it ends up in another document
+     *
+     * @internal
+     *
+     * @param array{array<int, string>|null, string|null} $state
+     *
+     * @return array{array<int, string>|null, string|null} The previous state
+     */
+    public function swapState(array $state = [[], null]): array
+    {
+        $previous = [$this->columnAlignments, $this->caption];
+
+        [$this->columnAlignments, $this->caption] = $state;
+
+        return $previous;
+    }
+
+    /**
      * @return string[]
      */
     public function getSupportedTags(): array
