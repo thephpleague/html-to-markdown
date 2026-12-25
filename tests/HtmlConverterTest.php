@@ -1136,11 +1136,23 @@ EOT;
         $this->assertHtmlGivesMarkdown("<pre><code class=\"language-php\">a\r\n</code></pre>", "```php\na\n```");
         $this->assertHtmlGivesMarkdown("<pre><code>a\n\n</code></pre>", "```\na\n\n```");
         $this->assertHtmlGivesMarkdown('<pre><code></code></pre>', "```\n```");
-        $this->assertHtmlGivesMarkdown("<ul><li><pre><code>a\n</code></pre></li></ul>", "- ```\n  a\n  ```");
-        $this->assertHtmlGivesMarkdown('<ul><li><pre>&lt;b&gt;</pre></li></ul>', "* ```\n  <b>\n  ```", ['list_item_style' => '*']);
+        $this->assertHtmlGivesMarkdown("<ul><li><pre><code>a\n</code></pre></li></ul>", "-   ```\n    a\n    ```");
+        $this->assertHtmlGivesMarkdown('<ul><li><pre>&lt;b&gt;</pre></li></ul>', "*   ```\n    <b>\n    ```", ['list_item_style' => '*']);
+        $this->assertHtmlGivesMarkdown('<ul><li><pre>&lt;b&gt;</pre></li></ul>', "+   ```\n    <b>\n    ```", ['list_item_style' => '+']);
         $this->assertHtmlGivesMarkdown('<ul><li><pre>&lt;b&gt;</pre></li></ul>', "> ```\n    <b>\n    ```", ['list_item_style' => '>']);
-        $this->assertHtmlGivesMarkdown("<ol><li><pre><code>a\n  b\n</code></pre><p>c</p></li></ol>", "1. ```\n   a\n     b\n   ```\n   \n   c");
+        $this->assertHtmlGivesMarkdown("<ol><li><pre><code>a\n  b\n</code></pre><p>c</p></li></ol>", "1.  ```\n    a\n      b\n    ```\n    \n    c");
+        $this->assertHtmlGivesMarkdown('<ol start="10"><li><pre>a</pre></li></ol>', "10. ```\n    a\n    ```");
+        $this->assertHtmlGivesMarkdown('<ol start="100"><li><pre>a</pre></li></ol>', "100. ```\n     a\n     ```");
         $this->assertHtmlGivesMarkdown("<ul><li><p>a</p><pre><code>b\n</code></pre></li></ul>", "- a\n    \n    ```\n    b\n    ```");
+        $this->assertHtmlGivesMarkdown('<ul><li>a</li><li><pre>b</pre></li><li>c</li></ul>', "- a\n-   ```\n    b\n    ```\n- c");
+        $this->assertHtmlGivesMarkdown('<ul><li>a<ol><li><pre>b</pre></li></ol></li></ul>', "- a\n    1.  ```\n        b\n        ```");
+        $this->assertHtmlGivesMarkdown('<ul><li><pre>```a</pre></li></ul>', "-   ````\n    ```a\n    ````");
+        $this->assertHtmlGivesMarkdown('<ul><li><code>` ``</code><br>b</li></ul>', "- ``` ` `` ```  \n    b");
+
+        // The spaces left before the nested list don't indent its marker
+        $this->assertHtmlGivesMarkdown("<ul>\n  <li>\n    <p>a</p>\n    <!-- b -->\n    <ul>\n      <li><pre>c</pre></li>\n    </ul>\n  </li>\n</ul>", "- a\n    \n     \n    -   ```\n        c\n        ```");
+        $this->assertHtmlGivesMarkdown('<ul><li><p>a</p> <!--b--><ol><li><pre>c</pre></li></ol></li></ul>', "- a\n    \n     \n    1.  ```\n        c\n        ```");
+        $this->assertHtmlGivesMarkdown('<ul><li><pre>a</pre> <!--b--> <!--c--> <ol><li><pre>d</pre></li></ol></li></ul>', "-   ```\n    a\n    ```\n    \n      \n    1.  ```\n        d\n        ```");
         $this->assertHtmlGivesMarkdown("<blockquote><pre><code>a\n</code></pre></blockquote>", "> ```\n> a\n> ```");
     }
 
@@ -2043,7 +2055,7 @@ EOT;
             "- - <details>a</details>\n    - <code>&#60;script&#62;alert&#40;1&#41;&#60;&#47;script&#62;</code>"
         );
         $this->assertHtmlGivesMarkdown('<menu><li><pre>' . $script . '</pre></li></menu>', "<menu>\n\n1. " . $encoded . "\n\n</menu>");
-        $this->assertHtmlGivesMarkdown('<ul><li>a<ul><li><pre>a</pre></li></ul></li></ul>', "- a\n    - ```\n      a\n      ```");
+        $this->assertHtmlGivesMarkdown('<ul><li>a<ul><li><pre>a</pre></li></ul></li></ul>', "- a\n    -   ```\n        a\n        ```");
 
         $this->assertHtmlGivesMarkdown(
             "<table><tr><th>h</th></tr><tr><td><pre>a\nb</pre> and <code>c|d</code></td></tr></table>",
@@ -2108,15 +2120,15 @@ EOT;
 
     public function testCodeBlockStaysInsideOfItsListItem(): void
     {
-        $this->assertHtmlGivesMarkdown("<ul><li><pre><code>a\r**b**</code></pre></li></ul>", "- ```\n  a\n  **b**\n  ```");
-        $this->assertHtmlGivesMarkdown('<ol start="1000000000"><li><pre>a</pre></li></ol>', "1. ```\n   a\n   ```");
+        $this->assertHtmlGivesMarkdown("<ul><li><pre><code>a\r**b**</code></pre></li></ul>", "-   ```\n    a\n    **b**\n    ```");
+        $this->assertHtmlGivesMarkdown('<ol start="1000000000"><li><pre>a</pre></li></ol>', "1.  ```\n    a\n    ```");
         $this->assertHtmlGivesMarkdown('<ol start="999999999"><li>a</li></ol>', '999999999. a');
         $this->assertHtmlGivesMarkdown('<ol start="-5"><li>a</li></ol>', '1. a');
         $this->assertHtmlGivesMarkdown('<ol start="100"><li>a<pre>b</pre></li></ol>', "100. a\n     \n     ```\n     b\n     ```");
         $this->assertHtmlGivesMarkdown('<ol start="99"><li>a<pre>b</pre></li></ol>', "99. a\n    \n    ```\n    b\n    ```");
 
         // A list directly inside of another has to start on its own line
-        $this->assertHtmlGivesMarkdown('<ul><li>y</li>t<ol><li><pre>a</pre></li></ol></ul>', "- y\nt\n\n1. ```\n   a\n   ```");
+        $this->assertHtmlGivesMarkdown('<ul><li>y</li>t<ol><li><pre>a</pre></li></ol></ul>', "- y\nt\n\n1.  ```\n    a\n    ```");
     }
 
     public function testLineBreaksInAttributesDoNotStartNewLines(): void
@@ -2128,7 +2140,7 @@ EOT;
     public function testCarriageReturnsInPreAreOutputAsNewlines(): void
     {
         $this->assertHtmlGivesMarkdown("<ul><li>x<pre>```&#13;a\n&lt;b&gt;\n```</pre></li></ul>", "- x\n    \n    ```\n    a\n    <b>\n    ```");
-        $this->assertHtmlGivesMarkdown("<ol><li><pre>```\na&#13;&lt;b&gt;\n```</pre></li></ol>", "1. ```\n    a\n    <b>\n    ```");
+        $this->assertHtmlGivesMarkdown("<ol><li><pre>```\na&#13;&lt;b&gt;\n```</pre></li></ol>", "1.  ```\n    a\n    <b>\n    ```");
         $this->assertHtmlGivesMarkdown('<ul><li>x<pre><code>a&#13;&lt;b&gt;&#13;&#10;c</code></pre></li></ul>', "- x\n    \n    ```\n    a\n    <b>\n    c\n    ```");
         $this->assertHtmlGivesMarkdown('<ul><li>x<pre>a&#13;&lt;b&gt;</pre></li></ul>', "- x\n    \n    ```\n    a\n    <b>\n    ```");
         $this->assertHtmlGivesMarkdown('<pre>&#13;&#10;a&#13;&#13;b</pre>', "```\na\n\nb\n```");
@@ -2958,8 +2970,8 @@ EOT;
         $this->assertHtmlGivesMarkdown('<p>a</p><div>' . $nest(30, '<p>b</p>') . '</div>', "a\n\n\n\nb", ['strip_tags' => true]);
 
         $list = '<ul><li><pre>&lt;b&gt;</pre></li></ul>';
-        $this->assertHtmlGivesMarkdown($nest(30, $list), "- ```\n  <b>\n  ```", ['strip_tags' => true]);
-        $this->assertHtmlGivesMarkdown('<ul><li>a' . $nest(10, $list) . '</li></ul>', "- a\n    \n    \n    - ```\n      <b>\n      ```", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown($nest(30, $list), "-   ```\n    <b>\n    ```", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<ul><li>a' . $nest(10, $list) . '</li></ul>', "- a\n    \n    \n    -   ```\n        <b>\n        ```", ['strip_tags' => true]);
 
         // Code in a list which might share its line with the item around it can't rely on a fence
         $this->assertHtmlGivesMarkdown('<ul><li>a<section>' . \str_repeat('<p></p>', 101) . $list . '</section></li></ul>', "- a\n    \n    \n    - <pre>&#60;b&#62;</pre>", ['strip_tags' => true]);
@@ -2972,13 +2984,13 @@ EOT;
         $code = '<li><code>&lt;b&gt;</code></li></ul>';
 
         // The item would otherwise be in the same paragraph or HTML block, where its code might not be parsed as code
-        $this->assertHtmlGivesMarkdown('<ul><li>a</li>b' . $pre, "- a\nb\n\n- ```\n  <b>\n  ```");
+        $this->assertHtmlGivesMarkdown('<ul><li>a</li>b' . $pre, "- a\nb\n\n-   ```\n    <b>\n    ```");
         $this->assertHtmlGivesMarkdown('<ul><li>a</li>b<i></i> <!----> <i></i>' . $code, "- a\nb  \n\n- `<b>`");
         $this->assertHtmlGivesMarkdown('<ul><div>a</div>' . $code, "<div>a</div>\n\n- `<b>`");
         $this->assertHtmlGivesMarkdown('<ul><div>a</div><li>b</li>' . $code, "<div>a</div>\n\n- b\n- `<b>`");
         $this->assertHtmlGivesMarkdown('<ul><div>a</div><br>' . $code, "<div>a</div>  \n\n- `<b>`");
-        $this->assertHtmlGivesMarkdown('<ol>a<br><li><pre>&lt;b&gt;</pre></li></ol>', "a  \n\n2. ```\n   <b>\n   ```");
-        $this->assertHtmlGivesMarkdown('<ol>a<li>b</li><li><pre>&lt;b&gt;</pre></li></ol>', "a\n\n2. b\n3. ```\n   <b>\n   ```");
+        $this->assertHtmlGivesMarkdown('<ol>a<br><li><pre>&lt;b&gt;</pre></li></ol>', "a  \n\n2.  ```\n    <b>\n    ```");
+        $this->assertHtmlGivesMarkdown('<ol>a<li>b</li><li><pre>&lt;b&gt;</pre></li></ol>', "a\n\n2. b\n3.  ```\n    <b>\n    ```");
         $this->assertHtmlGivesMarkdown('<ul><b>a</b><li>b<p>c</p></li><li>d<blockquote>e</blockquote></li></ul>', "**a**\n\n- b\n    \n    c\n- d\n    \n    > e");
 
         // There's already one after some of it
@@ -2988,7 +3000,7 @@ EOT;
         // It's still found after a long run of siblings without any output
         foreach ([99, 100, 101, 102] as $count) {
             $empty = \str_repeat('<!---->', $count);
-            $this->assertHtmlGivesMarkdown('<ul><li>a</li>b' . $empty . $pre, "- a\nb\n\n- ```\n  <b>\n  ```");
+            $this->assertHtmlGivesMarkdown('<ul><li>a</li>b' . $empty . $pre, "- a\nb\n\n-   ```\n    <b>\n    ```");
             $this->assertHtmlGivesMarkdown('<ul><div>a</div>' . $empty . $code, "<div>a</div>\n\n- `<b>`");
         }
 
@@ -2996,7 +3008,7 @@ EOT;
         $this->assertHtmlGivesMarkdown('<p><a href="u"><ul>a<li><pre>&lt;b&gt;</pre></li></ul></a></p>', '[a- <pre>&#60;b&#62;</pre>](u)');
 
         // A comment only affects what's on the same line
-        $this->assertHtmlGivesMarkdown('<ul><li>a</li><!--b--><li><pre>&lt;b&gt;</pre></li>' . $pre, "- a\n<!--b-->- <pre>&#60;b&#62;</pre>\n- ```\n  <b>\n  ```", ['preserve_comments' => true]);
+        $this->assertHtmlGivesMarkdown('<ul><li>a</li><!--b--><li><pre>&lt;b&gt;</pre></li>' . $pre, "- a\n<!--b-->- <pre>&#60;b&#62;</pre>\n-   ```\n    <b>\n    ```", ['preserve_comments' => true]);
     }
 
     public function testSpacesBeforeANestedListDoNotIndentItsMarker(): void
@@ -3004,8 +3016,8 @@ EOT;
         $pre = '<li><pre>&lt;b&gt;</pre></li>';
 
         // The lines after the first would otherwise not be indented far enough to be part of the item
-        $this->assertHtmlGivesMarkdown('<ol><li><p>a</p> <!--b--> <!--c--> <ol><li>d<ul>' . $pre . '</ul></li></ol></li></ol>', "1. a\n    \n      \n    1. d\n        - ```\n            <b>\n            ```");
-        $this->assertHtmlGivesMarkdown('<ol><li><p>a</p> <b></b> <i></i> <ul>' . $pre . '</ul></li></ol>', "1. a\n    \n      \n    - ```\n        <b>\n        ```");
+        $this->assertHtmlGivesMarkdown('<ol><li><p>a</p> <!--b--> <!--c--> <ol><li>d<ul>' . $pre . '</ul></li></ol></li></ol>', "1. a\n    \n      \n    1. d\n        -   ```\n            <b>\n            ```");
+        $this->assertHtmlGivesMarkdown('<ol><li><p>a</p> <b></b> <i></i> <ul>' . $pre . '</ul></li></ol>', "1. a\n    \n      \n    -   ```\n        <b>\n        ```");
         $this->assertHtmlGivesMarkdown('<ul><li><p>a</p> <ul><li>b</li></ul></li></ul>', "- a\n    \n    - b");
     }
 
@@ -3013,11 +3025,11 @@ EOT;
     {
         $pre = '<li><pre>&lt;b&gt;</pre></li></ol></li></ul>';
 
-        $this->assertHtmlGivesMarkdown('<ul><li>a<ol>' . $pre, "- a\n    1. ```\n       <b>\n       ```");
-        $this->assertHtmlGivesMarkdown('<ul><li>a<ol start="2">' . $pre, "- a\n    \n    2. ```\n       <b>\n       ```");
-        $this->assertHtmlGivesMarkdown('<ul><li>a<ol start="0">' . $pre, "- a\n    \n    0. ```\n       <b>\n       ```");
-        $this->assertHtmlGivesMarkdown('<ul><li>a<ol><li></li>' . $pre, "- a\n    \n    1. \n    2. ```\n       <b>\n       ```");
-        $this->assertHtmlGivesMarkdown('<ul><li><p>a</p><ol start="2">' . $pre, "- a\n    \n    2. ```\n       <b>\n       ```");
+        $this->assertHtmlGivesMarkdown('<ul><li>a<ol>' . $pre, "- a\n    1.  ```\n        <b>\n        ```");
+        $this->assertHtmlGivesMarkdown('<ul><li>a<ol start="2">' . $pre, "- a\n    \n    2.  ```\n        <b>\n        ```");
+        $this->assertHtmlGivesMarkdown('<ul><li>a<ol start="0">' . $pre, "- a\n    \n    0.  ```\n        <b>\n        ```");
+        $this->assertHtmlGivesMarkdown('<ul><li>a<ol><li></li>' . $pre, "- a\n    \n    1. \n    2.  ```\n        <b>\n        ```");
+        $this->assertHtmlGivesMarkdown('<ul><li><p>a</p><ol start="2">' . $pre, "- a\n    \n    2.  ```\n        <b>\n        ```");
     }
 
     public function testDeeplyNestedBlockquotes(): void
@@ -3165,7 +3177,7 @@ EOT;
     public function testCommentsBetweenListItems(): void
     {
         $html = "<ul>\n  <li>a</li>\n  <!-- b -->\n  <li>c</li>\n  <!-- d -->\n  <!-- e -->\n  <li><pre>f</pre></li>\n</ul>";
-        $this->assertHtmlGivesMarkdown($html, "- a\n- c\n- ```\n  f\n  ```");
+        $this->assertHtmlGivesMarkdown($html, "- a\n- c\n-   ```\n    f\n    ```");
 
         $this->assertHtmlGivesMarkdown("<ul>\n  <!-- a -->\n  <li>b</li>\n</ul>", '- b');
 

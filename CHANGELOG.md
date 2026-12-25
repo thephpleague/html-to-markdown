@@ -56,7 +56,7 @@ These follow from the security fixes above:
 - Fixed text starting with `* ` after a line break in a list item being escaped twice, which showed a backslash, such as in `<li>a<br>* b</li>`
 - Fixed a `!` directly before a link making an image out of it, such as in `<p>Hello!<a href="u">x</a></p>`, including before table captions and nested links (#290)
 - Fixed text which looks like a heading, or an ordered list marker in a paragraph, not being escaped after a space at the start of a line, such as in `<p>a<br> 1. b</p>` or `<p> # a</p>`, which made a list or a heading out of it (#314)
-- Fixed code blocks at the start of a list item gaining spaces at the start of each line, such as in `<ul><li><pre>a</pre></li></ul>`
+- Fixed code blocks at the start of a list item gaining spaces at the start of each line, such as in `<ul><li><pre>a</pre></li></ul>`. Up to three spaces are now output between the marker and the code block, so that both are indented by the same amount (#315)
 
 ## [5.2.7] - 2026-12-21
 

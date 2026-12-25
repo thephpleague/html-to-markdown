@@ -757,7 +757,7 @@ class HtmlConverter implements HtmlConverterInterface
         }
 
         // After a paragraph, only a number of 1 with something after it can start a list
-        if ($leadingBlankLine === '' && $tag === 'ol' && ! $isInsideInlineMarkdown && ! $converter instanceof DefaultConverter && \preg_match('~^\s*+1\. \S~', $markdown) !== 1) {
+        if ($leadingBlankLine === '' && $tag === 'ol' && ! $isInsideInlineMarkdown && ! $converter instanceof DefaultConverter && \preg_match('~^\s*+1\. {1,2}\S~', $markdown) !== 1) {
             $leadingBlankLine = $this->getMissingBlankLine($element);
             if ($leadingBlankLine !== '' && \strpos($markdown, "\n") === 0) {
                 // The first item of a nested list already ends the line before it

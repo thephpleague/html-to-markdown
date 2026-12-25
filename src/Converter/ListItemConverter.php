@@ -65,14 +65,7 @@ class ListItemConverter implements ConverterInterface, ConfigurationAwareInterfa
                 $this->listItemStyle = $this->listItemStyle === $listItemStyle ? $listItemStyleAlternate : $listItemStyle;
             }
 
-            $marker = $this->listItemStyle . ' ';
-
-            // With any other style, the lines after the first may not belong to the item, and code in them could become HTML
-            if ($isIndented && \in_array($this->listItemStyle, ['-', '*', '+'], true)) {
-                $value = $this->fitIndentation($value, $marker);
-            }
-
-            return $prefix . $marker . $value . "\n";
+            return $prefix . $this->getMarker($this->listItemStyle, $value, $isIndented) . $value . "\n";
         }
 
         if ($listType === 'ol' && ($parent = $element->getParent()) && \is_numeric($start = $parent->getAttribute('start'))) {
@@ -86,23 +79,24 @@ class ListItemConverter implements ConverterInterface, ConfigurationAwareInterfa
             $number = $element->getSiblingPosition();
         }
 
+        // The lines after the first only belong to the item when indented as far as the end of its marker
         $marker = $number . '. ';
+        if ($isIndented && \strlen($marker) > 4) {
+            $value = \str_replace("\n    ", "\n" . \str_repeat(' ', \strlen($marker)), $value);
+        }
 
-        return $prefix . $marker . ($isIndented ? $this->fitIndentation($value, $marker) : $value) . "\n";
+        return $prefix . $this->getMarker($number . '.', $value, $isIndented) . $value . "\n";
     }
 
     /**
-     * Changes the indentation of four spaces to the length of the marker where the lines need it
+     * An item's contents start right after its marker. When that's a code block, any further indentation of the lines
+     * after it would become part of the code, so the block has to start just as far in as they do.
      */
-    private function fitIndentation(string $value, string $marker): string
+    private function getMarker(string $marker, string $value, bool $isIndented): string
     {
-        // The lines after the first only belong to the item when indented as far as the end of its marker.
-        // Any further spaces would become part of the code when the item starts with a code block.
-        if (\strlen($marker) <= 4 && \preg_match('/^`{3,}[^`\n]*\n/', $value) !== 1) {
-            return $value;
-        }
+        $startsWithCodeBlock = $isIndented && \preg_match('/^`{3,}[^`\n]*\n/', $value) === 1;
 
-        return \str_replace("\n    ", "\n" . \str_repeat(' ', \strlen($marker)), $value);
+        return $startsWithCodeBlock && \preg_match('/^(?:[-*+]|\d+\.)\z/', $marker) === 1 ? \str_pad($marker . ' ', 4) : $marker . ' ';
     }
 
     /**
