@@ -57,7 +57,10 @@ final class LineStart
         $regExs = [
             // Match numbers ending on ')' or '.' that are at the beginning of the line.
             // They will be escaped if immediately followed by a space or newline.
-            '/^[0-9]+(?=(\)|\.)( |$))/',
+            '/^ *+[0-9]+(?=(\)|\.)( |$))/',
+            // Match what would open an ATX heading. This is only for a '#' after spaces, as one at the start of the text
+            // has been escaped already.
+            '/^ *+(?=#{1,6}( |$))/',
         ];
 
         foreach ($regExs as $i) {
