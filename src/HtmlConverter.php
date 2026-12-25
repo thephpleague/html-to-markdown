@@ -541,7 +541,7 @@ class HtmlConverter implements HtmlConverterInterface
 
         // A `!` right before a link would make an image out of it. This is checked here rather than for the link
         // itself, since only now is it known whether anything output around the link separates the two.
-        // A `[` from anything else, such as text left as it is, was never escaped either.
+        // A `[` in text is escaped on its own.
         $isLink         = $converter instanceof LinkConverter && $element->getAttribute('href') !== '';
         $startsWithLink = $markdown !== '' && $markdown[0] === '[' && ($isLink || $childStartsWithLink === true);
         if ($startsWithLink && $element instanceof Element && ! $this->isWhereMarkdownMightNotBeParsed($element, $wasAfterRawHtml)) {

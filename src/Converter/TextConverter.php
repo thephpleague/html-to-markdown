@@ -5,14 +5,24 @@ declare(strict_types=1);
 namespace League\HTMLToMarkdown\Converter;
 
 use League\HTMLToMarkdown\Backticks;
+use League\HTMLToMarkdown\Configuration;
+use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\ElementInterface;
 use League\HTMLToMarkdown\LineStart;
 use League\HTMLToMarkdown\NoBreakSpaces;
 use League\HTMLToMarkdown\PrecedingMarkdown;
 use League\HTMLToMarkdown\RawHtml;
 
-class TextConverter implements ConverterInterface
+class TextConverter implements ConverterInterface, ConfigurationAwareInterface
 {
+    /** @var Configuration|null */
+    private $config;
+
+    public function setConfig(Configuration $config): void
+    {
+        $this->config = $config;
+    }
+
     public function convert(ElementInterface $element): string
     {
         $markdown = $element->getValue();
@@ -26,14 +36,15 @@ class TextConverter implements ConverterInterface
         \assert(\is_string($markdown));
 
         // Escape the following characters: '*', '_', '[', ']', '|' and '\'
-        $isEscaped = ($parent = $element->getParent()) && $parent->getTagName() !== 'div';
+        $parent    = $element->getParent();
+        $isEscaped = ! $this->isInsideKeptDiv($parent);
         if ($isEscaped) {
             $markdown = \preg_replace('~([*_\\[\\]|\\\\])~u', '\\\\$1', $markdown);
             \assert(\is_string($markdown));
-        }
 
-        $markdown = \preg_replace('~^#~u', '\\\\#', $markdown);
-        \assert(\is_string($markdown));
+            $markdown = \preg_replace('~^#~u', '\\\\#', $markdown);
+            \assert(\is_string($markdown));
+        }
 
         if ($this->isOwnLineAfterBreak($element) && ! $this->isInsideRawHtmlBlock($parent) && ! HardBreakConverter::escapesListMarker($parent, $element->getValue())) {
             // It would otherwise underline the line before it as a setext heading
@@ -50,9 +61,13 @@ class TextConverter implements ConverterInterface
 
         $markdown = \htmlspecialchars($markdown, ENT_NOQUOTES, 'UTF-8');
 
-        // A pipe could otherwise make a table out of its line, cutting through any code span on the line above
+        // A backslash would show where the <div> keeps its text in an HTML block, but a blank line inside of it ends
+        // the block, and the <div> could be in the middle of a line, where it's parsed. Markdown takes these as text.
+        // An underscore can only make emphasis or a thematic break, and as an entity would break up an autolink in GFM.
         if (! $isEscaped) {
-            $markdown = \str_replace('|', '&#124;', $markdown);
+            $markdown = \strtr($markdown, ['*' => '&#42;', '[' => '&#91;', '\\' => '&#92;', ']' => '&#93;', '|' => '&#124;']);
+            $markdown = \preg_replace('~^#~u', '&#35;', $markdown);
+            \assert(\is_string($markdown));
         }
 
         $markdown = Backticks::escapeText($markdown);
@@ -86,6 +101,13 @@ class TextConverter implements ConverterInterface
         $before = PrecedingMarkdown::getEndOfInlineContent($element);
 
         return $before !== '' && \rtrim($before) === $before;
+    }
+
+    private function isInsideKeptDiv(?ElementInterface $parent): bool
+    {
+        return $parent !== null
+            && $parent->getTagName() === 'div'
+            && ! ($this->config !== null && $this->config->getOption('strip_tags', false));
     }
 
     /**

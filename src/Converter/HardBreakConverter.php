@@ -63,13 +63,14 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
     }
 
     /**
-     * Whether a break inside of the parent escapes what follows it, as that would start a list item
+     * Whether a break inside of the parent escapes what follows it, as that would start a list item.
+     * One started with a `*` isn't included, since text already has that escaped.
      *
      * @internal
      */
     public static function escapesListMarker(?ElementInterface $parent, string $nextValue): bool
     {
-        return $parent !== null && $parent->getTagName() === 'li' && \in_array(\substr($nextValue, 0, 2), ['- ', '* ', '+ '], true);
+        return $parent !== null && $parent->getTagName() === 'li' && \in_array(\substr($nextValue, 0, 2), ['- ', '+ '], true);
     }
 
     /**
