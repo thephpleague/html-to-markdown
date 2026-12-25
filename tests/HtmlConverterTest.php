@@ -2741,6 +2741,20 @@ EOT;
         $this->assertHtmlGivesMarkdown('<blockquote> # Foo</blockquote>', '> \# Foo');
         $this->assertHtmlGivesMarkdown('<ul><li> ## Foo</li></ul>', '- \## Foo');
         $this->assertHtmlGivesMarkdown('<p> #Foo and ####### Bar</p>', ' #Foo and ####### Bar');
+        $this->assertHtmlGivesMarkdown('<ul><li>Foo<br> # Bar</li></ul>', "- Foo  \n     \\# Bar");
+        $this->assertHtmlGivesMarkdown('<blockquote>Foo<br> # Bar</blockquote>', "> Foo  \n>  \\# Bar");
+        $this->assertHtmlGivesMarkdown('<div> # Foo</div>', '\# Foo', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div> # Foo</div>', '<div> # Foo</div>');
+        $this->assertHtmlGivesMarkdown('<p>Foo <b>Bar</b> # Baz</p>', 'Foo **Bar** # Baz');
+        $this->assertHtmlGivesMarkdown('<h2> # Foo</h2>', " \\# Foo\n-------");
+        $this->assertHtmlGivesMarkdown('<p>Foo</p> # Bar', "Foo\n\n \\# Bar");
+        $this->assertHtmlGivesMarkdown('<p>Foo<br><b> </b><i> </i> 1. Bar</p>', "Foo  \n   1\\. Bar");
+        $this->assertHtmlGivesMarkdown('<p>Foo<br><b> </b><i> </i> # Bar</p>', "Foo  \n   \\# Bar");
+        $this->assertHtmlGivesMarkdown('<section><span> # Foo</span></section>', '<section><span> # Foo</span></section>');
+        // Headings and nested lists are still ones where the paragraph around them is kept
+        $this->assertHtmlGivesMarkdown('<p><font><h3>Foo</h3></font></p>', '### Foo', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<p> <font><h3>Foo</h3></font></p>', '### Foo', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<p><font><ul><li>Foo<ol><li>Bar</li></ol></li></ul></font></p>', "<font>- Foo\n    1. Bar\n\n</font>");
         $this->assertHtmlGivesMarkdown("<p>\n+ Siri works well for TV and movies<br>\n- No 4K support\n</p>", "\+ Siri works well for TV and movies  \n\- No 4K support");
         $this->assertHtmlGivesMarkdown('<p>You forgot the &lt;!--more--&gt; tag!</p>', 'You forgot the &lt;!--more--&gt; tag!');
     }

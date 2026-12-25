@@ -42,7 +42,9 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
             $markdown = \preg_replace('~([*_\\[\\]|\\\\])~u', '\\\\$1', $markdown);
             \assert(\is_string($markdown));
 
-            $markdown = \preg_replace('~^#~u', '\\\\#', $markdown);
+            // After spaces, it would only make a heading at the start of a line
+            $pattern  = \strpos($markdown, ' #') === 0 && $this->mightStartHeading($element) ? '~^(?: ++(?=#{1,6}(?: |\z))|(?=#))~' : '~^(?=#)~';
+            $markdown = \preg_replace($pattern, '$0\\\\', $markdown);
             \assert(\is_string($markdown));
         }
 
@@ -161,6 +163,26 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
         $tag = $parent->getTagName();
 
         return RawHtml::isBlockTag($tag) && ! \in_array($tag, ['blockquote', 'body', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'html', 'li', 'p'], true);
+    }
+
+    /**
+     * Whether the text could be the first on its line, somewhere that a backslash wouldn't show
+     */
+    private function mightStartHeading(ElementInterface $element): bool
+    {
+        $block = $element->getParent();
+        while ($block !== null && ! RawHtml::isBlockTag($block->getTagName())) {
+            $block = $block->getParent();
+        }
+
+        $isStripped = $this->config !== null && $this->config->getOption('strip_tags', false);
+        if (! $isStripped && $block !== null && ! \in_array($block->getTagName(), ['blockquote', 'body', 'h1', 'h2', 'html', 'li', 'p'], true)) {
+            return false;
+        }
+
+        $before = \rtrim(PrecedingMarkdown::getEndOfSiblings($element), ' ');
+
+        return $before === '' || \substr($before, -1) === "\n";
     }
 
     private function startsItemOrQuote(ElementInterface $element): bool

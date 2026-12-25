@@ -55,7 +55,7 @@ These follow from the security fixes above:
 - Fixed nested `<code>` being output with the backticks of the inner one as part of the code. Only the outermost one is converted now.
 - Fixed text starting with `* ` after a line break in a list item being escaped twice, which showed a backslash, such as in `<li>a<br>* b</li>`
 - Fixed a `!` directly before a link making an image out of it, such as in `<p>Hello!<a href="u">x</a></p>`, including before table captions and nested links (#290)
-- Fixed text which looks like an ordered list marker or a heading not being escaped after a space at the start of a line, such as in `<p>a<br> 1. b</p>` or `<p> # a</p>`, which made a list or a heading out of it (#314)
+- Fixed text which looks like a heading, or an ordered list marker in a paragraph, not being escaped after a space at the start of a line, such as in `<p>a<br> 1. b</p>` or `<p> # a</p>`, which made a list or a heading out of it (#314)
 
 ## [5.2.7] - 2026-12-21
 
