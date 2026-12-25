@@ -48,7 +48,8 @@ class ListItemConverter implements ConverterInterface, ConfigurationAwareInterfa
         $prefix = '';
         if ($level > 0 && $element->getSiblingPosition() === 1) {
             $list = $element->getParent();
-            if ($list === null || ! PrecedingMarkdown::endsInBlankLine($list)) {
+            // Any whitespace after that blank line would indent the marker, but not the lines after it
+            if ($list === null || ! PrecedingMarkdown::endsInBlankLine($list) || \substr(PrecedingMarkdown::getEndOfSiblings($list), -1) !== "\n") {
                 $prefix = "\n";
             }
         }

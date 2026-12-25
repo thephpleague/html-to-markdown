@@ -2973,6 +2973,16 @@ EOT;
         $this->assertHtmlGivesMarkdown('<ul><li>a</li><!--b--><li><pre>&lt;b&gt;</pre></li>' . $pre, "- a\n<!--b-->- <pre>&#60;b&#62;</pre>\n- ```\n    <b>\n    ```", ['preserve_comments' => true]);
     }
 
+    public function testSpacesBeforeANestedListDoNotIndentItsMarker(): void
+    {
+        $pre = '<li><pre>&lt;b&gt;</pre></li>';
+
+        // The lines after the first would otherwise not be indented far enough to be part of the item
+        $this->assertHtmlGivesMarkdown('<ol><li><p>a</p> <!--b--> <!--c--> <ol><li>d<ul>' . $pre . '</ul></li></ol></li></ol>', "1. a\n    \n      \n    1. d\n        - ```\n            <b>\n            ```");
+        $this->assertHtmlGivesMarkdown('<ol><li><p>a</p> <b></b> <i></i> <ul>' . $pre . '</ul></li></ol>', "1. a\n    \n      \n    - ```\n        <b>\n        ```");
+        $this->assertHtmlGivesMarkdown('<ul><li><p>a</p> <ul><li>b</li></ul></li></ul>', "- a\n    \n    - b");
+    }
+
     public function testNestedOrderedListWhichCannotInterruptAParagraph(): void
     {
         $pre = '<li><pre>&lt;b&gt;</pre></li></ol></li></ul>';

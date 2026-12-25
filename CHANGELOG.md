@@ -19,6 +19,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   - Code in tables, table captions and `<colgroup>`, and text which could start a table, when a parser supports them
   - Code directly after a URL, email address or link, or with very many backticks or unusual line separators in it
   - `<pre>` with carriage returns in it, or a `|` in its language
+  - Code in a nested list with comments, or elements without any output, before it
   - The contents and attributes of tags kept as HTML, including `<style>`, `<script>` and comments kept with `preserve_comments`
   - Tags with names or attributes which Markdown parsers don't recognize
   - Code with `~~` in it, or in emphasis with the character for that in the code, and code after other code with only spaces or tabs in it, with some parsers
@@ -39,6 +40,7 @@ These follow from the security fixes above:
 - Attributes with names which Markdown parsers don't recognize are left out, and tags with such names, such as `<my_tag>`, are replaced by their contents
 - Brackets in the attributes of tags kept as HTML are output as entities, and a `|` or surrounding Unicode whitespace in URLs is percent-encoded
 - Carriage returns in `<pre>`, and in tags kept as HTML in a list item, are output as line feeds
+- Nested lists after anything else in the same item start on a line of their own, instead of being indented by any spaces left before them, such as around a comment
 - The contents of elements left out with `remove_nodes` are no longer converted at all
 - `<hr>` at the start of a document is output as `***` if there's a `---` line later on
 - With `table_pipe_escape` set to an empty string, a `|` in a table cell is replaced with a space
