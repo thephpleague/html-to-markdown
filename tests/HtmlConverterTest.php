@@ -381,6 +381,12 @@ class HtmlConverterTest extends TestCase
         yield 'before a byte order mark' => ['<ul><li><b><hr><br>&#65279;<br>ACODE</b></li></ul>'];
         yield 'in a stripped link' => ['<b><hr><a><br><br></a>CODE</b>', ['strip_placeholder_links' => true]];
         yield 'after a list marker' => ['<b><ul><li>A</li></ul>- <a><br><br></a>CODE</b>', ['strip_placeholder_links' => true]];
+        yield 'at the start of a heading' => ['<h2><br><br>CODE</h2>'];
+        yield 'between lists in a heading' => ['<ul><li><h2><ul><li>A</li></ul><br><i></i>CODE</h2></li></ul>'];
+        yield 'after a thematic break in a heading' => ['<ul><li><h3><hr><br><i></i>CODE</h3></li></ul>'];
+        yield 'in emphasis in a heading' => ['<ul><li><h2><hr><b><br></b><i><br></i><font></font>CODE</h2></li></ul>', ['strip_tags' => true]];
+        yield 'at the end of a link in a heading' => ['<h2><a href="/x"><ul><li>A</li></ul><br><br></a>CODE</h2>'];
+        yield 'before a no-break space in a heading' => ['<ul><li><h2><hr><br>&nbsp;<br>ACODE</h2></li></ul>'];
     }
 
     /**

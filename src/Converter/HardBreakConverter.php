@@ -63,8 +63,8 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
 
     /**
      * An ATX heading is a single line, so a line break would end it, and in a setext heading so would the blank line
-     * after a run of breaks, or a comment at the start of a line. Those breaks are kept as HTML instead. Any at the end have no effect, and would only put
-     * a blank line before the underline, so there the new line is left out.
+     * after a run of breaks, or a comment at the start of a line. Those breaks are kept as HTML instead. Any at the end
+     * have no effect, and would only put a blank line before the underline, so there the new line is left out.
      *
      * @return string|null What to output for it, or nothing if it's converted like anywhere else
      */
@@ -88,7 +88,8 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
         }
 
         if (! HeaderConverter::isSetext($heading, $this->config)) {
-            return '<br>';
+            // Only a block ends in a new line there, which has already ended the heading
+            return $end === self::LINE_BREAK && $next === self::OTHER ? null : '<br>';
         }
 
         return $end !== self::OTHER || $next !== self::OTHER ? '<br>' : null;
