@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace League\HTMLToMarkdown\Converter;
 
 use League\HTMLToMarkdown\Backticks;
+use League\HTMLToMarkdown\Coerce;
 use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\ElementInterface;
@@ -34,7 +35,8 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
             foreach ($classes as $class) {
                 if (\strpos($class, 'language-') === 0) {
                     // Found one, save it as the selected language and stop looping over the classes.
-                    $language = \str_replace('`', '', \substr($class, \strlen('language-')));
+                    // Some parsers would take a line with a `|` in it as the start of a table instead, depending on the code.
+                    $language = \str_replace(['`', '|'], ['', '&#124;'], \substr($class, \strlen('language-')));
                     break;
                 }
             }
@@ -48,8 +50,12 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
                 return $code;
             }
 
-            // Code block detected, newlines will be added in parent
             $fence = Backticks::fenceFor($code);
+            if (\strlen($fence) > Backticks::MAX_FENCE_LENGTH) {
+                return $code;
+            }
+
+            // Code block detected, newlines will be added in parent
 
             // The last line of code already ends in a newline when the HTML has one before </code>, as Markdown
             // renderers output, and adding another would leave an extra blank line at the end of the code block
@@ -68,7 +74,31 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
         }
 
         // Keep it apart from a backtick it would merge with, or a backslash which would escape it
-        return (PrecedingMarkdown::endsInDelimiterHazard($element) ? ' ' : '') . Backticks::wrapSpan($code);
+        $span = Backticks::wrapSpan($code);
+
+        // At the start of a line, a longer delimiter starts a code block unless there are more backticks on that line,
+        // which these characters keep some parsers from finding
+        $mightBeFence = \strpos($span, '```') === 0 && \preg_match('~\xC2\x85|\xE2\x80[\xA8\xA9]~', $code) === 1;
+
+        // Some parsers have a limit for runs of backticks inside of it as well, and take the rest of one for another run
+        $isTooLong = Backticks::longestRun($span) > Backticks::MAX_SPAN_DELIMITER_LENGTH;
+
+        // At the start of a paragraph, `[` from the link and this would define where links with that label go
+        $isDefinition = \strpos($code, ']:') !== false && $element->isDescendantOf('a');
+
+        // Some parsers skip any whitespace first, and would take the closing delimiter for the code
+        $isBlank = \trim($code, " \t") === '';
+
+        // Some parsers end emphasis at the first delimiter for it, even one inside of code. The text before this isn't
+        // escaped for strikethrough, so that could start anywhere.
+        $mightEndEmphasis = \strpos($code, '~~') !== false
+            || ($this->hasEmphasisDelimiter($code) && $element->isDescendantOf(['b', 'em', 'i', 'strong']));
+
+        if ($isTooLong || $mightBeFence || $isDefinition || $isBlank || $mightEndEmphasis || PrecedingMarkdown::endsInUrl($element, $span)) {
+            $span = RawHtml::fromCode($code);
+        }
+
+        return (PrecedingMarkdown::endsInDelimiterHazard($element) ? ' ' : '') . $span;
     }
 
     /**
@@ -77,6 +107,16 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
     public function getSupportedTags(): array
     {
         return ['code'];
+    }
+
+    private function hasEmphasisDelimiter(string $code): bool
+    {
+        $delimiters = '*';
+        if ($this->config !== null) {
+            $delimiters = Coerce::toString($this->config->getOption('bold_style')) . Coerce::toString($this->config->getOption('italic_style'));
+        }
+
+        return $delimiters !== '' && \strpbrk($code, $delimiters) !== false;
     }
 
     private function isInsidePre(ElementInterface $element): bool

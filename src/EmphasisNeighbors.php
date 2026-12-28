@@ -241,7 +241,7 @@ final class EmphasisNeighbors
             return '[';
         }
 
-        // Anything else is kept as HTML, as this isn't used along with strip_tags
-        return '<';
+        // Anything else is kept as HTML if it can be, as this isn't used along with strip_tags
+        return RawHtml::isValidTagName($tag) ? '<' : null;
     }
 }

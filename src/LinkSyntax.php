@@ -24,8 +24,8 @@ final class LinkSyntax
     public static function escapeText(string $text): string
     {
         $text = \str_replace(
-            ['&', '\\', '"', '<', '>', '[', ']', '*', '_'],
-            ['&amp;', '&#92;', '&quot;', '&lt;', '&gt;', '&#91;', '&#93;', '&#42;', '&#95;'],
+            ['&', '\\', '"', '<', '>', '[', ']', '*', '_', '^'],
+            ['&amp;', '&#92;', '&quot;', '&lt;', '&gt;', '&#91;', '&#93;', '&#42;', '&#95;', '&#94;'],
             $text
         );
 
@@ -36,12 +36,31 @@ final class LinkSyntax
     {
         $characters = self::hasBalancedParentheses($url) ? '' : '()';
 
-        $url = \preg_replace_callback('/[\x00-\x20\x7F"<>\\\\`\[\]*' . $characters . ']/', static function (array $matches): string {
+        // A table could replace a `|` with anything, as set by `table_pipe_escape`
+        $url = \preg_replace_callback('/[\x00-\x20\x7F|"<>\\\\`\[\]*' . $characters . ']/', static function (array $matches): string {
             return '%' . \strtoupper(\bin2hex($matches[0]));
         }, $url);
         \assert($url !== null);
 
+        // Some parsers would leave this out at either end, which could make a relative URL an absolute one
+        $url = \preg_replace_callback('/^[\p{Z}\x{85}\x{FEFF}]++|(?<![\p{Z}\x{85}\x{FEFF}])[\p{Z}\x{85}\x{FEFF}]++$/Du', static function (array $matches): string {
+            return \rawurlencode($matches[0]);
+        }, $url);
+        \assert($url !== null);
+
         return $url;
+    }
+
+    /**
+     * Keeps anything in an escaped destination which looks like an entity from being decoded, which could turn a relative
+     * URL into a `javascript:` one. Autolinks don't support this, as only some parsers decode entities in those.
+     */
+    public static function escapeEntities(string $destination): string
+    {
+        $destination = \preg_replace('/&(?=#?[A-Za-z0-9]++;)/', '&amp;', $destination);
+        \assert($destination !== null);
+
+        return $destination;
     }
 
     private static function hasBalancedParentheses(string $url): bool

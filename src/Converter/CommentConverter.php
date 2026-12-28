@@ -8,6 +8,7 @@ use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\ElementInterface;
 use League\HTMLToMarkdown\PrecedingMarkdown;
+use League\HTMLToMarkdown\RawHtml;
 
 class CommentConverter implements ConverterInterface, ConfigurationAwareInterface
 {
@@ -30,6 +31,20 @@ class CommentConverter implements ConverterInterface, ConfigurationAwareInterfac
             return \strpbrk($matches[0], "\r\n") === false ? $matches[0] : ' ';
         }, $element->getValue());
         \assert(\is_string($text));
+
+        // Some parsers don't recognize every comment, such as a very long one or one after code with a `<!--` in it, and would
+        // take these for actual tags, links and code, along with whatever is around the comment. Any other brackets are left
+        // alone, such as in the attributes of WordPress blocks.
+        $text = \str_replace('<', '&lt;', $text);
+        if (\preg_match('/`|!\[|\][(\[:]/', $text) === 1) {
+            $text = \str_replace(['[', ']', '`'], ['&#91;', '&#93;', '&#96;'], $text);
+        }
+
+        // Right after a table row, a `|` would start another cell, ending the comment. That can happen anywhere, as
+        // whatever is around a table could trim the blank line after it.
+        if ($this->config->getOption(RawHtml::FLATTENS_TABLE_CELLS) === true) {
+            $text = \str_replace('|', '&#124;', $text);
+        }
 
         // A backslash before it would make the whole of it text
         return (PrecedingMarkdown::endsInEscape($element) ? ' ' : '') . '<!--' . $text . '-->';
