@@ -23,6 +23,10 @@ final class RawHtmlTest extends TestCase
         $element    = $this->createElement('span', '<span' . $attributes . '>x</span>', 'x');
 
         $this->assertSame('<span' . $attributes . '>x</span>', RawHtml::fromElement($element));
+
+        $element = $this->createElement('span', '<span' . \str_repeat(' .a=" .b="', 200000) . '>x</span>', 'x');
+
+        $this->assertSame('<span>x</span>', RawHtml::fromElement($element));
     }
 
     public function testFromElementGoesByTheSerializedTagName(): void
@@ -37,6 +41,14 @@ final class RawHtmlTest extends TestCase
         $element = $this->createElement('span', '<span title=&quot;>x</span>', 'x');
 
         $this->assertSame('<span>x</span>', RawHtml::fromElement($element));
+    }
+
+    public function testFromElementLeavesOutTagsWithInvalidNames(): void
+    {
+        foreach (['x`y', 'x_y', 'x:y', '1x'] as $tag) {
+            $this->assertSame('a', RawHtml::fromElement($this->createElement($tag, '<' . $tag . '>a</' . $tag . '>', 'a')));
+            $this->assertSame('a', RawHtml::fromElement($this->createElement($tag, '<' . $tag . ' title=b>a</' . $tag . '>', 'a')));
+        }
     }
 
     public function testFromElementDecodesNodesWhichAreNotElements(): void

@@ -4,10 +4,16 @@ declare(strict_types=1);
 
 namespace League\HTMLToMarkdown;
 
+use League\HTMLToMarkdown\Converter\CodeConverter;
 use League\HTMLToMarkdown\Converter\ConverterInterface;
 use League\HTMLToMarkdown\Converter\DefaultConverter;
 use League\HTMLToMarkdown\Converter\DivConverter;
+use League\HTMLToMarkdown\Converter\HardBreakConverter;
+use League\HTMLToMarkdown\Converter\HorizontalRuleConverter;
+use League\HTMLToMarkdown\Converter\ImageConverter;
 use League\HTMLToMarkdown\Converter\LinkConverter;
+use League\HTMLToMarkdown\Converter\PreformattedConverter;
+use League\HTMLToMarkdown\Converter\TableConverter;
 
 /**
  * A helper class to convert HTML to Markdown.
@@ -23,6 +29,18 @@ class HtmlConverter implements HtmlConverterInterface
 {
     private const ENCODING_HINT = '<?xml encoding="UTF-8">';
 
+    /**
+     * An option of libxml which PHP has no constant for
+     */
+    private const HTML_PARSE_IGNORE_ENC = 1 << 21;
+
+    /**
+     * The code of an error of libxml which PHP has no constant for
+     */
+    private const XML_I18N_CONV_FAILED = 6003;
+
+    private const EMPHASIS = ['b', 'strong', 'i', 'em'];
+
     /** @var Environment */
     protected $environment;
 
@@ -34,6 +52,13 @@ class HtmlConverter implements HtmlConverterInterface
      * @var bool
      */
     private $isAfterRawHtml = false;
+
+    /**
+     * Whether raw HTML has been output inside of the parent of the element being converted, at any depth
+     *
+     * @var bool
+     */
+    private $hasOutputRawHtml = false;
 
     /**
      * Whether the element being converted is inside of a table which gets converted without any HTML being kept in it.
@@ -76,6 +101,13 @@ class HtmlConverter implements HtmlConverterInterface
      * @var bool|null
      */
     private $outputStartsWithLink;
+
+    /**
+     * Whether the last element converted has a blank line after something else in it, which trimming what it's in would keep
+     *
+     * @var bool
+     */
+    private $outputHasInnerBlankLine = false;
 
     /**
      * Set where the output for the element converted last starts with a `!` before a link, with only whitespace and
@@ -165,18 +197,29 @@ class HtmlConverter implements HtmlConverterInterface
         $wasInsideInlineMarkdown = $this->isInsideInlineMarkdown;
         $hadOutputBlock          = $this->hasOutputBlock;
         $followedOtherContent    = $this->followsOtherListContent;
+        $previousPre             = PreformattedCode::getContext($this->getConfig());
         $wasLeftAsItIs           = $this->getConfig()->getOption(LineStart::IS_LEFT_AS_IT_IS);
+        $wasInsideCleanTable     = $this->isInsideCleanTable;
+        $wasAfterRawHtml         = $this->isAfterRawHtml;
+        $hadOutputRawHtml        = $this->hasOutputRawHtml;
+        $mightNotBeParsed        = $this->getConfig()->getOption(RawHtml::MIGHT_NOT_BE_PARSED);
+        $keptAllCodeAsHtml       = $this->getConfig()->getOption(RawHtml::KEEPS_ALL_CODE_AS_HTML);
 
         $this->isAfterRawHtml          = false;
         $this->isInsideCleanTable      = false;
         $this->isInsideInlineMarkdown  = false;
         $this->followsOtherListContent = false;
         $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, null);
+        $this->getConfig()->setOption(PreformattedCode::CONTEXT, null);
 
         $flattensTableCells = ! $this->environment->getConverterByTag('td') instanceof DefaultConverter;
         $this->getConfig()->setOption(RawHtml::FLATTENS_TABLE_CELLS, $flattensTableCells);
-        $this->getConfig()->setOption(RawHtml::KEEPS_ALL_CODE_AS_HTML, $flattensTableCells && $this->hasMalformedTable($document));
+        $this->getConfig()->setOption(RawHtml::KEEPS_ALL_CODE_AS_HTML, $this->lacksBlockConverters() || ($flattensTableCells && $this->hasMalformedTable($document)));
 
+        $tableConverter = $this->environment->getConverterByTag('table');
+        $tableState     = $tableConverter instanceof TableConverter ? $tableConverter->swapState() : null;
+
+        $texts       = Element::swapTexts();
         $rootElement = new Element($root);
         try {
             $this->convertChildren($rootElement);
@@ -184,7 +227,18 @@ class HtmlConverter implements HtmlConverterInterface
             $this->isInsideInlineMarkdown  = $wasInsideInlineMarkdown;
             $this->hasOutputBlock          = $hadOutputBlock;
             $this->followsOtherListContent = $followedOtherContent;
+            $this->isInsideCleanTable      = $wasInsideCleanTable;
+            $this->isAfterRawHtml          = $wasAfterRawHtml || $this->isAfterRawHtml;
+            $this->hasOutputRawHtml        = $hadOutputRawHtml;
             $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, $wasLeftAsItIs);
+            $this->getConfig()->setOption(PreformattedCode::CONTEXT, $previousPre);
+            $this->getConfig()->setOption(RawHtml::MIGHT_NOT_BE_PARSED, $mightNotBeParsed);
+            $this->getConfig()->setOption(RawHtml::KEEPS_ALL_CODE_AS_HTML, $keptAllCodeAsHtml);
+            if ($tableConverter instanceof TableConverter && $tableState !== null) {
+                $tableConverter->swapState($tableState);
+            }
+
+            Element::swapTexts($texts);
         }
 
         // Store the now-modified DOMDocument as a string
@@ -195,6 +249,24 @@ class HtmlConverter implements HtmlConverterInterface
         }
 
         return $this->sanitize($markdown);
+    }
+
+    /**
+     * Whether blocks could be output without what the other converters rely on: a list item's Markdown inside of a list
+     * kept as HTML, or text on a line of its own which nothing has escaped or put a marker before
+     */
+    private function lacksBlockConverters(): bool
+    {
+        $isMissing = function (string $tag): bool {
+            return $this->environment->getConverterByTag($tag) instanceof DefaultConverter;
+        };
+
+        if (! $isMissing('li') && ($isMissing('ul') || $isMissing('ol'))) {
+            return true;
+        }
+
+        return (bool) $this->getConfig()->getOption('strip_tags', false)
+            && \array_filter(['blockquote', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'p'], $isMissing) !== [];
     }
 
     private function createDOMDocument(string $html): \DOMDocument
@@ -210,7 +282,7 @@ class HtmlConverter implements HtmlConverterInterface
 
         try {
             // Without this, libxml decodes the input as Latin-1 (from http://bit.ly/pVDyCt)
-            $document->loadHTML(self::ENCODING_HINT . $html);
+            $this->loadHtml($document, $html);
             $document->encoding = 'UTF-8';
 
             $this->removeEncodingHint($document);
@@ -226,6 +298,143 @@ class HtmlConverter implements HtmlConverterInterface
         }
 
         return $document;
+    }
+
+    private function loadHtml(\DOMDocument $document, string $html): void
+    {
+        $candidates = [$html];
+        if (\preg_match('//u', $html) !== 1) {
+            // Any other encoding which is declared might be supported, but only applies to what comes after that
+            \preg_match_all('/<meta\s[^<]*?charset/i', $html, $matches, PREG_OFFSET_CAPTURE);
+            $offsets    = \array_column($matches[0], 1);
+            $candidates = $offsets === [] ? [] : [$html];
+            // Not everything which looks like a declaration is one, such as in a comment
+            foreach (\array_unique([\reset($offsets), \end($offsets)]) as $offset) {
+                if ($offset !== false) {
+                    $candidates[] = $this->replaceInvalidUtf8(\substr($html, 0, $offset)) . \substr($html, $offset);
+                }
+            }
+
+            $candidates[] = $this->replaceInvalidUtf8($html);
+        }
+
+        foreach ($candidates as $i => $candidate) {
+            $this->parseHtml($document, $candidate);
+            // Some that browsers don't support, such as UTF-7, can turn harmless text into tags. Checking the declarations
+            // themselves could miss one, as they can be written in many ways.
+            if (! Encodings::isDecodedAsInBrowsers($document->encoding, $candidate) || $this->failsToDecode($document->encoding, $candidate)) {
+                // Older versions of libxml could end a comment at any control characters which it would have decoded
+                $html = \preg_replace('/[\x01-\x08\x0B\x0E-\x1F]/', "\u{FFFD}", $this->replaceInvalidUtf8($html));
+                \assert($html !== null);
+                $this->parseHtml($document, $html, true);
+
+                return;
+            }
+
+            // Newer versions of libxml ignore the declaration, and replace anything invalid or leave out everything after it
+            $isTakenForUtf8 = $document->encoding === 'UTF-8' && \preg_match('//u', $candidate) !== 1;
+            if ($i === \count($candidates) - 1 || (! $isTakenForUtf8 && ! $this->hasInvalidUtf8($document))) {
+                return;
+            }
+        }
+    }
+
+    private function parseHtml(\DOMDocument $document, string $html, bool $ignoresDeclaredEncoding = false): void
+    {
+        $options = 0;
+
+        // Valid UTF-8 could only be garbled or cut off by a declaration of anything else, which older versions of libxml
+        // would otherwise go by. Some encodings only use ASCII though, such as ISO-2022-JP.
+        if ($ignoresDeclaredEncoding || \preg_match('/[^\x00-\x7F]/u', $html) === 1) {
+            // Before 2.9.5, passing any option turns off this one, which is on by default there
+            $options = self::HTML_PARSE_IGNORE_ENC | (\LIBXML_VERSION < 20905 ? \LIBXML_NOBLANKS : 0);
+        }
+
+        $document->loadHTML(self::ENCODING_HINT . $html, $options);
+    }
+
+    /**
+     * With some encodings, older versions of libxml leave out everything they had yet to parse when a byte isn't valid,
+     * such as the start of an attribute's value or comment, whose contents would then be taken for tags
+     */
+    private function failsToDecode(?string $encoding, string $html): bool
+    {
+        // Anything else is the same in all of the encodings which browsers support
+        if ($encoding === null || \strtoupper($encoding) === 'UTF-8' || \preg_match('/[\x1B\x80-\xFF]/', $html) !== 1) {
+            return false;
+        }
+
+        // The errors might not be suppressed, or could include some from before, so this is done separately
+        $previousLibxmlErrorState = \libxml_use_internal_errors(true);
+        $previousErrors           = \count(\libxml_get_errors());
+        try {
+            $this->parseHtml(new \DOMDocument(), $html);
+            foreach (\array_slice(\libxml_get_errors(), $previousErrors) as $error) {
+                if ($error->code === self::XML_I18N_CONV_FAILED) {
+                    return true;
+                }
+            }
+        } finally {
+            \libxml_use_internal_errors($previousLibxmlErrorState);
+        }
+
+        return false;
+    }
+
+    /**
+     * Older versions of libxml let some invalid bytes through, such as before an encoding is declared. One could take the
+     * end of a code span with it once the output is decoded, or cut off the rest.
+     */
+    private function hasInvalidUtf8(\DOMDocument $document): bool
+    {
+        $node = $document->firstChild;
+        while ($node !== null) {
+            if (! $node instanceof \DOMElement) {
+                $values = [$node->nodeValue];
+            } else {
+                $values = [$node->nodeName];
+                foreach ($node->attributes as $attribute) {
+                    /** @psalm-suppress RedundantCondition */
+                    \assert($attribute instanceof \DOMAttr);
+                    $values[] = $attribute->nodeName;
+                    $values[] = $attribute->nodeValue;
+                }
+            }
+
+            foreach ($values as $value) {
+                if (\preg_match('//u', $value ?? '') !== 1) {
+                    return true;
+                }
+            }
+
+            $next = $node->firstChild;
+            while ($next === null && $node !== null) {
+                $next = $node->nextSibling;
+                $node = $node->parentNode;
+            }
+
+            $node = $next;
+        }
+
+        return false;
+    }
+
+    /**
+     * Takes each byte which isn't part of a valid character for Latin-1, as older versions of libxml do for most of them
+     */
+    private function replaceInvalidUtf8(string $html): string
+    {
+        $valid = '[\x00-\x7F]++|[\xC2-\xDF][\x80-\xBF]|\xE0[\xA0-\xBF][\x80-\xBF]|[\xE1-\xEC\xEE\xEF][\x80-\xBF]{2}|\xED[\x80-\x9F][\x80-\xBF]'
+            . '|\xF0[\x90-\xBF][\x80-\xBF]{2}|[\xF1-\xF3][\x80-\xBF]{3}|\xF4[\x80-\x8F][\x80-\xBF]{2}';
+
+        $html = \preg_replace_callback('/(?:' . $valid . ')(*SKIP)(*FAIL)|[\x80-\xFF]/', static function (array $matches): string {
+            $byte = \ord($matches[0]);
+
+            return \chr(0xC0 | $byte >> 6) . \chr(0x80 | $byte & 0x3F);
+        }, $html);
+        \assert($html !== null);
+
+        return $html;
     }
 
     /**
@@ -395,10 +604,11 @@ class HtmlConverter implements HtmlConverterInterface
      * Finds children of each node and convert those to #text nodes containing their Markdown equivalent,
      * starting with the innermost element and working up to the outermost element.
      */
-    private function convertChildren(ElementInterface $element): void
+    private function convertChildren(ElementInterface $element, ?PreformattedCode $preContext = null): void
     {
-        $this->outputStartsWithLink   = null;
-        $this->leadingExclamationMark = null;
+        $this->outputStartsWithLink    = null;
+        $this->leadingExclamationMark  = null;
+        $this->outputHasInnerBlankLine = false;
 
         // A pre-converter can take one out of the document, such as by merging it into another
         if (! $element->hasParent()) {
@@ -408,23 +618,32 @@ class HtmlConverter implements HtmlConverterInterface
         // Whatever is left as it is below doesn't start with a link either
         $this->outputStartsWithLink = false;
 
-        // Don't convert HTML code inside <code> and <pre> blocks to Markdown - that should stay as HTML
-        // except if the current node is a code tag, which needs to be converted by the CodeConverter.
-        if ($element->isDescendantOf(['pre', 'code']) && $element->getTagName() !== 'code') {
-            return;
-        }
+        // Read highlighted code from the original DOM. Keep explicit removals and custom code converters.
+        if ($element->isDescendantOf(['pre', 'code'])) {
+            // The outermost code takes the text of any code inside of it, which would otherwise be escaped again at each level
+            if (CodeText::getTagName($element) !== 'code' || $element->isDescendantOf('code')) {
+                return;
+            }
 
-        // Code kept as HTML takes the text of any code inside of it as it is.
-        // Anything else inside of code returned above, so only code itself can still be inside of code.
-        if ($element->getTagName() === 'code' && $element->isDescendantOf('code') && ! $element->isDescendantOf('pre') && $this->isWhereMarkdownMightNotBeParsed($element)) {
-            return;
+            if ($preContext === null && $this->usesDefaultCodeConversion()) {
+                return;
+            }
         }
 
         // Give converter a chance to inspect/modify the DOM before children are converted
         $tag       = $element->getTagName();
         $converter = $this->environment->getConverterByTag($tag);
+        if ($element instanceof Element && $this->ignoresChildren($converter) && $this->isBundled($converter)) {
+            // They could otherwise change how what comes next is converted, such as by ending a block of raw HTML
+            $element->removeChildren();
+        }
+
         if ($converter instanceof PreConverterInterface) {
+            // It could convert other HTML with this same instance
+            $mightNotBeParsed = $this->getConfig()->getOption(RawHtml::MIGHT_NOT_BE_PARSED);
+            $this->getConfig()->setOption(RawHtml::MIGHT_NOT_BE_PARSED, $this->isWhereMarkdownMightNotBeParsed($element));
             $converter->preConvert($element);
+            $this->getConfig()->setOption(RawHtml::MIGHT_NOT_BE_PARSED, $mightNotBeParsed);
         }
 
         $wasAfterRawHtml = $this->isAfterRawHtml;
@@ -441,6 +660,9 @@ class HtmlConverter implements HtmlConverterInterface
 
         $startsInRawHtml = $this->isAfterRawHtml;
 
+        $hadOutputRawHtml       = $this->hasOutputRawHtml;
+        $this->hasOutputRawHtml = false;
+
         $isCleanTable = $tag === 'table' && $this->isCleanTable($element, $converter);
         if ($isCleanTable) {
             $this->isInsideCleanTable = true;
@@ -454,10 +676,31 @@ class HtmlConverter implements HtmlConverterInterface
         $followsOtherListContent       = $this->followsOtherListContent;
         $this->hasOutputBlock          = false;
         $this->followsOtherListContent = false;
-        if ($element->hasChildren()) {
+        // Nothing in a removed element is output, and each part of it could otherwise look at everything output before it
+        if ($element->hasChildren() && ! $this->isRemoved($tag)) {
+            // Any other converter could trim the blank lines which would end the raw HTML before its contents.
+            // One which extends the converter for a <div> usually keeps them, as that one does.
+            $mightNotBeParsed = $this->getConfig()->getOption(RawHtml::MIGHT_NOT_BE_PARSED);
+            $mightBeTrimmed   = $startsInRawHtml && ! $this->isBundled($converter) && ! $converter instanceof DivConverter;
+            if ($mightBeTrimmed) {
+                $this->getConfig()->setOption(RawHtml::MIGHT_NOT_BE_PARSED, true);
+            }
+
             $this->isInsideInlineMarkdown = $isInsideInlineMarkdown || RawHtml::putsContentsInline($element, $this->getConfig()->getOption(RawHtml::FLATTENS_TABLE_CELLS) === true, $followsOtherListContent);
-            foreach ($element->getChildren() as $child) {
-                $this->convertChildren($child);
+            $children                     = $element->getChildren();
+
+            // Custom converters expect a code child to be converted first. Decide once,
+            // before an earlier sibling can disappear or be replaced with text.
+            if ($tag === 'pre' && (\get_class($converter) !== PreformattedConverter::class || ! $this->usesDefaultCodeConversion())) {
+                $preContext = new PreformattedCode($children, $this->getConfig());
+            }
+
+            foreach ($children as $child) {
+                $this->convertChildren($child, $tag === 'pre' ? $preContext : null);
+                if ($mightBeTrimmed && $this->outputHasInnerBlankLine) {
+                    $this->getConfig()->setOption(RawHtml::MIGHT_NOT_BE_PARSED, $mightNotBeParsed);
+                }
+
                 if ($childStartsWithLink === null) {
                     $childStartsWithLink = $this->outputStartsWithLink;
                 }
@@ -467,6 +710,7 @@ class HtmlConverter implements HtmlConverterInterface
             }
 
             $this->isInsideInlineMarkdown = $isInsideInlineMarkdown;
+            $this->getConfig()->setOption(RawHtml::MIGHT_NOT_BE_PARSED, $mightNotBeParsed);
         }
 
         $this->followsOtherListContent = $followsOtherListContent;
@@ -482,10 +726,19 @@ class HtmlConverter implements HtmlConverterInterface
 
         // Now that child nodes have been converted, convert the original node.
         // Whatever converter it has, inline code can't be left as Markdown where that might not get parsed.
-        if ($tag === 'code' && ! $element->isDescendantOf('pre') && $this->isWhereMarkdownMightNotBeParsed($element)) {
-            $markdown = $this->isRemoved($tag) ? '' : RawHtml::fromCode(RawHtml::getCode($element));
+        // Without one, it isn't converted to Markdown.
+        if ($tag === 'code' && ! $converter instanceof DefaultConverter && ! $element->isDescendantOf('pre') && $this->isWhereMarkdownMightNotBeParsed($element)) {
+            $markdown = $this->isRemoved($tag) ? '' : RawHtml::fromCode(CodeText::inline($element, $this->getConfig()));
         } else {
+            if ($preContext !== null) {
+                $this->getConfig()->setOption(PreformattedCode::CONTEXT, $preContext);
+            }
+
             $this->getConfig()->setOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN, $isInsideInlineMarkdown);
+            // Already set when a converter is converting other HTML with this same instance, to use in its own output.
+            // Tags in code aren't raw HTML, so only what came before a <pre> matters to it.
+            $mightNotBeParsed = $this->getConfig()->getOption(RawHtml::MIGHT_NOT_BE_PARSED);
+            $this->getConfig()->setOption(RawHtml::MIGHT_NOT_BE_PARSED, $mightNotBeParsed === true || $startsInRawHtml || ($tag[0] !== '#' && $this->isWhereMarkdownMightNotBeParsed($element, $tag === 'pre' ? false : null)));
             if ($isLeftAsItIs) {
                 $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, true);
             }
@@ -493,11 +746,21 @@ class HtmlConverter implements HtmlConverterInterface
             try {
                 $markdown = $this->convertToMarkdown($element);
             } finally {
+                if ($preContext !== null) {
+                    $this->getConfig()->setOption(PreformattedCode::CONTEXT, null);
+                }
+
                 $this->getConfig()->setOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN, null);
+                $this->getConfig()->setOption(RawHtml::MIGHT_NOT_BE_PARSED, $mightNotBeParsed);
                 if ($isLeftAsItIs) {
                     $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, null);
                 }
             }
+        }
+
+        // This doesn't depend on which converter the emphasis has, as breaks inside of it are kept either way
+        if ($element instanceof Element && \in_array($tag, self::EMPHASIS, true)) {
+            $markdown = $this->withoutLoneBreaks($element, $markdown);
         }
 
         // Text is by far the most common node, so it's ruled out before the tag is looked up
@@ -514,13 +777,13 @@ class HtmlConverter implements HtmlConverterInterface
             $this->isAfterRawHtml = true;
         }
 
-        // Nothing inside of a removed element was output at all
-        if ($this->isRemoved($tag)) {
+        // Nothing inside of a removed element was output at all, and one can also be left out for what it contains
+        if ($this->isRemoved($tag) || ($startsHtmlBlock && $markdown === '')) {
             $this->isAfterRawHtml = $wasAfterRawHtml;
         }
 
         // After a paragraph, only a number of 1 with something after it can start a list
-        if ($leadingBlankLine === '' && $tag === 'ol' && ! $isInsideInlineMarkdown && ! $converter instanceof DefaultConverter && \preg_match('~^\s*+1\. \S~', $markdown) !== 1) {
+        if ($leadingBlankLine === '' && $tag === 'ol' && ! $isInsideInlineMarkdown && ! $converter instanceof DefaultConverter && \preg_match('~^\s*+1\. {1,2}\S~', $markdown) !== 1) {
             $leadingBlankLine = $this->getMissingBlankLine($element);
             if ($leadingBlankLine !== '' && \strpos($markdown, "\n") === 0) {
                 // The first item of a nested list already ends the line before it
@@ -539,13 +802,29 @@ class HtmlConverter implements HtmlConverterInterface
             }
         }
 
+        // Text is escaped on its own, and is by far the most common node
+        if ($tag !== '#text' && $this->needsSeparator($element, $markdown)) {
+            $markdown = ' ' . $markdown;
+        }
+
+        // List items trim the blank line which ended the raw HTML, and any converter which isn't bundled might.
+        // Where there was raw HTML in them, only one after the last tag counts.
+        $containsRawHtml = $this->hasOutputRawHtml;
+        if (! $this->isAfterRawHtml && ($wasAfterRawHtml || $containsRawHtml) && ($tag === 'li' || ! $this->isBundled($converter))) {
+            $start                = $containsRawHtml ? (int) \strrpos($markdown, '<') : 0;
+            $this->isAfterRawHtml = \strpos($markdown, "\n\n", $start) === false;
+        }
+
+        $this->hasOutputRawHtml = $hadOutputRawHtml || $containsRawHtml || $this->isAfterRawHtml;
+
         // A `!` right before a link would make an image out of it. This is checked here rather than for the link
         // itself, since only now is it known whether anything output around the link separates the two.
-        // A `[` from anything else, such as text left as it is, was never escaped either.
-        $isLink         = $converter instanceof LinkConverter && $element->getAttribute('href') !== '';
-        $startsWithLink = $markdown !== '' && $markdown[0] === '[' && ($isLink || $childStartsWithLink === true);
-        if ($startsWithLink && $element instanceof Element && ! $this->isWhereMarkdownMightNotBeParsed($element, $wasAfterRawHtml)) {
-            $exclamationMark = $element->escapePrecedingExclamationMark();
+        // A `[` in text is escaped on its own. One at the start of a table can be from a caption, which is only output there.
+        // One at the start of a stripped link can be from a link inside of it, if there was whitespace before that.
+        $isLink         = $converter instanceof LinkConverter;
+        $startsWithLink = $markdown !== '' && $markdown[0] === '[' && ($isLink || $childStartsWithLink === true || $converter instanceof TableConverter);
+        if ($startsWithLink && $element instanceof Element) {
+            $exclamationMark = $element->escapePrecedingExclamationMark($this->isWhereMarkdownMightNotBeParsed($element, $wasAfterRawHtml));
         } elseif ($exclamationMark !== null && $element instanceof Element) {
             [$markdown, $exclamationMark] = $this->escapeLeadingExclamationMark($element, $markdown, $exclamationMark);
         }
@@ -555,8 +834,45 @@ class HtmlConverter implements HtmlConverterInterface
         // Replace the old $node e.g. '<h3>Title</h3>' with the new $markdown_node e.g. '### Title'
         $element->setFinalMarkdown($markdown);
 
-        $this->outputStartsWithLink   = $markdown === '' ? null : $startsWithLink;
-        $this->leadingExclamationMark = $exclamationMark;
+        $this->outputStartsWithLink    = $markdown === '' ? null : $startsWithLink;
+        $this->leadingExclamationMark  = $exclamationMark;
+        $this->outputHasInnerBlankLine = \strpos(\ltrim($markdown), "\n\n") !== false;
+    }
+
+    /**
+     * Whether a backtick or backslash output before the element would merge with or escape the start of its code or HTML
+     *
+     * Converters already keep code and comments apart from those, but anything around them could have trimmed that away
+     * again. For tags kept as HTML, this is the only check.
+     */
+    private function needsSeparator(ElementInterface $element, string $markdown): bool
+    {
+        // Inside of a <pre>, a space would change the code
+        if (\preg_match('~^\\\\*+(?:`|<(?!br>))~', $markdown) !== 1 || $element->isDescendantOf('pre')) {
+            return false;
+        }
+
+        return $markdown[0] === '`' ? PrecedingMarkdown::endsInDelimiterHazard($element) : PrecedingMarkdown::endsInEscape($element);
+    }
+
+    /**
+     * A break kept as HTML would start an HTML block if it ended up on a line of its own, such as between two lists,
+     * and nothing up to the next blank line would be parsed as Markdown. Whether it does is only known once everything
+     * inside of the emphasis has been converted. The same goes for one after nothing but the marker of a list item or
+     * other block, which there are many kinds of in different parsers, so any text with a space after it could be one.
+     */
+    private function withoutLoneBreaks(Element $element, string $markdown): string
+    {
+        if (\strpos($markdown, '<br>') === false || $element->getLevelsInside(self::EMPHASIS) > 0) {
+            return $markdown;
+        }
+
+        // Some parsers allow any whitespace after it, going by what `\s` matches in JavaScript or Python. Control
+        // characters count as well, since older versions of libxml leave most of them out of the final output.
+        $pattern = '~(*ANYCRLF)^[^<\r\n]*+(?<![^\s\x00-\x1F>\x{FEFF}])\K<br>(?=[\h\x00-\x09\x0B\x0C\x0E-\x1F\x{85}\x{2028}\x{2029}\x{FEFF}]*+(?:[\r\n]|\z))~mu';
+
+        // It can't be matched against invalid UTF-8, which another converter could have output
+        return \preg_replace($pattern, '', $markdown) ?? \str_replace('<br>', '', $markdown);
     }
 
     /**
@@ -615,6 +931,21 @@ class HtmlConverter implements HtmlConverterInterface
         return $converter->convert($element);
     }
 
+    /**
+     * These have no children in HTML, but older versions of libxml leave out the prefix of a tag such as `<x:br>`,
+     * which can have some
+     */
+    private function ignoresChildren(ConverterInterface $converter): bool
+    {
+        return $converter instanceof HardBreakConverter || $converter instanceof HorizontalRuleConverter || $converter instanceof ImageConverter;
+    }
+
+    private function isBundled(ConverterInterface $converter): bool
+    {
+        // An anonymous class is named after the interface it implements, or the class it extends, followed by an `@`
+        return \preg_match('~^' . \preg_quote(__NAMESPACE__, '~') . '\\\\Converter\\\\\w++\z~', \get_class($converter)) === 1;
+    }
+
     private function isRemoved(string $tag): bool
     {
         $tagsToRemove = Coerce::toString($this->getConfig()->getOption('remove_nodes') ?? '');
@@ -635,8 +966,9 @@ class HtmlConverter implements HtmlConverterInterface
         $other      = $this->getConfig()->getOption('preserve_comments') ? 'node()[self::processing-instruction() or self::comment()]' : 'processing-instruction()';
 
         $paths = [
-            '//table//table',
-            '//tr[not(ancestor::table)]',
+            // `//table//table` would go through the contents of each table again for every table around it
+            '//table[ancestor::table]',
+            '//tr[not(parent::table or parent::thead or parent::tbody or parent::tfoot)]',
             '//td[not(parent::tr)]',
             '//th[not(parent::tr)]',
             '//col[not(ancestor::table)]',
@@ -650,11 +982,15 @@ class HtmlConverter implements HtmlConverterInterface
             '//tbody/*[' . $notRow . ']',
             '//tfoot/*[' . $notRow . ']',
             '//tr/*[not(self::td or self::th)]',
+            '//colgroup/*[not(self::col)]',
+            '//col/*',
             '//table/' . $other,
             '//thead/' . $other,
             '//tbody/' . $other,
             '//tfoot/' . $other,
             '//tr/' . $other,
+            '//colgroup/' . $other,
+            '//col/' . $other,
         ];
 
         // Unlike a query, counting doesn't put the nodes in document order, which can take time
@@ -679,9 +1015,21 @@ class HtmlConverter implements HtmlConverterInterface
             return true;
         }
 
+        // Set for everything which a converter from elsewhere has inside of raw HTML, or converts with this same instance
+        if ($this->getConfig()->getOption(RawHtml::MIGHT_NOT_BE_PARSED) === true) {
+            return true;
+        }
+
         return $this->getConfig()->getOption(RawHtml::FLATTENS_TABLE_CELLS) === true
             && RawHtml::isInsideTable($element)
             && ! $this->isInsideCleanTable;
+    }
+
+    private function usesDefaultCodeConversion(): bool
+    {
+        return \get_class($this->environment->getConverterByTag('code')) === CodeConverter::class
+            // A subclass can convert code itself
+            && (new \ReflectionMethod($this, 'convertToMarkdown'))->getDeclaringClass()->getName() === self::class;
     }
 
     /**
@@ -727,7 +1075,7 @@ class HtmlConverter implements HtmlConverterInterface
     private function isKeptAsHtml(ElementInterface $element, ConverterInterface $converter): bool
     {
         $tag = $element->getTagName();
-        if ($tag[0] === '#' || $this->isRemoved($tag)) {
+        if (! RawHtml::isValidTagName($tag) || $this->isRemoved($tag)) {
             return false;
         }
 
@@ -780,6 +1128,11 @@ class HtmlConverter implements HtmlConverterInterface
 
         foreach ($element->getChildren() as $child) {
             if ($child->isText()) {
+                // Other text has its line breaks collapsed
+                if ($this->environment->getConverterByTag('#text') instanceof DefaultConverter && \strpbrk($child->getValue(), "\r\n") !== false) {
+                    return true;
+                }
+
                 continue;
             }
 
@@ -984,7 +1337,19 @@ class HtmlConverter implements HtmlConverterInterface
             }
         }
 
-        return \trim($markdown, "\n\r\0\x0B");
+        $markdown = \trim($markdown, "\n\r\0\x0B");
+
+        // Everything up to another one of these would be taken for front matter, and left out along with the start of any
+        // code block which that one is inside of. Some parsers ignore a byte order mark before the first, and take any of
+        // these bytes for a line break before the other, even as part of a character such as `Å`.
+        if (
+            \preg_match('/^(\xEF\xBB\xBF)?+---[ \t]*+\n/', $markdown, $matches) === 1
+            && \preg_match('/[\n\r\x0B\f\x85](?:---|\.\.\.)/', $markdown, $unused, 0, \strlen($matches[0]) - 1) === 1
+        ) {
+            return \substr_replace($markdown, '***', \strlen($matches[1] ?? ''), 3);
+        }
+
+        return $markdown;
     }
 
     /**

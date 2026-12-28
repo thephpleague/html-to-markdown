@@ -18,6 +18,19 @@ class Element implements ElementInterface
     /** @var SiblingPositionCache|null */
     private $siblingPositions;
 
+    private const MAX_TEXTS = 200;
+
+    /**
+     * Text nodes looked at recently, and the ends of their values, as many elements can come after the same ones and
+     * getting a value copies all of it. They're grouped by parent, and only kept until that's converted as well.
+     *
+     * @var array<int, array{\DOMNode, array<int, array{\DOMNode, string}>}>
+     */
+    private static $texts = [];
+
+    /** @var int */
+    private static $textCount = 0;
+
     private const BLOCKS = [
         'blockquote' => true,
         'body' => true,
@@ -68,6 +81,20 @@ class Element implements ElementInterface
         return $this->node->nodeValue ?? '';
     }
 
+    /**
+     * @internal
+     *
+     * A processing instruction's value alone would lose the opening target, e.g. <?php.
+     */
+    public function getProcessingInstruction(): ?string
+    {
+        if ($this->node->nodeType !== XML_PI_NODE || $this->node->ownerDocument === null) {
+            return null;
+        }
+
+        return (string) $this->node->ownerDocument->saveHTML($this->node);
+    }
+
     public function hasParent(): bool
     {
         return $this->node->parentNode !== null;
@@ -95,12 +122,75 @@ class Element implements ElementInterface
      */
     public function getPrecedingSiblingValues(): iterable
     {
+        $parent = $this->node->parentNode;
+        if ($parent === null) {
+            return;
+        }
+
         for ($sibling = $this->node->previousSibling; $sibling !== null; $sibling = $sibling->previousSibling) {
             // Anything else was never converted, such as the declarations before the root element
             if ($sibling->nodeType === XML_TEXT_NODE) {
-                yield $sibling->textContent;
+                yield self::getEndOfText($sibling, $parent);
             }
         }
+    }
+
+    private static function getEndOfText(\DOMNode $node, \DOMNode $parent): string
+    {
+        // These can't be reused by other nodes while these are remembered
+        $parentId = \spl_object_id($parent);
+        $id       = \spl_object_id($node);
+        if (isset(self::$texts[$parentId][1][$id])) {
+            return self::$texts[$parentId][1][$id][1];
+        }
+
+        $text = $node->textContent;
+        if ($text === '') {
+            return '';
+        }
+
+        if (self::$textCount >= self::MAX_TEXTS) {
+            self::swapTexts();
+        }
+
+        $text = PrecedingMarkdown::shorten($text);
+        if (! isset(self::$texts[$parentId])) {
+            self::$texts[$parentId] = [$parent, []];
+        }
+
+        self::$texts[$parentId][1][$id] = [$node, $text];
+        self::$textCount++;
+
+        return $text;
+    }
+
+    /**
+     * Replaces what is remembered, so that a conversion inside of another one doesn't make that one start over
+     *
+     * @internal
+     *
+     * @param array{array<int, array{\DOMNode, array<int, array{\DOMNode, string}>}>, int} $state
+     *
+     * @return array{array<int, array{\DOMNode, array<int, array{\DOMNode, string}>}>, int} The previous state
+     */
+    public static function swapTexts(array $state = [[], 0]): array
+    {
+        $previous = [self::$texts, self::$textCount];
+
+        [self::$texts, self::$textCount] = $state;
+
+        return $previous;
+    }
+
+    private static function forgetTextsIn(\DOMNode $parent): void
+    {
+        $id = \spl_object_id($parent);
+        if (! isset(self::$texts[$id])) {
+            return;
+        }
+
+        self::$textCount -= \count(self::$texts[$id][1]);
+        unset(self::$texts[$id]);
     }
 
     /**
@@ -108,10 +198,12 @@ class Element implements ElementInterface
      *
      * @internal
      *
+     * @param bool $mightNotBeParsed Whether this might be where Markdown isn't parsed, so that a backslash could show
+     *
      * @return array{int, bool}|null Set where nothing but whitespace and then backslashes was output before the `!`, so that
      *                               any before the parent may count as well: how many there are now, and whether one was added
      */
-    public function escapePrecedingExclamationMark(): ?array
+    public function escapePrecedingExclamationMark(bool $mightNotBeParsed): ?array
     {
         for ($sibling = $this->node->previousSibling; $sibling !== null && $sibling->nodeType === XML_TEXT_NODE; $sibling = $sibling->previousSibling) {
             $markdown = $sibling->textContent;
@@ -128,7 +220,14 @@ class Element implements ElementInterface
 
             $isAdded = $backslashes % 2 === 0;
             if ($isAdded) {
-                $sibling->nodeValue = $markdown . '\\!';
+                $sibling->nodeValue = $markdown . ($mightNotBeParsed ? '&#33;' : '\\!');
+                if ($this->node->parentNode !== null) {
+                    self::forgetTextsIn($this->node->parentNode);
+                }
+            }
+
+            if ($mightNotBeParsed) {
+                return null;
             }
 
             return $isAtStart ? [$backslashes + (int) $isAdded, $isAdded] : null;
@@ -189,6 +288,16 @@ class Element implements ElementInterface
     public function appendElement(self $element): void
     {
         $this->node->appendChild($element->node);
+    }
+
+    /**
+     * @internal
+     */
+    public function removeChildren(): void
+    {
+        while ($this->node->firstChild !== null) {
+            $this->node->removeChild($this->node->firstChild);
+        }
     }
 
     /**
@@ -321,6 +430,9 @@ class Element implements ElementInterface
 
         $markdownNode = $this->node->ownerDocument->createTextNode($markdown);
         $this->node->parentNode->insertBefore($markdownNode, $this->node);
+
+        // Nothing inside of it can be looked at from here on
+        self::forgetTextsIn($this->node);
 
         $this->detach();
     }

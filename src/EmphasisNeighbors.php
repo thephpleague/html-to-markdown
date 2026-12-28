@@ -187,7 +187,7 @@ final class EmphasisNeighbors
             return ' ';
         }
 
-        if ($tag === 'code' && self::isEmptyCode($element)) {
+        if ($tag === 'code' && CodeText::inline($element, $this->config) === '') {
             return null;
         }
 
@@ -204,19 +204,6 @@ final class EmphasisNeighbors
 
         // Emphasis has no delimiters without any content, and they go after any whitespace it starts with
         return $inner === null || $own === null || \preg_match('~^\s~u', $inner) === 1 ? $inner : $own;
-    }
-
-    /**
-     * Whether a code span has no output, which it has with anything other than line breaks, comments and nested code
-     */
-    private static function isEmptyCode(ElementInterface $code): bool
-    {
-        // Most have text in them, which is cheaper to look for than writing all of it out
-        if (\trim($code->getValue(), "\r\n") !== '') {
-            return false;
-        }
-
-        return \trim(RawHtml::getCode($code), "\r\n") === '';
     }
 
     /**
@@ -241,7 +228,7 @@ final class EmphasisNeighbors
             return '[';
         }
 
-        // Anything else is kept as HTML, as this isn't used along with strip_tags
-        return '<';
+        // Anything else is kept as HTML if it can be, as this isn't used along with strip_tags
+        return RawHtml::isValidTagName($tag) ? '<' : null;
     }
 }

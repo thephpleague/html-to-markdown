@@ -94,6 +94,8 @@ class TableConverter implements ConverterInterface, PreConverterInterface, Confi
 
                 $value  = \str_replace("\n", ' ', $value);
                 $escape = Coerce::toString($this->config->getOption('table_pipe_escape') ?? '\|');
+                // Without anything in its place, what's around the pipe would be joined, such as two backticks into a longer run
+                $escape = $escape === '' ? ' ' : $escape;
                 $value  = \preg_replace_callback('/(?<!\\\\)(\\\\*)\|/', static function (array $matches) use ($escape): string {
                     // Those in regular text have already been escaped with a backslash
                     return (string) \substr($matches[1], 0, \strlen($matches[1]) - \strlen($matches[1]) % 2) . $escape;
@@ -110,6 +112,24 @@ class TableConverter implements ConverterInterface, PreConverterInterface, Confi
             default:
                 return '';
         }
+    }
+
+    /**
+     * Replaces what is kept between the parts of a table, so none of it ends up in another document
+     *
+     * @internal
+     *
+     * @param array{array<int, string>|null, string|null} $state
+     *
+     * @return array{array<int, string>|null, string|null} The previous state
+     */
+    public function swapState(array $state = [[], null]): array
+    {
+        $previous = [$this->columnAlignments, $this->caption];
+
+        [$this->columnAlignments, $this->caption] = $state;
+
+        return $previous;
     }
 
     /**
