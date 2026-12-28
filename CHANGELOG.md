@@ -10,9 +10,61 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 - `remove_nodes` now also applies inside `<pre>` and `<code>`. Syntax highlighters often wrap code in `<span>` or `<div>`, so removing those can leave out some or all of the code (#311)
 - Text inside a `<pre>` which looks like a fenced code block is now output as code, fences included, rather than used as the code block itself (#311)
 
+## [5.2.8] - 2026-12-28
+
+### Added
+
+- Added a "Writing custom converters" section to the README, with what converters of your own are responsible for
+
+### Security
+
+- Fixed text directly inside of a `<div>` not being escaped, since 4.8.0, which let it become links, images or emphasis (GHSA-84g5-6q6p-2cch)
+- Fixed autolinks, such as `<https://example.com>`, being output inside of HTML which is kept as it is, where browsers take them for tags with attributes, which could include event handlers (GHSA-q66f-692c-7294)
+- Fixed captions outside of a table, or of a table left out with `remove_nodes`, being output with a table of the next document converted with the same `HtmlConverter` when `TableConverter` is used (GHSA-h4xg-j933-pgfw)
+- Fixed conversions taking time out of proportion to the size of the document with many nested tables, captions or empty lists, or many elements inside of ones left out with `remove_nodes` (GHSA-f66c-wrc3-j96w)
+- Fixed many cases where harmless contents of a document could become live HTML or `javascript:` links once the Markdown is rendered, some only with certain options, parsers or older versions of libxml (GHSA-26v6-c5gq-m3jr):
+  - Code, comments and other tags after a backtick, backslash or `|`, or after certain line breaks
+  - Code in tables, table captions and `<colgroup>`, and text which could start a table, when a parser supports them
+  - Code directly after a URL, email address or link, or with very many backticks or unusual line separators in it
+  - `<pre>` with carriage returns in it, or a `|` in its language
+  - Code in a nested list with comments, or elements without any output, before it
+  - The contents and attributes of tags kept as HTML, including `<style>`, `<script>` and comments kept with `preserve_comments`
+  - Tags with names or attributes which Markdown parsers don't recognize
+  - Code with `~~` in it, or in emphasis with the character for that in the code, and code after other code with only spaces or tabs in it, with some parsers
+  - Text which could be taken for a link definition, a footnote or front matter, including the text of an image
+  - URLs which contain the text of an entity, such as `&amp;#106;avascript:`
+  - Text, `<code>` and `<pre>` when the converter for any of them is left out of the `Environment`
+  - Documents which aren't valid UTF-8, or in the encoding they declare, or which declare one that browsers don't support, such as UTF-7
+
+### Changed
+
+These follow from the security fixes above:
+
+- Markdown written as text inside of a `<div>`, such as `<div>**bold**</div>`, is no longer kept as Markdown. Its special characters are output as entities, such as `&#91;` for `[`, or escaped with a backslash when `strip_tags` is used.
+- `<style>`, `<script>` and other tags whose contents are only text, such as `<iframe>`, are left out along with their contents when those contain anything like a tag, link, code fence or table, or end in a backslash which would escape the closing tag. Inside of a link, a backtick, `[` or `]` is enough, as is a backtick with `preserve_comments`.
+- Links whose text is their own URL are output as `[url](url)` instead of `<url>` wherever Markdown might not be parsed, and for some unusual URLs
+- Code is kept as HTML in more places where Markdown for it wouldn't be reliable, such as directly after a URL, in emphasis when it has a character from `bold_style` or `italic_style` in it, when it has `~~` in it or is only spaces or tabs, or with more than 31 backticks in a row
+- `<`, brackets, backticks and `|` in comments kept with `preserve_comments` are output as entities where they could be a problem. Conditional comments, such as `<!--[if mso]>`, don't work anymore if they have any tags in them.
+- Attributes with names which Markdown parsers don't recognize are left out, and tags with such names, such as `<my_tag>`, are replaced by their contents
+- Brackets in the attributes of tags kept as HTML are output as entities, and a `|` or surrounding Unicode whitespace in URLs is percent-encoded
+- Carriage returns in `<pre>`, and in tags kept as HTML in a list item, are output as line feeds
+- Nested lists after anything else in the same item start on a line of their own, instead of being indented by any spaces left before them, such as around a comment
+- The contents of elements left out with `remove_nodes` are no longer converted at all
+- `<hr>` at the start of a document is output as `***` if there's a `---` line later on
+- With `table_pipe_escape` set to an empty string, a `|` in a table cell is replaced with a space
+- Invalid UTF-8 is taken for Latin-1 if the document doesn't declare an encoding. A declared encoding is ignored for the whole document if browsers don't support it, or if the document isn't valid in it. With versions of libxml since 2.13, invalid UTF-8 is always taken for Latin-1.
+- Converting typical documents takes around 35% longer than with 5.2.7, as more has to be checked to keep their contents safe. The time taken is still in proportion to their size.
+
 ### Fixed
 
-- Fixed a `!` at the end of text directly before a link not being escaped, which made an image out of the link, such as in `<p>Hello!<a href="u">x</a></p>` (#290)
+- Fixed losing track of whether Markdown is parsed around custom converters which trim or leave out an element's contents, or which call `convert()` on the same `HtmlConverter`. They're still responsible for keeping their own output safe, as described in the README.
+- Fixed valid UTF-8 being garbled or cut off when a `<meta>` tag declares another encoding, with some older versions of libxml, such as 2.9
+- Fixed Latin-1 documents, including those which declare their encoding, being output with replacement characters, cut off, or completely empty with versions of libxml since 2.13
+- Fixed nested `<code>` being output with the backticks of the inner one as part of the code. Only the outermost one is converted now.
+- Fixed text starting with `* ` after a line break in a list item being escaped twice, which showed a backslash, such as in `<li>a<br>* b</li>`
+- Fixed a `!` directly before a link making an image out of it, such as in `<p>Hello!<a href="u">x</a></p>`, including before table captions and nested links (#290)
+- Fixed text which looks like a heading, or an ordered list marker in a paragraph, not being escaped after a space at the start of a line, such as in `<p>a<br> 1. b</p>` or `<p> # a</p>`, which made a list or a heading out of it (#314)
+- Fixed code blocks at the start of a list item gaining spaces at the start of each line, such as in `<ul><li><pre>a</pre></li></ul>`. Up to three spaces are now output between the marker and the code block, so that both are indented by the same amount (#315)
 
 ## [5.2.7] - 2026-12-21
 
@@ -477,7 +529,8 @@ not ideally set, so this releases fixes that. Moving forwards this should reduce
 ### Added
  - Initial release
 
-[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.2.7...master
+[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.2.8...master
+[5.2.8]: https://github.com/thephpleague/html-to-markdown/compare/5.2.7...5.2.8
 [5.2.7]: https://github.com/thephpleague/html-to-markdown/compare/5.2.6...5.2.7
 [5.2.6]: https://github.com/thephpleague/html-to-markdown/compare/5.2.5...5.2.6
 [5.2.5]: https://github.com/thephpleague/html-to-markdown/compare/5.2.4...5.2.5

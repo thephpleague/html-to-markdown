@@ -41,14 +41,15 @@ class ListItemConverter implements ConverterInterface, ConfigurationAwareInterfa
             return NestingLimit::unwrap($element, $value);
         }
 
-        $value = \trim($isIndented ? \str_replace("\n", "\n    ", $value) : $value);
+        $value = \trim($isIndented ? \str_replace(["\r\n", "\r", "\n"], ["\n", "\n", "\n    "], $value) : $value);
 
         // If list item is the first in a nested list, add a newline before it,
         // unless what comes before the list (such as a paragraph) already ends in a blank line
         $prefix = '';
         if ($level > 0 && $element->getSiblingPosition() === 1) {
             $list = $element->getParent();
-            if ($list === null || ! PrecedingMarkdown::endsInBlankLine($list)) {
+            // Any whitespace after that blank line would indent the marker, but not the lines after it
+            if ($list === null || ! PrecedingMarkdown::endsInBlankLine($list) || \substr(PrecedingMarkdown::getEndOfSiblings($list), -1) !== "\n") {
                 $prefix = "\n";
             }
         }
@@ -64,7 +65,7 @@ class ListItemConverter implements ConverterInterface, ConfigurationAwareInterfa
                 $this->listItemStyle = $this->listItemStyle === $listItemStyle ? $listItemStyleAlternate : $listItemStyle;
             }
 
-            return $prefix . $this->listItemStyle . ' ' . $value . "\n";
+            return $prefix . $this->getMarker($this->listItemStyle, $value, $isIndented) . $value . "\n";
         }
 
         if ($listType === 'ol' && ($parent = $element->getParent()) && \is_numeric($start = $parent->getAttribute('start'))) {
@@ -84,7 +85,18 @@ class ListItemConverter implements ConverterInterface, ConfigurationAwareInterfa
             $value = \str_replace("\n    ", "\n" . \str_repeat(' ', \strlen($marker)), $value);
         }
 
-        return $prefix . $marker . $value . "\n";
+        return $prefix . $this->getMarker($number . '.', $value, $isIndented) . $value . "\n";
+    }
+
+    /**
+     * An item's contents start right after its marker. When that's a code block, any further indentation of the lines
+     * after it would become part of the code, so the block has to start just as far in as they do.
+     */
+    private function getMarker(string $marker, string $value, bool $isIndented): string
+    {
+        $startsWithCodeBlock = $isIndented && \preg_match('/^`{3,}[^`\n]*\n/', $value) === 1;
+
+        return $startsWithCodeBlock && \preg_match('/^(?:[-*+]|\d+\.)\z/', $marker) === 1 ? \str_pad($marker . ' ', 4) : $marker . ' ';
     }
 
     /**
