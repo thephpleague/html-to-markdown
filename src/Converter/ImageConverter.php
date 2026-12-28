@@ -11,7 +11,7 @@ class ImageConverter implements ConverterInterface
 {
     public function convert(ElementInterface $element): string
     {
-        $src   = LinkSyntax::escapeDestination($element->getAttribute('src'));
+        $src   = LinkSyntax::escapeEntities(LinkSyntax::escapeDestination($element->getAttribute('src')));
         $alt   = LinkSyntax::escapeText($element->getAttribute('alt'));
         $title = LinkSyntax::escapeText($element->getAttribute('title'));
 

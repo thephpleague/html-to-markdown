@@ -35,9 +35,23 @@ final class RawHtml
     public const IS_INSIDE_INLINE_MARKDOWN = '__INTERNAL_is_inside_inline_markdown';
 
     /**
+     * Set on the configuration while an element is converted: whether its Markdown might be left as it is, as part of
+     * HTML, rather than parsed
+     */
+    public const MIGHT_NOT_BE_PARSED = '__INTERNAL_might_not_be_parsed';
+
+    /**
      * Tags whose contents are always put on the line they start on, so code is never fenced inside of them
      */
     public const INLINE_CONTENT_TAGS = ['a', 'b', 'em', 'i', 'strong', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p'];
+
+    /**
+     * Tags whose contents are only text to browsers, though older versions of libxml parse some of them like any other.
+     * GitHub Flavored Markdown escapes all of these tags, but not their contents.
+     *
+     * @see https://github.github.com/gfm/#disallowed-raw-html-extension-
+     */
+    private const TEXT_ONLY_TAGS = ['iframe', 'noembed', 'noframes', 'plaintext', 'script', 'style', 'textarea', 'title', 'xmp'];
 
     private const TABLE_TAGS = ['caption', 'col', 'colgroup', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'tr'];
 
@@ -68,7 +82,7 @@ final class RawHtml
             return self::isInsideInlineMarkdown($element, false);
         }
 
-        if ($config->getOption(self::KEEPS_ALL_CODE_AS_HTML) === true) {
+        if ($config->getOption(self::KEEPS_ALL_CODE_AS_HTML) === true || $config->getOption(self::MIGHT_NOT_BE_PARSED) === true) {
             return true;
         }
 
@@ -169,16 +183,36 @@ final class RawHtml
     }
 
     /**
-     * Keeps the element as HTML around the Markdown which its children were converted to
+     * Whether Markdown parsers would recognize the tag, rather than taking all of it for text
+     *
+     * @see https://spec.commonmark.org/0.31.2/#tag-name
      */
-    public static function fromElement(ElementInterface $element): string
+    public static function isValidTagName(string $tagName): bool
     {
-        // Only an element's own tag is taken from this, and copying its children would take time proportional to their size
-        $html = $element instanceof Element ? $element->getWithoutChildrenAsString() : $element->getChildrenAsString();
+        return \preg_match('/^[A-Za-z][A-Za-z0-9-]*+\z/', $tagName) === 1;
+    }
 
-        // The attributes must stay encoded, otherwise their values could break out of their quotes
-        if (\preg_match('/^<([^\s>\/!?=]++)(?:\s++[^\s=>]++="[^"]*+")*+\s*+>/', $html, $matches) === 1) {
-            return Backticks::escapeText($matches[0]) . $element->getValue() . '</' . $matches[1] . '>';
+    /**
+     * Keeps the element as HTML around the Markdown which its children were converted to
+     *
+     * Any part of a tag which Markdown parsers don't recognize would make all of it text, and so Markdown of its own which
+     * could break up a code span after it. That leaves out an attribute, or both tags if it's their name.
+     *
+     * @param bool $keepsComments Whether there can be comments in the output
+     */
+    public static function fromElement(ElementInterface $element, bool $keepsComments = false): string
+    {
+        if (\in_array($element->getTagName(), self::TEXT_ONLY_TAGS, true) && self::mightBeParsed($element->getValue(), $keepsComments, $element->isDescendantOf('a'))) {
+            return '';
+        }
+
+        $html = self::getOwnHtml($element);
+        if (\preg_match('/^<([^ >\/!?=]++)/', $html, $matches) === 1 && ($attributes = self::filterAttributes($html)) !== null) {
+            if (! self::isValidTagName($matches[1])) {
+                return $element->getValue();
+            }
+
+            return '<' . $matches[1] . $attributes . '>' . $element->getValue() . '</' . $matches[1] . '>';
         }
 
         // Nodes which aren't elements have no tag to keep
@@ -187,8 +221,73 @@ final class RawHtml
         }
 
         $tag = $element->getTagName();
+        if (! self::isValidTagName($tag)) {
+            return $element->getValue();
+        }
 
         return '<' . $tag . '>' . $element->getValue() . '</' . $tag . '>';
+    }
+
+    /**
+     * Only an element's own tag is needed from this, and copying its children would take time proportional to their size
+     */
+    private static function getOwnHtml(ElementInterface $element): string
+    {
+        return $element instanceof Element ? $element->getWithoutChildrenAsString() : $element->getChildrenAsString();
+    }
+
+    /**
+     * Returns the attributes of the tag which the HTML starts with, each after a space, or null if it doesn't start with one
+     */
+    private static function filterAttributes(string $html): ?string
+    {
+        // The attributes must stay encoded, otherwise their values could break out of their quotes.
+        // Only a space comes before each one, while names can contain other whitespace, such as a vertical tab.
+        if (\preg_match('/^<[^ >\/!?=]++((?: [^ =>]++="[^"]*+")*+)>/', $html, $matches) !== 1) {
+            return null;
+        }
+
+        // The others are matched as well, so that nothing inside of their values is taken for an attribute
+        $attributes = \preg_replace('/( [A-Za-z_:][A-Za-z0-9_.:-]*+="[^"]*+")| [^ =>]++="[^"]*+"/', '$1', $matches[1]);
+        \assert($attributes !== null);
+
+        // Some parsers don't recognize every tag, and would then take a link in one of these for an actual one
+        return \strtr(Backticks::escapeText($attributes), ['[' => '&#91;', ']' => '&#93;']);
+    }
+
+    /**
+     * Whether text inside of a tag could be taken for HTML, or for Markdown which affects what's outside of the tag:
+     * a tag or comment, a code fence, or the delimiter row of a table, which has the line before it as its header.
+     *
+     * Some parsers only escape the tag, as with the tagfilter extension of GFM, so the same goes for a link, or a definition
+     * of where links with its label go. A selector such as `[a]:hover` in CSS looks like one of those, but is harmless.
+     */
+    private static function mightBeParsed(string $text, bool $keepsComments, bool $isInsideLink): bool
+    {
+        // The link could end early, along with a definition in the text for where it goes instead
+        if ($isInsideLink && \preg_match('/[`\[\]]|\\\\\z/', $text) === 1) {
+            return true;
+        }
+
+        // Code after the tag is kept as HTML, but the start of a comment could end up inside of a code span, or escaped
+        if ($keepsComments && \preg_match('/`|\\\\\z/', $text) === 1) {
+            return true;
+        }
+
+        // The last one of an odd number of backslashes would escape the closing tag
+        if (\preg_match('/(?<!\\\\)(?:\\\\\\\\)*+\\\\\z/', $text) !== 0) {
+            return true;
+        }
+
+        // Any of the lines could be in a list item, blockquote or description list. The label of a definition could also
+        // start in an earlier tag, as it can have tags in it.
+        $isFence        = '\R[ \t>*+\-0-9.):]*+(?:```|~~~)';
+        $isSelector     = ':?+(?!(?:javascript|vbscript|data|file|https?|ftp|mailto):)[a-z-]++(?![&\\\\])';
+        $isDefinition   = '(?:^|\R)[ \t>*+\-0-9.):~]*+\[[^\[\]]++(?:(?<=\\\\)[\[\]]|\]:(?!' . $isSelector . '))';
+        $endsDefinition = '^(?:[^\[\]\\\\]++|\\\\[\s\S])*+\]:(?!' . $isSelector . ')';
+        $isDelimiterRow = '\R(?=\V*\|)[ \t>*+0-9.):|]*+-[ \t>*+\-0-9.):|]*+(?=\R)';
+
+        return \preg_match('/<[A-Za-z\/!?]|\]\(|' . $isFence . '|' . $isDefinition . '|' . $endsDefinition . '|' . $isDelimiterRow . '/iu', $text) !== 0;
     }
 
     public static function getCode(ElementInterface $element): string
@@ -222,9 +321,36 @@ final class RawHtml
     }
 
     /**
+     * Returns the attributes which the element's tag can be kept with, each after a space
+     */
+    public static function getAttributes(ElementInterface $element): string
+    {
+        return self::filterAttributes(self::getOwnHtml($element)) ?? '';
+    }
+
+    /**
+     * Keeps <code> or <pre> as HTML, along with its attributes but none of the tags inside of it
+     *
+     * @param string|null $codeAttributes Set if all of the contents were in a <code> with these attributes
+     */
+    public static function fromCodeElement(ElementInterface $element, ?string $codeAttributes = null): string
+    {
+        $tag        = $element->getTagName();
+        $attributes = self::getAttributes($element);
+        $html       = self::fromCode($element->getValue(), $tag, $attributes);
+        if ($html === '' || $codeAttributes === null) {
+            return $html;
+        }
+
+        $start = \strlen('<' . $tag . $attributes . '>');
+
+        return \substr($html, 0, $start) . '<code' . $codeAttributes . '>' . \substr($html, $start, -\strlen('</' . $tag . '>')) . '</code></' . $tag . '>';
+    }
+
+    /**
      * Returns an element holding the code which is safe both as raw HTML and as inline HTML surrounded by Markdown
      */
-    public static function fromCode(string $code, string $tag = 'code'): string
+    public static function fromCode(string $code, string $tag = 'code', string $attributes = ''): string
     {
         $code = \preg_replace_callback('/[!-\/:-@\[-`{-~]/', static function (array $matches): string {
             return '&#' . \ord($matches[0]) . ';';
@@ -235,6 +361,6 @@ final class RawHtml
         $code = \preg_replace('/\r\n|\r|\n/', $tag === 'pre' ? '&#10;' : '', $code);
         \assert($code !== null);
 
-        return $code === '' ? '' : '<' . $tag . '>' . $code . '</' . $tag . '>';
+        return $code === '' ? '' : '<' . $tag . $attributes . '>' . $code . '</' . $tag . '>';
     }
 }
