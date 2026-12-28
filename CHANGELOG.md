@@ -4,6 +4,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+### Fixed
+
+- Fixed bold text inside of bold text and italics inside of italics getting delimiters of their own, such as `<i><em>foo</em></i>` becoming bold and `<b>foo<b>bar</b></b>` becoming `**foo**bar****`. Only the outer ones are now output. (#316)
+
 ## [5.2.8] - 2026-12-28
 
 ### Added
