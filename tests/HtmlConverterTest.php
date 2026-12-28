@@ -2262,6 +2262,19 @@ EOT;
         $this->assertHtmlGivesMarkdown('<pre><code>```<br>x</code><code><br>```</code></pre>', "````\n```\nx\n```\n````", [], [$converter]);
     }
 
+    public function testCodeWithTooManyBackticksForAFenceWithACustomConverter(): void
+    {
+        $converter = new class extends CodeConverter {
+        };
+
+        $this->assertHtmlGivesMarkdown('<pre><code>' . \str_repeat('`', 256) . '</code></pre>', '<pre>' . \str_repeat('&#96;', 256) . '</pre>', [], [$converter]);
+    }
+
+    public function testLiteralFenceInsideOfCodeIsPartOfIt(): void
+    {
+        $this->assertHtmlGivesMarkdown("<pre><code>```\n&lt;img&gt;\n```</code></pre>", "````\n```\n<img>\n```\n````");
+    }
+
     public function testEmptyCodeSiblingDoesNotMakeTheNextOneASoleChild(): void
     {
         $converter = new class extends PreformattedConverter {
