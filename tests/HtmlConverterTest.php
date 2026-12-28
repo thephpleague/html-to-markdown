@@ -8,6 +8,7 @@ use League\HTMLToMarkdown\Converter\BlockquoteConverter;
 use League\HTMLToMarkdown\Converter\CodeConverter;
 use League\HTMLToMarkdown\Converter\ConverterInterface;
 use League\HTMLToMarkdown\Converter\DivConverter;
+use League\HTMLToMarkdown\Converter\EmphasisConverter;
 use League\HTMLToMarkdown\Converter\HardBreakConverter;
 use League\HTMLToMarkdown\Converter\HeaderConverter;
 use League\HTMLToMarkdown\Converter\ListBlockConverter;
@@ -2278,6 +2279,40 @@ EOT;
         $this->assertHtmlGivesMarkdown('<pre><code class="language-php">x</code></pre>', "```php\nx\n```", [], [$converter]);
         $this->assertHtmlGivesMarkdown('<pre><code></code></pre>', "```\n```", [], [$converter]);
         $this->assertHtmlGivesMarkdown('<pre>a<br>b</pre>', "```\na\nb\n```", [], [$converter]);
+    }
+
+    public function testCustomCodeConverterCanWrapTheDefaultOneWithoutAConfiguration(): void
+    {
+        $converter = new class implements ConverterInterface {
+            public function convert(ElementInterface $element): string
+            {
+                return (new CodeConverter())->convert($element);
+            }
+
+            /** @return string[] */
+            public function getSupportedTags(): array
+            {
+                return ['code'];
+            }
+        };
+
+        $this->assertHtmlGivesMarkdown('<pre><!--x--><code class="language-php">x</code><script>y</script> </pre>', "```php\nx\n```", [], [$converter]);
+        $this->assertHtmlGivesMarkdown('<pre><code class="language-php">x</code><!--x--> <code>y</code></pre>', "```\nx y\n```", [], [$converter]);
+        $this->assertHtmlGivesMarkdown('<pre><code class="language-php">x</code>y</pre>', "```\nxy\n```", [], [$converter]);
+        $this->assertHtmlGivesMarkdown('<pre>x<code class="language-php">y</code></pre>', "```\nxy\n```", [], [$converter]);
+    }
+
+    public function testPreWithoutAConverterWhoseContentsAreRemoved(): void
+    {
+        $convert = static function (string $html, array $options = []): string {
+            $environment = new Environment($options + ['strip_tags' => true]);
+            $environment->addConverter(new EmphasisConverter());
+
+            return (new HtmlConverter($environment))->convert($html);
+        };
+
+        $this->assertSame('', $convert('<b><pre><script>```</script></pre></b>'));
+        $this->assertSame('', $convert('<b><pre><span>```</span></pre></b>', ['remove_nodes' => 'span']));
     }
 
     public function testCustomCodeConverterIsOverriddenInsideOfRawHtml(): void

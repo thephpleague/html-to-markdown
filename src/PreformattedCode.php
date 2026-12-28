@@ -27,12 +27,11 @@ final class PreformattedCode
         $this->startsWithCode = isset($children[0]) && CodeText::getTagName($children[0]) === 'code';
         $removed              = CodeText::removedTags($config);
         foreach ($children as $child) {
-            $tag = CodeText::getTagName($child);
-            if ($child->isWhitespace() || $tag === '#comment' || \in_array($tag, $removed, true)) {
+            if (self::isIgnored($child, $removed)) {
                 continue;
             }
 
-            if ($this->code !== null || $tag !== 'code') {
+            if ($this->code !== null || CodeText::getTagName($child) !== 'code') {
                 $this->code = null;
 
                 return;
@@ -47,6 +46,21 @@ final class PreformattedCode
         $context = $config === null ? null : $config->getOption(self::CONTEXT);
 
         return $context instanceof self ? $context : null;
+    }
+
+    /**
+     * Unlike looking through all of the children, this stays fast when it's called for each of them
+     */
+    public static function hasContentAfter(ElementInterface $code, ?Configuration $config): bool
+    {
+        $removed = CodeText::removedTags($config);
+        for ($sibling = $code->getNextSibling(); $sibling !== null; $sibling = $sibling->getNextSibling()) {
+            if (! self::isIgnored($sibling, $removed)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -66,6 +80,16 @@ final class PreformattedCode
         }
 
         return $fence . $language . "\n" . $text . $fence;
+    }
+
+    /**
+     * @param string[] $removedTags
+     */
+    private static function isIgnored(ElementInterface $child, array $removedTags): bool
+    {
+        $tag = CodeText::getTagName($child);
+
+        return $child->isWhitespace() || $tag === '#comment' || \in_array($tag, $removedTags, true);
     }
 
     private static function getLanguage(ElementInterface $code): string

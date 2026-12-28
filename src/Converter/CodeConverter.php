@@ -34,7 +34,14 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
                 return $text;
             }
 
-            $context = PreformattedCode::getContext($this->config) ?? new PreformattedCode($parent->getChildren(), $this->config);
+            $context = PreformattedCode::getContext($this->config);
+            if ($context === null) {
+                if (PreformattedCode::hasContentAfter($element, $this->config)) {
+                    return $text;
+                }
+
+                $context = new PreformattedCode($parent->getChildren(), $this->config);
+            }
 
             return $context->code === null ? $text : $context->fence($text) ?? $text;
         }
