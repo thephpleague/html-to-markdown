@@ -80,7 +80,7 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
         $value = $element->getValue();
 
         // Another pair of delimiters would change what the outer ones mean, such as `**foo**` for italics inside of italics
-        if (EmphasisNeighbors::isInsideOfSameKind($element)) {
+        if (EmphasisNeighbors::isInsideOfSameKind($element, $tag)) {
             return $value;
         }
 

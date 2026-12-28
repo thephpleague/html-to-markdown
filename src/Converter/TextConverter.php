@@ -8,6 +8,7 @@ use League\HTMLToMarkdown\Backticks;
 use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\ElementInterface;
+use League\HTMLToMarkdown\EmphasisNeighbors;
 use League\HTMLToMarkdown\LineStart;
 use League\HTMLToMarkdown\NoBreakSpaces;
 use League\HTMLToMarkdown\PrecedingMarkdown;
@@ -234,6 +235,12 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
     private function isOwnLineAfterBreak(ElementInterface $element): bool
     {
         $previous = $element->getPreviousSibling();
+        $parent   = $element->getParent();
+        // Emphasis inside of the same kind has no delimiters, which would otherwise keep this from being at the start of the line
+        if ($previous === null && $parent !== null && EmphasisNeighbors::isInsideOfSameKind($parent, EmphasisNeighbors::getKind($parent->getTagName()))) {
+            return PrecedingMarkdown::getEndOfInlineContent($element) === "\n";
+        }
+
         if ($previous === null || $previous->getTagName() !== 'br') {
             return false;
         }

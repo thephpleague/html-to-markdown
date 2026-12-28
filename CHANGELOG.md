@@ -6,7 +6,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ### Fixed
 
-- Fixed bold text inside of bold text and italics inside of italics getting delimiters of their own, such as `<i><em>foo</em></i>` becoming bold and `<b>foo<b>bar</b></b>` becoming `**foo**bar****`. Only the outer ones are now output. (#316)
+- Fixed bold text inside of bold text and italics inside of italics getting delimiters of their own, such as `<i><em>foo</em></i>` becoming bold and `<b>foo<b>bar</b></b>` becoming `**foo**bar****`. Only the outer ones are now output. A custom converter for these tags which sometimes outputs only their contents, such as for `<b style="font-weight:normal">`, also has to handle any of the same kind inside of them. (#316)
 
 ## [5.2.8] - 2026-12-28
 

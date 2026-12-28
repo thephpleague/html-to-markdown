@@ -8,6 +8,7 @@ use League\HTMLToMarkdown\Converter\BlockquoteConverter;
 use League\HTMLToMarkdown\Converter\CodeConverter;
 use League\HTMLToMarkdown\Converter\ConverterInterface;
 use League\HTMLToMarkdown\Converter\DivConverter;
+use League\HTMLToMarkdown\Converter\EmphasisConverter;
 use League\HTMLToMarkdown\Converter\HardBreakConverter;
 use League\HTMLToMarkdown\Converter\HeaderConverter;
 use League\HTMLToMarkdown\Converter\ListBlockConverter;
@@ -483,11 +484,46 @@ class HtmlConverterTest extends TestCase
         yield 'other kind only' => ['<p><b><i>foo</i></b></p>', '***foo***'];
         yield 'line breaks' => ['<p><b>foo<br><br><b>bar</b></b></p>', '**foo<br><br>bar**'];
         yield 'list marker after a line break' => ['<p><em>foo<br><em>1. bar</em></em></p>', "*foo  \n1\\. bar*"];
+        yield 'heading underline after a line break' => ['<p><b>foo<br><b><strong>===</strong></b><br>bar</b></p>', "**foo  \n\\===  \nbar**"];
+        yield 'heading underline in the other kind' => ['<p><b>foo<br><i>===</i><br>bar</b></p>', "**foo  \n*===*  \nbar**"];
+        yield 'heading underline in several parts' => ['<p><b>foo<br><b>=</b>==<br>bar</b></p>', "**foo  \n\\===  \nbar**"];
+        yield 'equals signs on the first line' => ['<p>a</p><p><b><b>===</b></b></p>', "a\n\n**===**"];
         yield 'punctuation before text' => ['<p><b>foo<b>bar:</b></b>baz</p>', '<b>foobar:</b>baz'];
         yield 'punctuation next to it' => ['<p><b><i><b>foo:</b></i>bar</b></p>', '**<i>foo:</i>bar**'];
         yield 'underscores' => ['<p><i>foo <i>bar</i> <b>a<b>b</b></b></i></p>', '_foo bar __ab___', ['italic_style' => '_', 'bold_style' => '__']];
         yield 'different delimiters' => ['<p><b><i><b>foo</b></i></b></p>', '**_foo_**', ['italic_style' => '_']];
         yield 'strip_tags' => ['<p><b><span><b>foo</b></span></b></p>', '**foo**', ['strip_tags' => true]];
+    }
+
+    public function testCustomEmphasisInsideOfEmphasis(): void
+    {
+        $asItsOwnKind = new class extends EmphasisConverter {
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['b', 'em', 'i', 'mark', 'strong'];
+            }
+        };
+        $this->assertHtmlGivesMarkdown('<p><i>a <mark>b</mark></i></p>', '*a **b***', [], [$asItsOwnKind]);
+
+        $asBold = new class extends EmphasisConverter {
+            protected function getNormTag(?ElementInterface $element): string
+            {
+                return $element !== null && $element->getTagName() === 'mark' ? 'strong' : parent::getNormTag($element);
+            }
+
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['b', 'em', 'i', 'mark', 'strong'];
+            }
+        };
+        $this->assertHtmlGivesMarkdown('<p><i>a <mark>b</mark></i></p>', '*a **b***', [], [$asBold]);
+        $this->assertHtmlGivesMarkdown('<p><b>a <mark>b</mark></b></p>', '**a b**', [], [$asBold]);
     }
 
     /**
