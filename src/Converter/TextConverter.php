@@ -16,7 +16,7 @@ use League\HTMLToMarkdown\RawHtml;
 class TextConverter implements ConverterInterface, ConfigurationAwareInterface
 {
     /** @var Configuration|null */
-    protected $config;
+    private $config;
 
     public function setConfig(Configuration $config): void
     {
@@ -36,19 +36,27 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
         \assert(\is_string($markdown));
 
         // Escape the following characters: '*', '_', '[', ']', '|' and '\'
-        $isEscaped = ($parent = $element->getParent()) && $parent->getTagName() !== 'div';
+        $parent    = $element->getParent();
+        $isEscaped = ! $this->isInsideKeptDiv($parent);
         if ($isEscaped) {
             $markdown = \preg_replace('~([*_\\[\\]|\\\\])~u', '\\\\$1', $markdown);
             \assert(\is_string($markdown));
+
+            // After spaces, it would only make a heading at the start of a line
+            $pattern  = \strpos($markdown, ' #') === 0 && $this->mightStartHeading($element) ? '~^(?: ++(?=#{1,6}(?: |\z))|(?=#))~' : '~^(?=#)~';
+            $markdown = \preg_replace($pattern, '$0\\\\', $markdown);
+            \assert(\is_string($markdown));
         }
 
-        $markdown = \preg_replace('~^#~u', '\\\\#', $markdown);
-        \assert(\is_string($markdown));
-
-        if ($this->isOwnLineAfterBreak($element) && ! $this->isInsideRawHtmlBlock($parent) && ! HardBreakConverter::escapesListMarker($parent, $element->getValue())) {
+        if ($this->isOwnLineAfterBreak($element) && ! $this->isInsideRawHtmlBlock($parent)) {
             // It would otherwise underline the line before it as a setext heading
             $markdown = \preg_replace('~^( *+)(?=(?:=++|-++)\s*+\z)~u', '$1\\\\', $markdown);
             \assert(\is_string($markdown));
+        }
+
+        if (\preg_match('~^[-+] ~', $markdown) === 1 && $this->isAfterBreakInListItem($element)) {
+            // Any `*` is already escaped
+            $markdown = '\\' . $markdown;
         }
 
         if (\preg_match('~^\s++\z~u', $markdown) === 1) {
@@ -60,9 +68,21 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
 
         $markdown = \htmlspecialchars($markdown, ENT_NOQUOTES, 'UTF-8');
 
-        // A pipe could otherwise make a table out of its line, cutting through any code span on the line above
+        // A backslash would show where the <div> keeps its text in an HTML block, but a blank line inside of it ends
+        // the block, and the <div> could be in the middle of a line, where it's parsed. Markdown takes these as text.
+        // An underscore can only make emphasis or a thematic break, and as an entity would break up an autolink in GFM.
         if (! $isEscaped) {
-            $markdown = \str_replace('|', '&#124;', $markdown);
+            $markdown = \strtr($markdown, ['*' => '&#42;', '[' => '&#91;', '\\' => '&#92;', ']' => '&#93;', '|' => '&#124;']);
+            $markdown = \preg_replace('~^#~u', '&#35;', $markdown);
+            \assert(\is_string($markdown));
+        }
+
+        // Right after the `[` of a link, or before one, this would make a footnote out of it with parsers which support them.
+        // Some of those would end it at a `]` in code, taking in the backtick before that.
+        if (\strpos($markdown, '^') !== false) {
+            $pattern  = $element->isDescendantOf('a') ? '~^\s*+\K\^|\^(?=\s*+\z)~u' : '~\^\z~u';
+            $markdown = \preg_replace($pattern, '&#94;', $markdown);
+            \assert(\is_string($markdown));
         }
 
         $markdown = Backticks::escapeText($markdown);
@@ -76,6 +96,12 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
                 return \str_repeat('&#126;', \strlen($matches[0]));
             }, $markdown);
             \assert(\is_string($markdown));
+        }
+
+        // On a line of its own, such as `:-`, this would make a table out of the line before it, and any `|` in code after
+        // it would then end the code. Text split across nodes could add up to one. As `- ` can't, it's left as a list marker.
+        if (\preg_match('~^\s*+\K(?!-\s)[:-](?=[:-]*+\s*+\z)~u', $markdown, $matches, PREG_OFFSET_CAPTURE) === 1 && $this->mightStartLine($element)) {
+            $markdown = \substr_replace($markdown, $matches[0][0] === ':' ? '&#58;' : '&#45;', $matches[0][1], 1);
         }
 
         // Paragraphs do this on their own
@@ -103,6 +129,33 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
     }
 
     /**
+     * Whether the text could end up at the start of a line, after another line of the same paragraph
+     */
+    private function mightStartLine(ElementInterface $element): bool
+    {
+        // Paragraphs escape each of their lines
+        if ($element->isDescendantOf('p')) {
+            return false;
+        }
+
+        // These put a marker before their contents. So does a blockquote, but it could carry on another one before it.
+        $boundaries = ['h3', 'h4', 'h5', 'h6', 'li'];
+        if ($this->config !== null && $this->config->getOption(RawHtml::FLATTENS_TABLE_CELLS) === true) {
+            // Cells are put on one line, and the others aren't output where they are
+            $boundaries = \array_merge($boundaries, ['caption', 'col', 'colgroup', 'td', 'th']);
+        }
+
+        return PrecedingMarkdown::endsInNewline($element, \array_flip($boundaries));
+    }
+
+    private function isInsideKeptDiv(?ElementInterface $parent): bool
+    {
+        return $parent !== null
+            && $parent->getTagName() === 'div'
+            && ! ($this->config !== null && $this->config->getOption('strip_tags', false));
+    }
+
+    /**
      * Whether the text is directly inside of a block which isn't converted to Markdown, where a backslash would show
      */
     private function isInsideRawHtmlBlock(?ElementInterface $parent): bool
@@ -114,6 +167,26 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
         $tag = $parent->getTagName();
 
         return RawHtml::isBlockTag($tag) && ! \in_array($tag, ['blockquote', 'body', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'html', 'li', 'p'], true);
+    }
+
+    /**
+     * Whether the text could be the first on its line, somewhere that a backslash wouldn't show
+     */
+    private function mightStartHeading(ElementInterface $element): bool
+    {
+        $block = $element->getParent();
+        while ($block !== null && ! RawHtml::isBlockTag($block->getTagName())) {
+            $block = $block->getParent();
+        }
+
+        $isStripped = $this->config !== null && $this->config->getOption('strip_tags', false);
+        if (! $isStripped && $block !== null && ! \in_array($block->getTagName(), ['blockquote', 'body', 'h1', 'h2', 'html', 'li', 'p'], true)) {
+            return false;
+        }
+
+        $before = \rtrim(PrecedingMarkdown::getEndOfSiblings($element), ' ');
+
+        return $before === '' || \substr($before, -1) === "\n";
     }
 
     private function startsItemOrQuote(ElementInterface $element): bool
@@ -147,6 +220,19 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
         }
 
         return false;
+    }
+
+    /**
+     * Whether the text starts a line of a list item other than its first, with no other block in between
+     */
+    private function isAfterBreakInListItem(ElementInterface $element): bool
+    {
+        $parent = $element->getParent();
+        while ($parent !== null && ! RawHtml::isBlockTag($parent->getTagName())) {
+            $parent = $parent->getParent();
+        }
+
+        return $parent !== null && $parent->getTagName() === 'li' && PrecedingMarkdown::endsInNewline($element, ['li' => true]);
     }
 
     private function isOwnLineAfterBreak(ElementInterface $element): bool

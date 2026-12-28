@@ -9,6 +9,7 @@ use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\Element;
 use League\HTMLToMarkdown\ElementInterface;
+use League\HTMLToMarkdown\RawHtml;
 
 class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterface
 {
@@ -44,13 +45,6 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
             }
         }
 
-        $next = $element->getNext();
-        if ($next && ! $this->startsWithCode($next)) {
-            if (self::escapesListMarker($element->getParent(), $next->getValue())) {
-                $return .= '\\';
-            }
-        }
-
         return $return;
     }
 
@@ -60,16 +54,6 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
     public function getSupportedTags(): array
     {
         return ['br'];
-    }
-
-    /**
-     * Whether a break inside of the parent escapes what follows it, as that would start a list item
-     *
-     * @internal
-     */
-    public static function escapesListMarker(?ElementInterface $parent, string $nextValue): bool
-    {
-        return $parent !== null && $parent->getTagName() === 'li' && \in_array(\substr($nextValue, 0, 2), ['- ', '* ', '+ '], true);
     }
 
     /**
@@ -119,7 +103,8 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
         for ($node = $element; $node instanceof Element && $levels > 0; $node = $node->getParent(), $levels--) {
             // Anything else it's the first thing inside of comes before it on the line, such as a tag kept as HTML
             $isEmphasis = \in_array($node->getTagName(), self::EMPHASIS, true) || StrikethroughConverter::isConverted($node, $this->config);
-            if (! $node->equals($element) && ! $isEmphasis && (! $stripsTags || $node->getTagName() === 'a')) {
+            $isLeftOut  = ($stripsTags && $node->getTagName() !== 'a') || ! RawHtml::isValidTagName($node->getTagName());
+            if (! $node->equals($element) && ! $isEmphasis && ! $isLeftOut) {
                 return self::OTHER;
             }
 
@@ -181,25 +166,5 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
         }
 
         return self::OTHER;
-    }
-
-    /**
-     * A backslash before a code span would escape its delimiter
-     */
-    private function startsWithCode(ElementInterface $element): bool
-    {
-        while (true) {
-            if ($element->getTagName() === 'code') {
-                return true;
-            }
-
-            // Text nodes have no child list at all on older versions of PHP
-            $children = $element->hasChildren() ? $element->getChildren() : [];
-            if ($children === []) {
-                return false;
-            }
-
-            $element = $children[0];
-        }
     }
 }

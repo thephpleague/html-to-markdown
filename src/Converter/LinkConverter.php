@@ -7,6 +7,7 @@ namespace League\HTMLToMarkdown\Converter;
 use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\ElementInterface;
+use League\HTMLToMarkdown\LineStart;
 use League\HTMLToMarkdown\LinkSyntax;
 use League\HTMLToMarkdown\RawHtml;
 
@@ -26,19 +27,21 @@ class LinkConverter implements ConverterInterface, ConfigurationAwareInterface
         $title = LinkSyntax::escapeText($element->getAttribute('title'));
         $text  = \trim($element->getValue(), "\t\n\r\0\x0B");
 
+        $destination = LinkSyntax::escapeEntities($href);
+
         if ($title !== '') {
-            $markdown = '[' . $text . '](' . $href . ' "' . $title . '")';
-        } elseif (($label = $this->getPlainText($text)) !== null && $this->isSameUrl($href, $label) && $this->isValidAutolink($href)) {
+            $markdown = '[' . $text . '](' . $destination . ' "' . $title . '")';
+        } elseif ($destination === $href && ($label = $this->getPlainText($text)) !== null && \strpos($label, '|') === false && $this->isSameUrl($href, $label) && $this->isValidAutolink($href)) {
             $markdown = '<' . $href . '>';
-        } elseif ($this->useAutolinks() && $href === 'mailto:' . $text && $this->isValidEmail($text) && \strpbrk($text[0], '!?') === false) {
+        } elseif ($href === 'mailto:' . $text && $this->isValidEmail($text) && \strpbrk($text[0], '!?') === false && $this->canBeAutolink($text)) {
             $markdown = '<' . $text . '>';
         } else {
-            $markdown = '[' . $text . '](' . $href . ')';
+            $markdown = '[' . $text . '](' . $destination . ')';
         }
 
         if ($href === '') {
             if ($this->shouldStrip()) {
-                $markdown = $text;
+                $markdown = LineStart::endsInDashes($element->getValue()) ? $text . "\n\n" : $text;
             } else {
                 $markdown = RawHtml::fromElement($element);
             }
@@ -69,7 +72,7 @@ class LinkConverter implements ConverterInterface, ConfigurationAwareInterface
         \assert(\is_string($text));
 
         // Backticks were escaped last, so are undone first
-        return \htmlspecialchars_decode(\str_replace('&#96;', '`', $text), \ENT_NOQUOTES);
+        return \htmlspecialchars_decode(\str_replace(['&#96;', '&#94;'], ['`', '^'], $text), \ENT_NOQUOTES);
     }
 
     private function isSameUrl(string $href, string $label): bool
@@ -80,13 +83,21 @@ class LinkConverter implements ConverterInterface, ConfigurationAwareInterface
 
     private function isValidAutolink(string $href): bool
     {
-        // A table could escape a `|` as an entity, which isn't decoded in an autolink
-        return $this->useAutolinks() && \strpos($href, '|') === false && (\preg_match('/^[A-Za-z][A-Za-z0-9.+-]{1,31}:[^<>\x00-\x20]*/i', $href) === 1);
+        return $this->canBeAutolink($href) && (\preg_match('/^[A-Za-z][A-Za-z0-9.+-]{1,31}:[^<>\x00-\x20]*/i', $href) === 1);
     }
 
-    private function useAutolinks(): bool
+    /**
+     * Where Markdown isn't parsed, a browser takes an autolink for a tag, with anything after a `/` in it as an attribute.
+     *
+     * Parsers disagree on where that is, such as after a blank line inside of a <div>, so anything which could give an
+     * attribute a value is never autolinked. No meaningful attribute has a `?` or `#` in its name, which leaves query
+     * strings alone, but a quoted value in one could be followed by another attribute.
+     */
+    private function canBeAutolink(string $target): bool
     {
-        return \boolval($this->config->getOption('use_autolinks'));
+        return $this->config->getOption('use_autolinks')
+            && $this->config->getOption(RawHtml::MIGHT_NOT_BE_PARSED) !== true
+            && \preg_match('~=\'|/[^/=?#]++=~', $target) === 0;
     }
 
     private function isValidEmail(string $email): bool

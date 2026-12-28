@@ -10,6 +10,7 @@ use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\Element;
 use League\HTMLToMarkdown\ElementInterface;
 use League\HTMLToMarkdown\EmphasisNeighbors;
+use League\HTMLToMarkdown\LineStart;
 use League\HTMLToMarkdown\NoBreakSpaces;
 use League\HTMLToMarkdown\PreConverterInterface;
 
@@ -115,7 +116,20 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
 
         // Kept as HTML if the delimiters wouldn't be recognized next to what's around them, such as in `**Note:**text`
         if (! $this->config->getOption('strip_tags') && ! (new EmphasisNeighbors($this->config))->allowDelimiters($element, $leading, $content, $trailing, $style)) {
+            // Alone on the first line of a paragraph, the tag would start an HTML block. Some parsers count these as whitespace
+            // after it, depending on the language they're written in.
+            \preg_match('~^[\s\x00-\x1F\x{FEFF}]*+~u', $content, $matches);
+            $prefix .= $matches[0] ?? '';
+            $content = (string) \substr($content, \strlen($matches[0] ?? ''));
+            if ($content === '') {
+                return $prefix . $suffix;
+            }
+
             return $prefix . '<' . $element->getTagName() . '>' . $content . '</' . $element->getTagName() . '>' . $suffix;
+        }
+
+        if (\trim($style) === '' && LineStart::endsInDashes($content . $trailing)) {
+            $suffix = "\n\n";
         }
 
         return $prefix . $style . $content . $style . $suffix;
