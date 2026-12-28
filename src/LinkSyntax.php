@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace League\HTMLToMarkdown;
 
+use League\HTMLToMarkdown\Converter\StrikethroughConverter;
+
 /**
  * Keeps attribute values inside of the part of a Markdown link or image which they are output as.
  *
@@ -21,13 +23,17 @@ final class LinkSyntax
     /**
      * For a link title or the alternative text of an image
      */
-    public static function escapeText(string $text): string
+    public static function escapeText(string $text, ?Configuration $config = null): string
     {
         $text = \str_replace(
             ['&', '\\', '"', '<', '>', '[', ']', '*', '_', '^'],
             ['&amp;', '&#92;', '&quot;', '&lt;', '&gt;', '&#91;', '&#93;', '&#42;', '&#95;', '&#94;'],
             $text
         );
+
+        if ($config !== null && $config->getOption(StrikethroughConverter::IS_ENABLED) === true) {
+            $text = \str_replace('~', '&#126;', $text);
+        }
 
         return Backticks::escapeText($text);
     }

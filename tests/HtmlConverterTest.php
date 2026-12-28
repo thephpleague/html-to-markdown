@@ -626,7 +626,18 @@ class HtmlConverterTest extends TestCase
         yield 'tildes directly inside of a stripped div' => ['<div>~~a~~</div>', '\~\~a\~\~', $stripTags];
         yield 'tildes in the contents of a stripped tag' => ['<style>~~a~~</style>', '\~\~a\~\~', $stripTags];
         yield 'tildes in the alternative text of an image' => ['<img src="u" alt="~~a~~ *b*">', '![&#126;&#126;a&#126;&#126; &#42;b&#42;](u)'];
+        yield 'tildes in titles' => ['<a href="u" title="~~a~~">b</a> <img src="u" alt="c" title="~d">', '[b](u "&#126;&#126;a&#126;&#126;") ![c](u "&#126;d")'];
+
+        // In raw HTML, both are output the same way as `*` and bold text
+        yield 'tilde in an HTML block' => ['<section>*a* ~2</section>', '<section>\*a\* \~2</section>'];
+        yield 'inside of an HTML block' => ['<section><b>a</b> <del>b</del></section>', '<section>**a** ~~b~~</section>'];
+
+        // Links to their own text
         yield 'autolink' => ['<a href="https://example.com/~u">https://example.com/~u</a>', '<https://example.com/~u>'];
+        yield 'autolink with two tildes' => ['<a href="https://example.com/~~a~~">https://example.com/~~a~~</a>', '<https://example.com/~~a~~>'];
+        yield 'link matching its own delimiters' => ['<a href="https://example.com/~~a~~">https://example.com/<del>a</del></a>', '[https://example.com/~~a~~](https://example.com/~~a~~)'];
+        yield 'link matching its own delimiters after a backslash' => ['<a href="https://example.com/%5C~~a~~">https://example.com/\\<del>a</del></a>', '[https://example.com/\\\\~~a~~](https://example.com/%5C~~a~~)'];
+        yield 'email address matching its own delimiters' => ['<a href="mailto:~~a~~@example.com"><del>a</del>@example.com</a>', '[~~a~~@example.com](mailto:~~a~~@example.com)'];
     }
 
     public function testStrikethroughIsNotConvertedByDefault(): void

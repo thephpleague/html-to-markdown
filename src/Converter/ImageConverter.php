@@ -22,12 +22,8 @@ class ImageConverter implements ConverterInterface, ConfigurationAwareInterface
     public function convert(ElementInterface $element): string
     {
         $src   = LinkSyntax::escapeEntities(LinkSyntax::escapeDestination($element->getAttribute('src')));
-        $alt   = LinkSyntax::escapeText($element->getAttribute('alt'));
-        $title = LinkSyntax::escapeText($element->getAttribute('title'));
-
-        if ($this->config !== null && $this->config->getOption(StrikethroughConverter::IS_ENABLED) === true) {
-            $alt = \str_replace('~', '&#126;', $alt);
-        }
+        $alt   = LinkSyntax::escapeText($element->getAttribute('alt'), $this->config);
+        $title = LinkSyntax::escapeText($element->getAttribute('title'), $this->config);
 
         if ($title !== '') {
             // No newlines added. <img> should be in a block-level element.

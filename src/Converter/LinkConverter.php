@@ -24,7 +24,7 @@ class LinkConverter implements ConverterInterface, ConfigurationAwareInterface
     public function convert(ElementInterface $element): string
     {
         $href  = LinkSyntax::escapeDestination($element->getAttribute('href'));
-        $title = LinkSyntax::escapeText($element->getAttribute('title'));
+        $title = LinkSyntax::escapeText($element->getAttribute('title'), $this->config);
         $text  = \trim($element->getValue(), "\t\n\r\0\x0B");
 
         $destination = LinkSyntax::escapeEntities($href);
@@ -33,7 +33,7 @@ class LinkConverter implements ConverterInterface, ConfigurationAwareInterface
             $markdown = '[' . $text . '](' . $destination . ' "' . $title . '")';
         } elseif ($destination === $href && ($label = $this->getPlainText($text)) !== null && \strpos($label, '|') === false && $this->isSameUrl($href, $label) && $this->isValidAutolink($href)) {
             $markdown = '<' . $href . '>';
-        } elseif ($href === 'mailto:' . $text && $this->isValidEmail($text) && \strpbrk($text[0], '!?') === false && $this->canBeAutolink($text)) {
+        } elseif ($href === 'mailto:' . $text && $this->isValidEmail($text) && \strpbrk($text[0], '!?') === false && ! $this->containsDeletion($text) && $this->canBeAutolink($text)) {
             $markdown = '<' . $text . '>';
         } else {
             $markdown = '[' . $text . '](' . $destination . ')';
@@ -64,7 +64,7 @@ class LinkConverter implements ConverterInterface, ConfigurationAwareInterface
     private function getPlainText(string $markdown): ?string
     {
         // Text has all of these escaped, and its line breaks collapsed, so any others came from elements inside of the link
-        if (\preg_match('~^(?:\\\\[*_\[\]|\\\\#\~]|[^*_\[\]|\\\\`<>\n])*+\z~u', $markdown) !== 1) {
+        if (\preg_match('~^(?:\\\\[*_\[\]|\\\\#\~]|[^*_\[\]|\\\\`<>\n])*+\z~u', $markdown) !== 1 || $this->containsDeletion($markdown)) {
             return null;
         }
 
@@ -73,6 +73,15 @@ class LinkConverter implements ConverterInterface, ConfigurationAwareInterface
 
         // Backticks were escaped last, so are undone first
         return \htmlspecialchars_decode(\str_replace(['&#96;', '&#94;'], ['`', '^'], $text), \ENT_NOQUOTES);
+    }
+
+    /**
+     * Along with strikethrough, text has its tildes escaped, so any others are delimiters which an autolink would show
+     */
+    private function containsDeletion(string $markdown): bool
+    {
+        return $this->config->getOption(StrikethroughConverter::IS_ENABLED) === true
+            && \preg_match('/(?<!\\\\)~/', $markdown) === 1;
     }
 
     private function isSameUrl(string $href, string $label): bool
