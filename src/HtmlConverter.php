@@ -838,6 +838,10 @@ class HtmlConverter implements HtmlConverterInterface
             return false;
         }
 
+        if ($markdown[0] === '`' && PrecedingMarkdown::endsInStrikethrough($element, $this->getConfig())) {
+            return true;
+        }
+
         return $markdown[0] === '`' ? PrecedingMarkdown::endsInDelimiterHazard($element) : PrecedingMarkdown::endsInEscape($element);
     }
 

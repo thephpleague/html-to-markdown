@@ -94,7 +94,7 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
         $mightEndEmphasis = \strpos($code, '~~') !== false
             || ($this->hasEmphasisDelimiter($code) && $element->isDescendantOf(['b', 'em', 'i', 'strong']));
 
-        if ($isTooLong || $mightBeFence || $isDefinition || $isBlank || $mightEndEmphasis || PrecedingMarkdown::endsInUrl($element, $span)) {
+        if ($isTooLong || $mightBeFence || $isDefinition || $isBlank || $mightEndEmphasis || $this->mightAffectStrikethrough($element, $code) || PrecedingMarkdown::endsInUrl($element, $span, $this->config)) {
             $span = RawHtml::fromCode($code);
         }
 
@@ -107,6 +107,16 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
     public function getSupportedTags(): array
     {
         return ['code'];
+    }
+
+    /**
+     * Parsers disagree on what makes up strikethrough, so code is kept apart from its delimiters, and has none of its own
+     */
+    private function mightAffectStrikethrough(ElementInterface $element, string $code): bool
+    {
+        return $this->config !== null
+            && $this->config->getOption(StrikethroughConverter::IS_ENABLED) === true
+            && (\strpos($code, '~') !== false || PrecedingMarkdown::endsInStrikethrough($element, $this->config));
     }
 
     private function hasEmphasisDelimiter(string $code): bool

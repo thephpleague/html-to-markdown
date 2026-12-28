@@ -46,6 +46,10 @@ class CommentConverter implements ConverterInterface, ConfigurationAwareInterfac
             $text = \str_replace('|', '&#124;', $text);
         }
 
+        if ($this->config->getOption(StrikethroughConverter::IS_ENABLED) === true) {
+            $text = \str_replace('~~', '&#126;&#126;', $text);
+        }
+
         // A backslash before it would make the whole of it text
         return (PrecedingMarkdown::endsInEscape($element) ? ' ' : '') . '<!--' . $text . '-->';
     }

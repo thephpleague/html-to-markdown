@@ -27,7 +27,7 @@ class LinkConverter implements ConverterInterface, ConfigurationAwareInterface
         $title = LinkSyntax::escapeText($element->getAttribute('title'), $this->config);
         $text  = \trim($element->getValue(), "\t\n\r\0\x0B");
 
-        $destination = LinkSyntax::escapeEntities($href);
+        $destination = LinkSyntax::escapeEntities($href, $this->config);
 
         if ($title !== '') {
             $markdown = '[' . $text . '](' . $destination . ' "' . $title . '")';
@@ -43,7 +43,7 @@ class LinkConverter implements ConverterInterface, ConfigurationAwareInterface
             if ($this->shouldStrip()) {
                 $markdown = LineStart::endsInDashes($element->getValue()) ? $text . "\n\n" : $text;
             } else {
-                $markdown = RawHtml::fromElement($element);
+                $markdown = RawHtml::fromElement($element, false, $this->config);
             }
         }
 

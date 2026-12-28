@@ -60,11 +60,17 @@ final class LinkSyntax
     /**
      * Keeps anything in an escaped destination which looks like an entity from being decoded, which could turn a relative
      * URL into a `javascript:` one. Autolinks don't support this, as only some parsers decode entities in those.
+     *
+     * Along with strikethrough, the same goes for anything which looks like its delimiters.
      */
-    public static function escapeEntities(string $destination): string
+    public static function escapeEntities(string $destination, ?Configuration $config = null): string
     {
         $destination = \preg_replace('/&(?=#?[A-Za-z0-9]++;)/', '&amp;', $destination);
         \assert($destination !== null);
+
+        if ($config !== null && $config->getOption(StrikethroughConverter::IS_ENABLED) === true) {
+            $destination = \str_replace('~~', '%7E%7E', $destination);
+        }
 
         return $destination;
     }

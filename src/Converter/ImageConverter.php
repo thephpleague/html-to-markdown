@@ -12,7 +12,7 @@ use League\HTMLToMarkdown\LinkSyntax;
 class ImageConverter implements ConverterInterface, ConfigurationAwareInterface
 {
     /** @var Configuration|null */
-    protected $config;
+    private $config;
 
     public function setConfig(Configuration $config): void
     {
@@ -21,7 +21,7 @@ class ImageConverter implements ConverterInterface, ConfigurationAwareInterface
 
     public function convert(ElementInterface $element): string
     {
-        $src   = LinkSyntax::escapeEntities(LinkSyntax::escapeDestination($element->getAttribute('src')));
+        $src   = LinkSyntax::escapeEntities(LinkSyntax::escapeDestination($element->getAttribute('src')), $this->config);
         $alt   = LinkSyntax::escapeText($element->getAttribute('alt'), $this->config);
         $title = LinkSyntax::escapeText($element->getAttribute('title'), $this->config);
 

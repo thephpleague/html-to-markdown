@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace League\HTMLToMarkdown;
 
+use League\HTMLToMarkdown\Converter\StrikethroughConverter;
+
 /**
  * Looks at what has already been output before an element which is about to be converted.
  *
@@ -178,15 +180,50 @@ final class PrecedingMarkdown
     }
 
     /**
+     * Whether whatever is output next would come right after a delimiter of strikethrough, including the one which a
+     * deletion gets once everything inside of it has been converted
+     */
+    public static function endsInStrikethrough(ElementInterface $element, Configuration $config): bool
+    {
+        if ($config->getOption(StrikethroughConverter::IS_ENABLED) !== true) {
+            return false;
+        }
+
+        // Any deletions inside of another don't have delimiters of their own
+        $level        = $element instanceof Element ? $element->getLevelsInside(StrikethroughConverter::addTags([], $config)) : 0;
+        $siblings     = 0;
+        $isAfterSpace = false;
+        for ($node = $element; $node !== null; $node = $node->getParent()) {
+            foreach (self::getSiblingValues($node) as $value) {
+                if (\preg_match('~^(?:\s|<br>)*+\z~u', $value) !== 1) {
+                    return ! $isAfterSpace && \substr($value, -1) === '~';
+                }
+
+                $isAfterSpace = $isAfterSpace || $value !== '';
+                if (++$siblings > self::MAX_SIBLINGS) {
+                    return true;
+                }
+            }
+
+            // Whitespace and breaks at the start of a deletion end up before its delimiter
+            if (--$level === 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Whether some parsers would take a code span output next for part of a URL or email address which starts in the text
      * before it. They turn those into links along with any Markdown in them, up to the next whitespace. Tags can also be
      * part of a URL if they're inside of brackets or quotes.
      *
      * @see https://github.github.com/gfm/#autolinks-extension-
      */
-    public static function endsInUrl(ElementInterface $element, string $span): bool
+    public static function endsInUrl(ElementInterface $element, string $span, ?Configuration $config = null): bool
     {
-        $word = self::getEndOfWord($element);
+        $word = self::getEndOfWord($element, $config !== null && $config->getOption(StrikethroughConverter::IS_ENABLED) === true);
 
         // These can come before an email address, but can't be part of one
         $mightBeEmail = $word !== null && \trim($word, '"\'([*_~') !== '' && \preg_match('/^[^\s<@]*+@[A-Za-z0-9_-]++\./', $span) === 1;
@@ -197,7 +234,7 @@ final class PrecedingMarkdown
     /**
      * Returns whatever has been output since the last whitespace, or from the end of the last code span, or null if that's too far back to tell
      */
-    private static function getEndOfWord(ElementInterface $element): ?string
+    private static function getEndOfWord(ElementInterface $element, bool $hasStrikethrough): ?string
     {
         $isInsideLink = $element->isDescendantOf('a');
         $word         = '';
@@ -210,7 +247,7 @@ final class PrecedingMarkdown
                     return null;
                 }
 
-                $end    = self::withoutLinks((string) \substr($value, -self::MAX_WORD_LENGTH));
+                $end    = self::withoutLinks((string) \substr($value, -self::MAX_WORD_LENGTH), $hasStrikethrough);
                 $length = \strcspn(\strrev($end), " \t\r\n\f\v`");
                 $word   = \substr($end, \strlen($end) - $length) . $word;
                 // Links trim their contents, so whitespace at the start of one won't end the word
@@ -233,11 +270,12 @@ final class PrecedingMarkdown
      *
      * A URL before one could take in its `[`, which makes its own URL part of the text, so its text can't end the word.
      * Any which might not be parsed as a link are kept, such as those with a line break, other brackets or a footnote, a URL
-     * in their text which could take in the rest, or a scheme such as `javascript:` which some parsers don't allow.
+     * in their text which could take in the rest, or a scheme such as `javascript:` which some parsers don't allow. So are
+     * those with strikethrough in their text, as parsers disagree on where it ends.
      */
-    private static function withoutLinks(string $markdown): string
+    private static function withoutLinks(string $markdown, bool $hasStrikethrough): string
     {
-        $text        = '(?!\^)(?![^\[\]]*?(?:://|www\.))[^\[\]\\\\`<>\r\n]*+';
+        $text        = '(?!\^)(?![^\[\]]*?(?:://|www\.))[^\[\]\\\\`<>\r\n' . ($hasStrikethrough ? '\~' : '') . ']*+';
         $destination = '(?:(?=(?:https?|ftp|mailto|tel):)|(?![^/?#:()\s]*+:))[^\s()`<>]*+(?:\([^\s()`<>]*+\)[^\s()`<>]*+)*+';
 
         return \preg_replace('~(?<!\\\\)\[' . $text . '\]\(' . $destination . '\)~i', '[]', $markdown) ?? $markdown;

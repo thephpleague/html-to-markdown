@@ -44,7 +44,7 @@ class DefaultConverter implements ConverterInterface, ConfigurationAwareInterfac
 
         if (\in_array($tag, ['code', 'pre'], true)) {
             if ($element->isDescendantOf(['code', 'pre'])) {
-                $this->codeAttributes = $tag === 'code' && $this->isOnlyContentOfPre($element) ? RawHtml::getAttributes($element) : null;
+                $this->codeAttributes = $tag === 'code' && $this->isOnlyContentOfPre($element) ? RawHtml::getAttributes($element, $this->config) : null;
 
                 // Whatever that's converted to takes care of all of its contents
                 return $element->getValue();
@@ -54,7 +54,7 @@ class DefaultConverter implements ConverterInterface, ConfigurationAwareInterfac
             $this->codeAttributes = null;
 
             if (! $isStripped) {
-                return RawHtml::fromCodeElement($element, $codeAttributes);
+                return RawHtml::fromCodeElement($element, $codeAttributes, $this->config);
             }
 
             // The code inside of it could already be a code block
@@ -79,7 +79,7 @@ class DefaultConverter implements ConverterInterface, ConfigurationAwareInterfac
             return $element->getValue();
         }
 
-        $markdown = RawHtml::fromElement($element, (bool) $this->config->getOption('preserve_comments', false));
+        $markdown = RawHtml::fromElement($element, (bool) $this->config->getOption('preserve_comments', false), $this->config);
 
         // Tables are only handled here if TableConverter is not used
         if ($tag === 'table') {

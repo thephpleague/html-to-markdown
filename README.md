@@ -236,6 +236,8 @@ $markdown = $converter->convert($html); // $markdown now contains "Was ~~$20~~, 
 
 Tildes in text are escaped once it is added. A deletion around whole blocks, such as `<del><p>A</p><p>B</p></del>`, can't be written with `~~`, so it is kept as HTML, or replaced by its contents if you use `strip_tags`.
 
+Code with a tilde in it, and code right after the delimiters of a deletion, such as in `<del><code>a</code></del>`, is output as `<code>` tags instead of backticks, as parsers disagree on what makes up strikethrough.
+
 ### Limitations
 
 - Markdown Extra, MultiMarkdown and other variants aren't supported – just Markdown.

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace League\HTMLToMarkdown;
 
+use League\HTMLToMarkdown\Converter\StrikethroughConverter;
+
 /**
  * Markdown isn't parsed inside of a block of raw HTML, so code can't be protected by Markdown delimiters there.
  *
@@ -200,14 +202,14 @@ final class RawHtml
      *
      * @param bool $keepsComments Whether there can be comments in the output
      */
-    public static function fromElement(ElementInterface $element, bool $keepsComments = false): string
+    public static function fromElement(ElementInterface $element, bool $keepsComments = false, ?Configuration $config = null): string
     {
         if (\in_array($element->getTagName(), self::TEXT_ONLY_TAGS, true) && self::mightBeParsed($element->getValue(), $keepsComments, $element->isDescendantOf('a'))) {
             return '';
         }
 
         $html = self::getOwnHtml($element);
-        if (\preg_match('/^<([^ >\/!?=]++)/', $html, $matches) === 1 && ($attributes = self::filterAttributes($html)) !== null) {
+        if (\preg_match('/^<([^ >\/!?=]++)/', $html, $matches) === 1 && ($attributes = self::filterAttributes($html, $config)) !== null) {
             if (! self::isValidTagName($matches[1])) {
                 return $element->getValue();
             }
@@ -239,7 +241,7 @@ final class RawHtml
     /**
      * Returns the attributes of the tag which the HTML starts with, each after a space, or null if it doesn't start with one
      */
-    private static function filterAttributes(string $html): ?string
+    private static function filterAttributes(string $html, ?Configuration $config): ?string
     {
         // The attributes must stay encoded, otherwise their values could break out of their quotes.
         // Only a space comes before each one, while names can contain other whitespace, such as a vertical tab.
@@ -250,6 +252,10 @@ final class RawHtml
         // The others are matched as well, so that nothing inside of their values is taken for an attribute
         $attributes = \preg_replace('/( [A-Za-z_:][A-Za-z0-9_.:-]*+="[^"]*+")| [^ =>]++="[^"]*+"/', '$1', $matches[1]);
         \assert($attributes !== null);
+
+        if ($config !== null && $config->getOption(StrikethroughConverter::IS_ENABLED) === true) {
+            $attributes = \str_replace('~~', '&#126;&#126;', $attributes);
+        }
 
         // Some parsers don't recognize every tag, and would then take a link in one of these for an actual one
         return \strtr(Backticks::escapeText($attributes), ['[' => '&#91;', ']' => '&#93;']);
@@ -323,9 +329,9 @@ final class RawHtml
     /**
      * Returns the attributes which the element's tag can be kept with, each after a space
      */
-    public static function getAttributes(ElementInterface $element): string
+    public static function getAttributes(ElementInterface $element, ?Configuration $config = null): string
     {
-        return self::filterAttributes(self::getOwnHtml($element)) ?? '';
+        return self::filterAttributes(self::getOwnHtml($element), $config) ?? '';
     }
 
     /**
@@ -333,10 +339,10 @@ final class RawHtml
      *
      * @param string|null $codeAttributes Set if all of the contents were in a <code> with these attributes
      */
-    public static function fromCodeElement(ElementInterface $element, ?string $codeAttributes = null): string
+    public static function fromCodeElement(ElementInterface $element, ?string $codeAttributes = null, ?Configuration $config = null): string
     {
         $tag        = $element->getTagName();
-        $attributes = self::getAttributes($element);
+        $attributes = self::getAttributes($element, $config);
         $html       = self::fromCode($element->getValue(), $tag, $attributes);
         if ($html === '' || $codeAttributes === null) {
             return $html;
