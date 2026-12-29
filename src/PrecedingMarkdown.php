@@ -52,10 +52,10 @@ final class PrecedingMarkdown
         }
 
         if (\strlen($run) > self::MAX_RUN_LENGTH) {
-            $run = \substr($run, -(self::MAX_RUN_LENGTH + \strlen($run) % 2));
+            $run = (string) \substr($run, -(self::MAX_RUN_LENGTH + \strlen($run) % 2));
         }
 
-        return \substr($before, -self::MAX_RUN_LENGTH) . $run;
+        return (string) \substr($before, -self::MAX_RUN_LENGTH) . $run;
     }
 
     /**
@@ -242,9 +242,9 @@ final class PrecedingMarkdown
 
                 $end    = self::withoutLinks((string) \substr($value, -self::MAX_WORD_LENGTH));
                 $length = \strcspn(\strrev($end), " \t\r\n\f\v`");
-                $word   = \substr($end, \strlen($end) - $length) . $word;
+                $word   = (string) \substr($end, \strlen($end) - $length) . $word;
                 // Links trim their contents, so whitespace at the start of one won't end the word
-                if ($length < \strlen($end) && ! ($isInsideLink && \trim(\substr($end, 0, \strlen($end) - $length)) === '')) {
+                if ($length < \strlen($end) && ! ($isInsideLink && \trim((string) \substr($end, 0, \strlen($end) - $length)) === '')) {
                     // Some parsers allow code in the middle of an email address
                     return \substr($end, -$length - 1, 1) === '`' ? '`' . $word : $word;
                 }
