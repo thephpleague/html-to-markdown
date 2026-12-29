@@ -15,6 +15,7 @@ use League\HTMLToMarkdown\Converter\LinkConverter;
 use League\HTMLToMarkdown\Converter\ListBlockConverter;
 use League\HTMLToMarkdown\Converter\ListItemConverter;
 use League\HTMLToMarkdown\Converter\ParagraphConverter;
+use League\HTMLToMarkdown\Converter\PreformattedConverter;
 use League\HTMLToMarkdown\Converter\TableConverter;
 use League\HTMLToMarkdown\Converter\TextConverter;
 use League\HTMLToMarkdown\ElementInterface;
@@ -905,6 +906,18 @@ class HtmlConverterTest extends TestCase
         $this->assertSame('<https://example.com/>', $converter->convert('<custom>x</custom>'));
     }
 
+    public function testTextAfterACodeBlockFromACustomConverterIsKept(): void
+    {
+        $converter = new class extends PreformattedConverter {
+            public function convert(ElementInterface $element): string
+            {
+                return '<pre>a</pre><small>caption</small>';
+            }
+        };
+
+        $this->assertHtmlGivesMarkdown('<div><pre><code class="language-php">a</code></pre></div>', "<div>\n\n<pre>a</pre><small>caption</small>\n\n</div>", [], [$converter]);
+    }
+
     public function testRawHtmlContinuesAfterAConverterWhichTrimsItsContents(): void
     {
         $converter = new HtmlConverter();
@@ -949,7 +962,7 @@ class HtmlConverterTest extends TestCase
         $converter->getEnvironment()->addConverter(new class extends DivConverter {
         });
 
-        $this->assertStringContainsString("```php\n\$x;\n```", $expected);
+        $this->assertStringContainsString('<pre><code class="language-php">&#36;x&#59;</code></pre>', $expected);
         $this->assertSame($expected, $converter->convert($html));
         $this->assertSame('<div><code>&#60;b&#62;</code></div>', $converter->convert('<div><code>&lt;b&gt;</code></div>'));
     }
@@ -972,7 +985,7 @@ class HtmlConverterTest extends TestCase
             }
         });
 
-        $this->assertSame("<div>a <code>&#60;b&#62;</code>\n\n`<b>`\n\n```\n<b>\n```</div>", $converter->convert('<div><section><p>a <code>&lt;b&gt;</code></p><p><code>&lt;b&gt;</code></p><pre><code>&lt;b&gt;</code></pre></section></div>'));
+        $this->assertSame("<div>a <code>&#60;b&#62;</code>\n\n<code>&#60;b&#62;</code>\n\n<pre>&#60;b&#62;</pre></div>", $converter->convert('<div><section><p>a <code>&lt;b&gt;</code></p><p><code>&lt;b&gt;</code></p><pre><code>&lt;b&gt;</code></pre></section></div>'));
 
         // Something which isn't output doesn't count as being before one
         $this->assertSame('<div>- <code>&#60;b&#62;</code></div>', $converter->convert('<div><section><p> </p><p></p><ul><li><code>&lt;b&gt;</code></li></ul></section></div>'));
@@ -1019,7 +1032,7 @@ class HtmlConverterTest extends TestCase
     {
         $this->assertHtmlGivesMarkdown('<p>a</p><pre><code>&lt;div&gt;</code></pre>', "a\n\n```\n<div>\n```");
         $this->assertHtmlGivesMarkdown('<p>a</p><pre><code>&lt;td&gt;</code><b>x</b></pre>', "a\n\n```\n<td><b>x</b>\n```");
-        $this->assertHtmlGivesMarkdown('<div>a<pre><code>&lt;!-- x --&gt;</code></pre></div>', "<div>a\n\n```\n<!-- x -->\n```\n\n</div>");
+        $this->assertHtmlGivesMarkdown('<div>a<pre><code>&lt;!-- x --&gt;</code></pre></div>', "<div>a\n\n<pre>&#60;&#33;&#45;&#45; x &#45;&#45;&#62;</pre>\n\n</div>");
     }
 
     public function testHtmlConvertedByAPreConverterForRawHtml(): void
@@ -1443,7 +1456,7 @@ EOT;
         $this->assertHtmlGivesMarkdown('<span>x</span><pre>' . $script . '</pre>', "x\n\n" . $fenced, ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<span>x</span><pre><code>' . $script . '</code></pre>', "x\n\n" . $fenced, ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<ul><li>x<pre>' . $script . '</pre></li></ul>', "- x\n    \n    ```\n    <script>alert(1)</script>\n    ```");
-        $this->assertHtmlGivesMarkdown('<div><pre>' . $script . '</pre></div>', "<div>\n\n" . $fenced . "\n\n</div>");
+        $this->assertHtmlGivesMarkdown('<div><pre>' . $script . '</pre></div>', "<div>\n\n<pre>&#60;script&#62;alert&#40;1&#41;&#60;&#47;script&#62;</pre>\n\n</div>");
         $this->assertHtmlGivesMarkdown('<p>x</p><pre>' . $script . '</pre>', "x\n\n" . $fenced);
         $this->assertHtmlGivesMarkdown('<html><head><title>T</title></head><body><pre>' . $script . '</pre></body></html>', "T\n\n" . $fenced, ['strip_tags' => true]);
     }
@@ -1508,14 +1521,37 @@ EOT;
         $this->assertHtmlGivesMarkdown("<p>a</p><style>b{}\n\nc{}</style><code>" . $script . '</code>', "a\n\n<style>b{}\n\nc{}</style>" . $encoded);
         $this->assertHtmlGivesMarkdown("<!-- a\n\nb --><p><code>" . $script . '</code></p>', '<!-- a b -->' . $encoded, ['preserve_comments' => true]);
 
-        // Markdown is parsed again after a blank line
-        $this->assertHtmlGivesMarkdown('<div><p>a</p><p>Use <code>foo()</code></p></div>', "<div>a\n\nUse `foo()`\n\n</div>");
+        // Some parsers don't parse Markdown again after a blank line
+        $this->assertHtmlGivesMarkdown('<div><p>a</p><p>Use <code>foo()</code></p></div>', "<div>a\n\nUse <code>foo&#40;&#41;</code>\n\n</div>");
         $this->assertHtmlGivesMarkdown('<div><p>a</p><div>Use <code>foo()</code></div></div>', "<div>a\n\n<div>Use <code>foo&#40;&#41;</code></div></div>");
 
         // Markdown is still parsed here
         $this->assertHtmlGivesMarkdown('<div><code>' . $script . '</code></div>', '`<script>alert(1)</script>`', ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<p><span>x</span> y <code>' . $script . '</code></p>', '<span>x</span> y `<script>alert(1)</script>`');
-        $this->assertHtmlGivesMarkdown('<div><pre>' . $script . '</pre></div>', "<div>\n\n```\n<script>alert(1)</script>\n```\n\n</div>");
+    }
+
+    /**
+     * @dataProvider provideCodeInsideOfKeptBlocks
+     */
+    #[DataProvider('provideCodeInsideOfKeptBlocks')]
+    public function testCodeInsideOfKeptBlocksStaysAsHtml(string $html, string $expected): void
+    {
+        $this->assertHtmlGivesMarkdown($html, $expected);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideCodeInsideOfKeptBlocks(): iterable
+    {
+        yield 'later paragraph' => ['<div><p>a</p><p><code>&lt;b&gt;</code> <a href="https://a.b">https://a.b</a></p></div>', "<div>a\n\n<code>&#60;b&#62;</code> <https://a.b>\n\n</div>"];
+        yield 'code block' => ['<details><p>a</p><pre>&lt;b&gt;</pre><p><b>c</b></p></details>', "<details>a\n\n<pre>&#60;b&#62;</pre>\n\n**c**\n\n</details>"];
+        yield 'language of a code block' => ['<div><pre><code class="a language-c++">&lt;b&gt;</code></pre></div>', "<div>\n\n<pre><code class=\"language-c++\">&#60;b&#62;</code></pre>\n\n</div>"];
+        yield 'language of a code block on lines of its own' => ["<div><pre>\n<code class=\"language-php\">a</code>\n</pre></div>", "<div>\n\n<pre><code class=\"language-php\">&#10;a&#10;</code></pre>\n\n</div>"];
+        yield 'custom element with blocks in it' => ['<x-y><p>a</p><p><code>&lt;b&gt;</code></p></x-y>', "<x-y>a\n\n<code>&#60;b&#62;</code>\n\n</x-y>"];
+        yield 'code block in an inline tag' => ['<ins><pre>&lt;b&gt;</pre></ins>', "<ins>\n\n<pre>&#60;b&#62;</pre>\n\n</ins>"];
+        yield 'inline tag which hides Markdown' => ['<p>a <video><code>&lt;b&gt;</code></video></p>', 'a <video><code>&#60;b&#62;</code></video>'];
+        yield 'after the block' => ['<div><p>a</p></div><p>b</p><p><code>&lt;c&gt;</code></p>', "<div>a\n\n</div>b\n\n`<c>`"];
     }
 
     public function testTextInsideOfDivWhenOptionsChangeBetweenConversions(): void
@@ -2338,7 +2374,7 @@ EOT;
         $this->assertHtmlGivesMarkdown('<span>x</span><blockquote><pre>' . $script . '</pre></blockquote>', "<span>x</span>\n\n> " . $fenced);
         $this->assertHtmlGivesMarkdown('<a href="u">x</a><blockquote><pre>' . $script . '</pre></blockquote>', "[x](u)\n\n> " . $fenced, ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<address>x</address><ul><li><code>' . $script . '</code></li></ul>', "<address>x</address>\n\n- `<script>alert(1)</script>`");
-        $this->assertHtmlGivesMarkdown('<div><ul><li><h2></h2><h2></h2><code>' . $script . '</code></li></ul></div>', "<div>\n\n- `<script>alert(1)</script>`\n\n</div>");
+        $this->assertHtmlGivesMarkdown('<div><ul><li><h2></h2><h2></h2><code>' . $script . '</code></li></ul></div>', "<div>\n\n- <code>&#60;script&#62;alert&#40;1&#41;&#60;&#47;script&#62;</code>\n\n</div>");
         $this->assertHtmlGivesMarkdown('<ul><li><address>x</address><ul><li><code>a</code></li></ul></li></ul>', "- <address>x</address>\n    \n    \n    - `a`");
 
         $this->assertHtmlGivesMarkdown('<ul><li>a<br><pre>b</pre></li></ul>', "- a  \n    \n    ```\n    b\n    ```");
@@ -2676,7 +2712,7 @@ EOT;
         $this->assertHtmlGivesMarkdown('<h2>a<br>:-:' . $code . '</h2>', "a  \n&#58;-:  \n`<c>|`\n--------------------");
 
         // Outside of a paragraph, the text is all there is to go by
-        $this->assertHtmlGivesMarkdown('<div><p>x</p>a<br>:-' . $code . '</div>', "<div>x\n\na  \n&#58;-  \n`<c>|`</div>");
+        $this->assertHtmlGivesMarkdown('<div><p>x</p>a<br>:-' . $code . '</div>', "<div>x\n\na  \n&#58;-  \n<code>&#60;c&#62;&#124;</code></div>");
         $this->assertHtmlGivesMarkdown('<ul><li>a|b<br>-<b></b>-' . $code . '</li></ul>', "- a\\|b  \n    &#45;-  \n    `<c>|`");
         $this->assertHtmlGivesMarkdown('<blockquote>a|b<br>-<!-- -->-' . $code . '</blockquote>', "> a\\|b  \n> &#45;-  \n> `<c>|`");
         $this->assertHtmlGivesMarkdown('<ul><li>a<br><u> <u>:-</u></u>' . $code . '</li></ul>', "- a  \n     &#58;-  \n    `<c>|`", ['strip_tags' => true]);
@@ -3296,7 +3332,7 @@ EOT;
         $this->assertHtmlGivesMarkdown('<html><body><p>a</p></body></html><!-- b --><p>c</p>', "a\n\nc");
         $this->assertHtmlGivesMarkdown('<p>a</p></body><p>b</p>', "a\n\nb");
         $this->assertHtmlGivesMarkdown('<p>a</p></body><p>b</p><body><pre>&lt;img&gt;</pre>', "a\n\nb\n\n```\n<img>\n```");
-        $this->assertHtmlGivesMarkdown('<p>a</p></body><div><p>b</p><body><pre>&lt;img&gt;</pre></div>', "a\n\n<div>b\n\n<body>\n\n```\n<img>\n```\n\n</body></div>");
+        $this->assertHtmlGivesMarkdown('<p>a</p></body><div><p>b</p><body><pre>&lt;img&gt;</pre></div>', "a\n\n<div>b\n\n<body>\n\n<pre>&#60;img&#62;</pre>\n\n</body></div>");
         $this->assertHtmlGivesMarkdown('<p>a</p></body><div><p>b</p><body><code>&lt;b&gt;</code></div>', "a\n\n<div>b\n\n<body><code>&#60;b&#62;</code></body></div>");
         $this->assertHtmlGivesMarkdown('<title>a</title></head></html><p>b</p>', "a\n\nb", ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<!-- c --><title>a</title>', '<title>a</title>');
@@ -3527,7 +3563,8 @@ EOT;
                     // The whole code block has to be at the same level, as it would otherwise end early
                     $converter = new HtmlConverter(['strip_tags' => $stripTags]);
                     $prefix    = "\n" . \str_repeat('> ', 32);
-                    $this->assertStringContainsString($prefix . '```' . $prefix . '<b>' . $prefix . '```', "\n" . $converter->convert($html));
+                    $expected  = $stripTags ? '```' . $prefix . '<b>' . $prefix . '```' : '<pre>&#60;b&#62;</pre>';
+                    $this->assertStringContainsString($prefix . $expected, "\n" . $converter->convert($html));
 
                     $converter->getEnvironment()->addConverter(new TableConverter());
                     $this->assertStringNotContainsString('<b>', $converter->convert($html));

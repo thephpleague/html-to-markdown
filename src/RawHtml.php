@@ -72,6 +72,14 @@ final class RawHtml
     }
 
     /**
+     * Whether some parsers don't parse any Markdown inside of the tag, even though it can be inline
+     */
+    public static function mightHideMarkdown(string $tagName): bool
+    {
+        return \in_array($tagName, ['audio', 'canvas', 'hgroup', 'math', 'noscript', 'object', 'svg', 'video'], true);
+    }
+
+    /**
      * Whether some parsers would start an HTML block at the tag when it's at the start of a line, whatever comes after it
      */
     public static function mightStartBlock(string $tagName): bool
