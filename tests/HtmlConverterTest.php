@@ -3011,6 +3011,34 @@ EOT;
         $this->assertHtmlGivesMarkdown('<a href="u"><section>Hello </section>World</a>', '[Hello World](u)', ['strip_tags' => true]);
     }
 
+    public function testBlankLinesInsideStrippedBlocksAreKept(): void
+    {
+        $options = ['strip_tags' => true];
+        $this->assertHtmlGivesMarkdown('<p><header><h3>Title</h3></header>text</p>', "### Title\n\ntext", $options);
+        $this->assertHtmlGivesMarkdown('<p><section><h1>Title</h1> </section>text</p>', "Title\n=====\n\ntext", $options);
+        $this->assertHtmlGivesMarkdown('<p><section><p>a</p></section>b</p>', "a\n\nb", $options);
+
+        // Links and emphasis can't have one inside of them
+        $this->assertHtmlGivesMarkdown('<a href="u"><section><p>a</p></section>b</a>', '[a b](u)', $options);
+        $this->assertHtmlGivesMarkdown('<b><section><p>a</p></section>b</b>', '**a b**', $options);
+
+        // Text would otherwise be another cell, which isn't shown
+        $table = '<table><tr><td>x</td></tr><tr><td>y</td></tr></table>';
+        $this->assertHtmlGivesMarkdown('<p><figure>' . $table . '</figure>text</p>', "| x |\n|---|\n| y |\n\ntext", $options, [new TableConverter()]);
+        $this->assertHtmlGivesMarkdown('<a href="u"><figure>' . $table . '</figure>text</a>', "[| x |\n|---|\n| y |\n\ntext](u)", $options, [new TableConverter()]);
+        $this->assertHtmlGivesMarkdown('<p><section>x|</section>text</p>', 'x\\| text', $options);
+    }
+
+    public function testSpacesFromStrippedBlocksDoNotMakeLinkDefinitions(): void
+    {
+        $options = ['strip_tags' => true];
+        $this->assertHtmlGivesMarkdown('<p><a href="u">a</a> <section>b]</section>: c</p>', '[a](u) b\\] &#58; c', $options);
+        $this->assertHtmlGivesMarkdown('<a href="u"><section>[a]</section>: c</a>', '[\\[a\\] &#58; c](u)', $options);
+        $this->assertHtmlGivesMarkdown('<a href="u"><span>[a] </span>: c</a>', '[\\[a\\] &#58; c](u)', $options);
+        $this->assertHtmlGivesMarkdown('<section>x</section><b> </b><i> </i><a href="u">a</a> b]: c', "x\n\n  [a](u) b\\]&#58; c", $options);
+        $this->assertHtmlGivesMarkdown('<section>x</section>y <a href="u">a</a> b]: c', "x\n\ny [a](u) b\\]: c", $options);
+    }
+
     public function testSpacesAfterStrippedBlocks(): void
     {
         $options = ['strip_tags' => true];

@@ -490,7 +490,7 @@ $cases = [
             $breaks = str_repeat('<span>' . str_repeat('<br>', (int) ($n / 6)) . '</span>', 90);
             $texts  = str_repeat('<u>' . str_repeat('<u> </u>', 30) . '</u>', (int) ($n / 120));
 
-            return '<section>a</section>' . $breaks . '<section>' . str_repeat('<u>' . $texts . '</u>', 4) . '</section>';
+            return '<section>a</section>' . $breaks . '<section>' . str_repeat('<u>' . $texts . '</u>', 16) . '</section>';
         },
     ],
 ];

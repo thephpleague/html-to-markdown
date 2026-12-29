@@ -1410,7 +1410,7 @@ class HtmlConverter implements HtmlConverterInterface
         $end = PrecedingMarkdown::getEndOfInlineContent($element);
 
         return $end === '' || $end === "\n"
-            || ($end === ' ' && (! PrecedingMarkdown::hasContent($element) || PrecedingMarkdown::getEndOfSiblings($element) === "\n "));
+            || ($end === ' ' && (! PrecedingMarkdown::hasContent($element) || PrecedingMarkdown::endsInNewline($element, [])));
     }
 
     /**

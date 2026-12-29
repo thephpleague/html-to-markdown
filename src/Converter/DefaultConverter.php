@@ -83,8 +83,7 @@ class DefaultConverter implements ConverterInterface, ConfigurationAwareInterfac
             // Scripts and styles only start an HTML block, but don't break up the text around them.
             if (RawHtml::isBlockTag($tag) && ! \in_array($tag, ['script', 'style'], true) && \trim($markdown) !== '') {
                 $trimmed = \rtrim($markdown);
-                // Without a blank line after dashes, they could make a table along with the line before them
-                if ($this->config->getOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN) && ! LineStart::endsInDashes($markdown)) {
+                if ($this->config->getOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN) && ! $this->needsBlankLine($element, $markdown, $trimmed)) {
                     return $trimmed . ($trimmed !== $markdown || $this->isFollowedInline($element) ? ' ' : '');
                 }
 
@@ -158,6 +157,18 @@ class DefaultConverter implements ConverterInterface, ConfigurationAwareInterfac
         \assert($text !== null);
 
         return $text;
+    }
+
+    private function needsBlankLine(ElementInterface $element, string $markdown, string $trimmed): bool
+    {
+        // Dashes could make a table along with the line before them, and a table would take in what follows it
+        if (LineStart::endsInDashes($markdown) || \preg_match('/(?<!\\\\)\|\z/', $trimmed) === 1) {
+            return true;
+        }
+
+        // Such as after a heading, but links and emphasis can't have one inside of them
+        return \preg_match('/\n[ \t]*+\n/', (string) \substr($markdown, \strlen($trimmed))) === 1
+            && ! $element->isDescendantOf(['a', 'b', 'em', 'i', 'strong']);
     }
 
     /**
