@@ -53,6 +53,12 @@ final class RawHtml
      */
     private const TEXT_ONLY_TAGS = ['iframe', 'noembed', 'noframes', 'plaintext', 'script', 'style', 'textarea', 'title', 'xmp'];
 
+    /**
+     * Tags which hardly any parser starts an HTML block at when there's more on the line. Some do for any tag they don't
+     * know of, and don't know every one that's inline in HTML, such as <label>, <data> or <strike>.
+     */
+    private const INLINE_TAGS = 'a|abbr|acronym|b|bdo|big|blink|cite|code|del|em|font|i|ins|kbd|listing|mark|nobr|q|rp|rt|ruby|s|small|spacer|span|strong|sub|sup|time|tt|u|var|wbr';
+
     private const TABLE_TAGS = ['caption', 'col', 'colgroup', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'tr'];
 
     public static function isInsideTable(ElementInterface $element): bool
@@ -63,6 +69,14 @@ final class RawHtml
     public static function isBlockTag(string $tagName): bool
     {
         return \preg_match('~^(?:' . self::BLOCK_TAGS . ')$~i', $tagName) === 1;
+    }
+
+    /**
+     * Whether some parsers would start an HTML block at the tag when it's at the start of a line, whatever comes after it
+     */
+    public static function mightStartBlock(string $tagName): bool
+    {
+        return \preg_match('~^(?:' . self::INLINE_TAGS . ')$~i', $tagName) !== 1;
     }
 
     /**

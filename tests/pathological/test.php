@@ -40,6 +40,12 @@ $cases = [
             return '<ul>' . str_repeat('x', 20 * $n) . '<li>' . str_repeat('<p>a</p>', $n) . '</li></ul>';
         },
     ],
+    'Tags at the start of lines' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<p>' . str_repeat('<br><label>a</label><b></b>', $n) . '<code>x</code></p>';
+        },
+    ],
     'Tables inside of nested tables' => [
         'extension' => 'table',
         'sizes' => [1000, 4000, 16000],

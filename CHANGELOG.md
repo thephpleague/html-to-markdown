@@ -4,6 +4,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+### Security
+
+- Fixed code becoming live HTML with some Markdown parsers when it comes after a tag such as `<label>`, `<button>`, `<svg>` or a custom element at the start of a line, or inside of it, as they take everything up to the next blank line for HTML. Code there is now kept as HTML. The same goes for a link such as `<a href="tel:123">tel:123</a>`, which is no longer output as an autolink.
+
 ### Fixed
 
 - Fixed text such as `1. foo` after a line break in a list item or blockquote becoming a list, such as in `<ul><li>Steps:<br>1. foo</li></ul>`. The same goes for `- foo` and `+ foo` in a blockquote, or with a space or new line before them in a list item. (#322)

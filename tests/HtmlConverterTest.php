@@ -2950,6 +2950,60 @@ EOT;
         $this->assertHtmlGivesMarkdown('<!-- 1 --><!-- 2 --><p>Test</p><!-- 3 -->', "<!-- 1 --><!-- 2 -->Test\n\n<!-- 3 -->", ['preserve_comments' => true]);
     }
 
+    /**
+     * @dataProvider provideCodeAfterTagsWhichMightStartAnHtmlBlock
+     */
+    #[DataProvider('provideCodeAfterTagsWhichMightStartAnHtmlBlock')]
+    public function testCodeAfterTagsWhichMightStartAnHtmlBlock(string $html, string $expected): void
+    {
+        $html     = \str_replace('CODE', '<code>&lt;b&gt;</code>', $html);
+        $expected = \str_replace('CODE', '<code>&#60;b&#62;</code>', $expected);
+        $this->assertHtmlGivesMarkdown($html, $expected);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideCodeAfterTagsWhichMightStartAnHtmlBlock(): iterable
+    {
+        yield 'email address after a line break in the code' => ["<p><label>x<code>a\n@b.cc &lt;b&gt;</code></label></p>", '<label>x<code>a&#64;b&#46;cc &#60;b&#62;</code></label>'];
+        yield 'inside of it' => ['<p><label>CODE</label></p>', '<label>CODE</label>'];
+        yield 'custom element' => ['<p><x-y>CODE</x-y></p>', '<x-y>CODE</x-y>'];
+        yield 'after it' => ['<p><label>a</label> b CODE</p>', '<label>a</label> b CODE'];
+        yield 'on a later line' => ['<p><label>a</label><br>b<br>CODE</p>', "<label>a</label>  \nb  \nCODE"];
+        yield 'after a line break' => ['<p>a<br><label>b</label>CODE</p>', "a  \n<label>b</label>CODE"];
+        yield 'after whitespace' => ['<p>a<br> <label>CODE</label></p>', "a  \n <label>CODE</label>"];
+        yield 'after an empty tag' => ['<p><b></b><label>CODE</label></p>', '<label>CODE</label>'];
+        yield 'inside of emphasis after a line break' => ['<p>a <b>b<br><label>CODE</label></b></p>', "a **b  \n<label>CODE</label>**"];
+        yield 'nested tags' => ['<p><label><span><b>CODE</b></span></label></p>', '<label><span>**CODE**</span></label>'];
+        yield 'link' => ['<p><label><a href="u">CODE</a></label></p>', '<label>[CODE](u)</label>'];
+        yield 'autolink' => ['<p><label>a</label> <a href="https://a.b">https://a.b</a></p>', '<label>a</label> [https://a.b](https://a.b)'];
+        yield 'top level' => ['<label>a</label> CODE', '<label>a</label> CODE'];
+        yield 'heading with an underline' => ['<h1><label>CODE</label></h1>', "<label>CODE</label>\n" . \str_repeat('=', 39)];
+        yield 'list item' => ['<ul><li><input>CODE</li></ul>', '- <input></input>CODE'];
+        yield 'nested list' => ['<ul><li><label>a</label><ul><li>b</li><li>CODE</li></ul></li></ul>', "- <label>a</label>\n    - b\n    - CODE"];
+        yield 'paragraph in a nested list' => ['<ul><li><label>a</label><ul><li><p>CODE</p></li></ul></li></ul>', "- <label>a</label>\n    - CODE"];
+        yield 'code block in a nested list' => ['<ul><li><label>a</label><ul><li><pre>&lt;b&gt;</pre></li></ul></li></ul>', "- <label>a</label>\n    - <pre>&#60;b&#62;</pre>"];
+        yield 'list at the start of an item' => ['<ul><li>a</li><li><ul><li><label>b</label></li><li>CODE</li></ul></li></ul>', "- a\n-   - <label>b</label>\n    - CODE"];
+        yield 'after an empty item' => ['<ul><li></li><li><label>b</label></li><li>CODE</li></ul>', "- \n- <label>b</label>\n- CODE"];
+        yield 'blockquote' => ['<blockquote><label>CODE</label></blockquote>', '> <label>CODE</label>'];
+        yield 'after a list marker' => ['<p>1. <label>CODE</label></p>', '1\\. <label>CODE</label>'];
+        yield 'tag which is raw anywhere' => ['<p>a <svg>CODE</svg> <code>b</code></p>', 'a <svg>CODE</svg> `b`'];
+        yield 'link which looks like a tag' => ['<p><a href="tel:123">tel:123</a> <code>&lt;b&gt;</code></p>', '[tel:123](tel:123) `<b>`'];
+
+        // Anything else isn't affected
+        yield 'code blocks after a table' => ['<table><tr><td>a</td></tr></table><pre>b</pre><p>c</p><pre>&lt;d&gt;</pre>', "<table><tr><td>a</td></tr></table>\n\n```\nb\n```\n\nc\n\n```\n<d>\n```"];
+        yield 'known tag' => ['<p><span>a</span> <kbd><code>&lt;b&gt;</code></kbd></p>', '<span>a</span> <kbd>`<b>`</kbd>'];
+        yield 'after text' => ['<p>a <label><code>&lt;b&gt;</code></label></p>', 'a <label>`<b>`</label>'];
+        yield 'inside of a known tag' => ['<p><span><label><code>&lt;b&gt;</code></label></span></p>', '<span><label>`<b>`</label></span>'];
+        yield 'inside of emphasis' => ['<p><b><label><code>&lt;b&gt;</code></label></b></p>', '**<label>`<b>`</label>**'];
+        yield 'heading without an underline' => ['<h3><label><code>&lt;b&gt;</code></label></h3>', '### <label>`<b>`</label>'];
+        yield 'next paragraph' => ['<p><label>a</label></p><p><code>&lt;b&gt;</code></p>', "<label>a</label>\n\n`<b>`"];
+        yield 'next list item' => ['<ul><li><label>a</label></li><li><code>&lt;b&gt;</code></li></ul>', "- <label>a</label>\n- `<b>`"];
+        yield 'code block after it' => ['<label>a</label><pre>&lt;b&gt;</pre>', "<label>a</label>\n\n```\n<b>\n```"];
+        yield 'code block after a paragraph in an item' => ['<ul><li><label>a</label><pre>&lt;b&gt;</pre></li></ul>', "- <label>a</label>\n    \n    ```\n    <b>\n    ```"];
+    }
+
     public function testPreserveWhitespace(): void
     {
         $this->assertHtmlGivesMarkdown('<a href="google.com">google.com</a> <code>test</code>', '[google.com](google.com) `test`');

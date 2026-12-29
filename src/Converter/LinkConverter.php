@@ -92,12 +92,14 @@ class LinkConverter implements ConverterInterface, ConfigurationAwareInterface
      * Parsers disagree on where that is, such as after a blank line inside of a <div>, so anything which could give an
      * attribute a value is never autolinked. No meaningful attribute has a `?` or `#` in its name, which leaves query
      * strings alone, but a quoted value in one could be followed by another attribute.
+     *
+     * Some parsers also take one such as `tel:123` for a tag with an attribute, which starts an HTML block.
      */
     private function canBeAutolink(string $target): bool
     {
         return $this->config->getOption('use_autolinks')
             && $this->config->getOption(RawHtml::MIGHT_NOT_BE_PARSED) !== true
-            && \preg_match('~=\'|/[^/=?#]++=~', $target) === 0;
+            && \preg_match('~=\'|/[^/=?#]++=|^\w++:[\w:.-]*+(?:=|/?\z)~', $target) === 0;
     }
 
     private function isValidEmail(string $email): bool

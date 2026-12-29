@@ -167,6 +167,30 @@ final class PrecedingMarkdown
     }
 
     /**
+     * Whether whatever is output next could be the first thing on its line other than the markers of lists and quotes, or
+     * null if that's up to what the element is in, as nothing else has been output for its earlier siblings
+     *
+     * @param int $siblings How many siblings have been looked at so far
+     */
+    public static function isFirstOnLine(ElementInterface $element, int &$siblings): ?bool
+    {
+        foreach (self::getSiblingValues($element) as $value) {
+            // Older versions of libxml leave most control characters out of the final output
+            $value = \rtrim($value, "\x00..\x09\x0B..\x20>*+-0..9.):\\");
+            if ($value !== '') {
+                // A break kept as HTML can still be turned back into a line break, or taken out
+                return \substr($value, -1) === "\n" || \substr($value, -4) === '<br>';
+            }
+
+            if (++$siblings > self::MAX_SIBLINGS) {
+                return true;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Whether a code span output next would have its delimiter merged with a backtick, or escaped by a backslash
      */
     public static function endsInDelimiterHazard(ElementInterface $element): bool
