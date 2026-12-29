@@ -234,13 +234,12 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
 
     private function isOwnLineAfterBreak(ElementInterface $element): bool
     {
-        $previous = $element->getPreviousSibling();
-        $parent   = $element->getParent();
-        // Emphasis inside of the same kind has no delimiters, which would otherwise keep this from being at the start of the line
-        if ($previous === null && $parent !== null && EmphasisNeighbors::isInsideOfSameKind($parent, EmphasisNeighbors::getKind($parent->getTagName()))) {
+        // Its delimiters would otherwise keep this from being at the start of the line
+        if ($this->isInsideEmphasisWithoutDelimiters($element)) {
             return PrecedingMarkdown::getEndOfInlineContent($element) === "\n";
         }
 
+        $previous = $element->getPreviousSibling();
         if ($previous === null || $previous->getTagName() !== 'br') {
             return false;
         }
@@ -248,5 +247,21 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
         $next = $element->getNextSibling();
 
         return $next === null || $next->isBlock() || \in_array($next->getTagName(), ['br', 'pre', 'table'], true);
+    }
+
+    /**
+     * Whether nothing is output between the text and emphasis which has no delimiters, as it's inside of the same kind
+     */
+    private function isInsideEmphasisWithoutDelimiters(ElementInterface $element): bool
+    {
+        $isStripped = $this->config !== null && $this->config->getOption('strip_tags', false);
+        for ($parent = $element->getParent(); $parent !== null && ! RawHtml::isBlockTag($parent->getTagName()); $parent = $parent->getParent()) {
+            $kind = EmphasisNeighbors::getKind($parent->getTagName());
+            if ($kind !== '' || ! $isStripped) {
+                return $kind !== '' && EmphasisNeighbors::isInsideOfSameKind($parent, $kind);
+            }
+        }
+
+        return false;
     }
 }

@@ -469,6 +469,11 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown($html, $expected, $options);
     }
 
+    public function testEmphasisInsideOfATableInsideOfTheSameKind(): void
+    {
+        $this->assertHtmlGivesMarkdown('<b>a<table><tr><th>b</th></tr><tr><td><b>c</b> d</td></tr></table></b>', "**a| b |\n|---|\n| **c** d |** ", [], [new TableConverter()]);
+    }
+
     /**
      * @return iterable<string, array<mixed>>
      */
@@ -485,6 +490,8 @@ class HtmlConverterTest extends TestCase
         yield 'line breaks' => ['<p><b>foo<br><br><b>bar</b></b></p>', '**foo<br><br>bar**'];
         yield 'list marker after a line break' => ['<p><em>foo<br><em>1. bar</em></em></p>', "*foo  \n1\\. bar*"];
         yield 'heading underline after a line break' => ['<p><b>foo<br><b><strong>===</strong></b><br>bar</b></p>', "**foo  \n\\===  \nbar**"];
+        yield 'heading underline after a line break and a comment' => ['<p><b>foo<br><b><!--x-->===</b><br>bar</b></p>', "**foo  \n\\===  \nbar**"];
+        yield 'heading underline in a stripped tag after a line break' => ['<p><b>foo<br><b><span>===</span></b><br>bar</b></p>', "**foo  \n\\===  \nbar**", ['strip_tags' => true]];
         yield 'heading underline in the other kind' => ['<p><b>foo<br><i>===</i><br>bar</b></p>', "**foo  \n*===*  \nbar**"];
         yield 'heading underline in several parts' => ['<p><b>foo<br><b>=</b>==<br>bar</b></p>', "**foo  \n\\===  \nbar**"];
         yield 'equals signs on the first line' => ['<p>a</p><p><b><b>===</b></b></p>', "a\n\n**===**"];

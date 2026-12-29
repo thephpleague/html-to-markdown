@@ -373,8 +373,17 @@ class Element implements ElementInterface
         $level  = 0;
         for ($p = $this->node->parentNode; $p !== null; $p = $p->parentNode) {
             $name = $p->nodeName;
-            if (isset(self::BLOCKS[$name]) || isset($withoutTagNames[$name])) {
-                return isset(self::BLOCKS[$name]) ? $levels : 0;
+            if (isset(self::BLOCKS[$name])) {
+                return $levels;
+            }
+
+            if (isset($withoutTagNames[$name])) {
+                return 0;
+            }
+
+            // Such as a table cell, which the delimiters around the table can't reach into either
+            if (RawHtml::isBlockTag($name)) {
+                return $levels;
             }
 
             $level++;
