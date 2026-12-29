@@ -323,7 +323,7 @@ class HtmlConverterTest extends TestCase
             $environment->addConverter($converter);
         }
 
-        $this->assertSame("- - A\n    \n    \n    - <code>&#60;b&#62;</code>", (new HtmlConverter($environment))->convert($html));
+        $this->assertSame("-   - A\n    \n    \n    - <code>&#60;b&#62;</code>", (new HtmlConverter($environment))->convert($html));
     }
 
     /**
@@ -986,6 +986,22 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown("<ul>\n<li>Item A</li>\n<li><h2>Item B</h2>\n<p>Paragraph Item B</p>\n<ul>\n<li>Nested A</li>\n<li>Nested B\n<ul>\n<li>Subnested A</li>\n<li>Subnested B</li>\n</ul>\n</li>\n</ul>\n</li>\n<li>Item C</li>\n</ul>", "* Item A\n* ## Item B\n    \n    Paragraph Item B\n    \n    * Nested A\n    * Nested B \n        * Subnested A\n        * Subnested B\n* Item C", ['list_item_style' => '*', 'header_style' => 'atx']);
         $this->assertHtmlGivesMarkdown("<ul>\n<li>Item A</li>\n<li><h2>Item B</h2>\n<p>Paragraph Item B</p>\n<ul>\n<li>Nested A</li>\n<li><h2>Nested B</h2>\n<p>Paragraph Nested B</p>\n<ul>\n<li>Subnested A</li>\n<li>Subnested B\n<ul>\n<li>Subsubnested A</li>\n<li><h2>Subsubnested B</h2>\n<p>Paragraph Subsubnested B</p>\n<ul>\n<li>Subsubsubnested A</li>\n<li>Subsubsubnested B</li>\n</ul>\n</li>\n</ul>\n</li>\n</ul>\n</li>\n</ul>\n</li>\n<li>Item C</li>\n</ul>", "* Item A\n* ## Item B\n    \n    Paragraph Item B\n    \n    * Nested A\n    * ## Nested B\n        \n        Paragraph Nested B\n        \n        * Subnested A\n        * Subnested B \n            * Subsubnested A\n            * ## Subsubnested B\n                \n                Paragraph Subsubnested B\n                \n                * Subsubsubnested A\n                * Subsubsubnested B\n* Item C", ['list_item_style' => '*', 'header_style' => 'atx']);
         $this->assertHtmlGivesMarkdown("<ul>\n<li>Item A</li>\n<li>Item B\n<ul>\n<li>Nested A</li>\n<li>Nested B\n<ul>\n<li>Subnested A</li>\n<li>Subnested B\n<ul>\n<li>Subsubnested A</li>\n<li>Subsubnested B                                            \n<ul>\n<li>Subsubsubnested A</li>\n<li>Subsubsubnested B</li>\n</ul>\n</li>\n</ul>\n</li>\n</ul>\n</li>\n</ul>\n</li>\n<li>Item C</li>\n</ul>", "* Item A\n* Item B \n    * Nested A\n    * Nested B \n        * Subnested A\n        * Subnested B \n            * Subsubnested A\n            * Subsubnested B \n                * Subsubsubnested A\n                * Subsubsubnested B\n* Item C", ['list_item_style' => '*', 'header_style' => 'atx']);
+    }
+
+    public function testBulletListAtTheStartOfABulletListItem(): void
+    {
+        // The other items have to start just as far in as the first one, or they'd be nested inside of it
+        $this->assertHtmlGivesMarkdown('<ul><li><ul><li>a</li><li>b</li></ul></li><li>c</li></ul>', "-   - a\n    - b\n- c");
+        $this->assertHtmlGivesMarkdown('<ul><li><ul><li><ul><li>a</li><li>b</li></ul></li></ul></li></ul>', "-   -   - a\n        - b");
+        $this->assertHtmlGivesMarkdown('<ul><li><ul><li>a</li><li>b</li></ul></li></ul>', "*   * a\n    * b", ['list_item_style' => '*']);
+
+        // Any further paragraphs of the first one would be a code block
+        $this->assertHtmlGivesMarkdown('<ul><li><ul><li><p>a</p><p>b</p></li></ul></li></ul>', "-   - a\n        \n        b");
+
+        // Nothing changes where they already did
+        $this->assertHtmlGivesMarkdown('<ul><li><ul><li>a</li></ul></li><li>b</li></ul>', "- - a\n- b");
+        $this->assertHtmlGivesMarkdown('<ul><li><ol><li>a</li><li>b</li></ol></li></ul>', "- 1. a\n    2. b");
+        $this->assertHtmlGivesMarkdown('<ol><li><ul><li>a</li><li>b</li></ul></li></ol>', "1. - a\n    - b");
     }
 
     public function testNestedListAfterParagraphHasOneBlankLineBeforeIt(): void
@@ -2048,11 +2064,11 @@ EOT;
         $this->assertHtmlGivesMarkdown("<h2><pre>a\nb</pre></h2>", "<pre>a&#10;b</pre>\n------------------");
         $this->assertHtmlGivesMarkdown("<b><pre>\n\nfoo</pre></b>", '**<pre>&#10;&#10;foo</pre>**');
         $this->assertHtmlGivesMarkdown('<ul><li><ul><li><pre>' . $script . '</pre></li></ul></li></ul>', '- - ' . $encoded);
-        $this->assertHtmlGivesMarkdown('<ul><li><ul><li>a</li><li><pre>' . $script . '</pre></li></ul></li></ul>', "- - a\n    - " . $encoded);
+        $this->assertHtmlGivesMarkdown('<ul><li><ul><li>a</li><li><pre>' . $script . '</pre></li></ul></li></ul>', "-   - a\n    - " . $encoded);
         $this->assertHtmlGivesMarkdown('<ul><li><div><ul><li><pre>' . $script . '</pre></li></ul></div></li></ul>', '- - ' . $encoded, ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown(
             '<ul><li><ul><li><details>a</details></li><li><code>' . $script . '</code></li></ul></li></ul>',
-            "- - <details>a</details>\n    - <code>&#60;script&#62;alert&#40;1&#41;&#60;&#47;script&#62;</code>"
+            "-   - <details>a</details>\n    - <code>&#60;script&#62;alert&#40;1&#41;&#60;&#47;script&#62;</code>"
         );
         $this->assertHtmlGivesMarkdown('<menu><li><pre>' . $script . '</pre></li></menu>', "<menu>\n\n1. " . $encoded . "\n\n</menu>");
         $this->assertHtmlGivesMarkdown('<ul><li>a<ul><li><pre>a</pre></li></ul></li></ul>', "- a\n    -   ```\n        a\n        ```");
