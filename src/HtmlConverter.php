@@ -1335,6 +1335,12 @@ class HtmlConverter implements HtmlConverterInterface
 
         $config     = $this->getConfig();
         $delimiters = $previous = Coerce::toString($config->getOption(PrecedingMarkdown::DELIMITERS) ?? '');
+        if (! $isText && \strpos($markdown, '[') === 0 && \strpos($delimiters, '[') === false && $this->startsLine($element)) {
+            $delimiters .= '[';
+            $previous    = $delimiters;
+            $config->setOption(PrecedingMarkdown::DELIMITERS, $delimiters);
+        }
+
         if (! $isText && ! \in_array($tag, self::EMPHASIS, true) && $this->isBundled($converter)) {
             // Those in a URL only matter where a parser might not recognize the link, for what's in its text
             $isLink = $converter instanceof LinkConverter || $converter instanceof ImageConverter;
@@ -1380,6 +1386,14 @@ class HtmlConverter implements HtmlConverterInterface
         if ($delimiters !== $previous) {
             $config->setOption(PrecedingMarkdown::DELIMITERS, $delimiters);
         }
+    }
+
+    private function startsLine(ElementInterface $element): bool
+    {
+        $end = PrecedingMarkdown::getEndOfInlineContent($element);
+
+        return $end === '' || $end === "\n"
+            || ($end === ' ' && (! PrecedingMarkdown::hasContent($element) || PrecedingMarkdown::getEndOfSiblings($element) === "\n "));
     }
 
     private function followsBlankLine(ElementInterface $element): bool

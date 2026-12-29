@@ -81,7 +81,7 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
             \assert(\is_string($markdown));
         }
 
-        $markdown = $this->withoutNestedLinks($element, $markdown);
+        $markdown = $this->withoutLinkDefinition($element, $this->withoutNestedLinks($element, $markdown));
 
         // Right after the `[` of a link, or before one, this would make a footnote out of it with parsers which support them.
         // Some of those would end it at a `]` in code, taking in the backtick before that.
@@ -139,8 +139,7 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
             $isLast = $isLast && $link->getNextSibling() === null;
         }
 
-        $delimiters = $this->config !== null ? Coerce::toString($this->config->getOption(PrecedingMarkdown::DELIMITERS) ?? '') : '';
-        if ($link === null && \strpos($delimiters, ']') === false) {
+        if ($link === null && ! $this->hasPrecedingDelimiter(']')) {
             return $markdown;
         }
 
@@ -156,6 +155,27 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
         }
 
         return \str_replace(['\\[', '\\]'], ['&#91;', '&#93;'], $markdown);
+    }
+
+    /**
+     * With the `[` of a link at the start of a line, some parsers would take that line for where links with a label go,
+     * and leave it out
+     */
+    private function withoutLinkDefinition(ElementInterface $element, string $markdown): string
+    {
+        if (\strpos($markdown, ':') === false || ! ($this->hasPrecedingDelimiter('[') || $element->isDescendantOf('a'))) {
+            return $markdown;
+        }
+
+        $pattern = PrecedingMarkdown::getEndOfInlineContent($element) === ']' ? '~(?:^|\\\\\]) ?\K:~' : '~\\\\\] ?\K:~';
+
+        return \preg_replace($pattern, '&#58;', $markdown) ?? $markdown;
+    }
+
+    private function hasPrecedingDelimiter(string $delimiter): bool
+    {
+        return $this->config !== null
+            && \strpos(Coerce::toString($this->config->getOption(PrecedingMarkdown::DELIMITERS) ?? ''), $delimiter) !== false;
     }
 
     private function needsWordSeparator(ElementInterface $element): bool

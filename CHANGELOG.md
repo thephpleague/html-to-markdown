@@ -13,6 +13,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 - Code in a link is kept as HTML when it has a backtick or an unpaired bracket in it
 
+### Fixed
+
+- Fixed lines which start with a link and have a `]:` later on, such as `<a href="u">a</a> b[0]: c`, being left out by some Markdown parsers
+
 ## [5.2.9] - 2026-12-29
 
 ### Security

@@ -11,6 +11,7 @@ use League\HTMLToMarkdown\Converter\DivConverter;
 use League\HTMLToMarkdown\Converter\EmphasisConverter;
 use League\HTMLToMarkdown\Converter\HardBreakConverter;
 use League\HTMLToMarkdown\Converter\HeaderConverter;
+use League\HTMLToMarkdown\Converter\LinkConverter;
 use League\HTMLToMarkdown\Converter\ListBlockConverter;
 use League\HTMLToMarkdown\Converter\ListItemConverter;
 use League\HTMLToMarkdown\Converter\ParagraphConverter;
@@ -1716,6 +1717,28 @@ EOT;
         $this->assertHtmlGivesMarkdown('<p><a href="u">a<!--![-->b</a></p>', '[a<!--!&#91;-->b](u)', $options);
         $this->assertHtmlGivesMarkdown('<p><!--![--> <a href="u">a<!--]--></a></p>', '<!--!&#91;--> [a<!--]-->](u)', $options);
         $this->assertHtmlGivesMarkdown('<p>a<!-- wp:a {"b":[1]} --></p>', 'a<!-- wp:a {"b":[1]} -->', $options);
+    }
+
+    public function testTextAfterALinkIsNotALinkDefinition(): void
+    {
+        // Some parsers would leave out the whole line
+        $this->assertHtmlGivesMarkdown('<p><a href="u">[1]:<code>`</code></a></p>', '[\[1\]&#58;<code>&#96;</code>](u)');
+        $this->assertHtmlGivesMarkdown('<p><a href="u">a</a> b[0]: <a href="v"><code>`</code></a></p>', '[a](u) b\[0\]&#58; [<code>&#96;</code>](v)');
+        $this->assertHtmlGivesMarkdown('<p><a href="u">a</a> b[0]: c</p>', '[a](u) b\[0\]&#58; c');
+        $this->assertHtmlGivesMarkdown('<p><a href="u">a</a> <code>b[0]: c</code></p>', '[a](u) <code>b&#91;0&#93;&#58; c</code>');
+        $this->assertHtmlGivesMarkdown('<p><a href="u">a</a> <span>[0]</span><span>: b</span></p>', '[a](u) \[0\]&#58; b', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<p> <a href="u">a</a> [0] : b</p>', ' [a](u) \[0\] &#58; b');
+        // Older versions of libxml leave out the space after the line break
+        $this->assertStringEndsWith('[b](u) c\[0\]&#58; d', (new HtmlConverter())->convert("<p>a<br>\n  <a href=\"u\">b</a> c[0]: d</p>"));
+
+        $environment = Environment::createDefaultEnvironment();
+        $environment->addConverter(new class extends LinkConverter {
+        });
+        $this->assertSame('[a](u) b\[0\]&#58; c', (new HtmlConverter($environment))->convert('<p><a href="u">a</a> b[0]: c</p>'));
+
+        $this->assertHtmlGivesMarkdown('<p>a <a href="u">b</a> c[0]: d <code>e[0]: f</code></p>', 'a [b](u) c\[0\]: d `e[0]: f`');
+        $this->assertHtmlGivesMarkdown('<p><a href="u">a</a> b</p><p>c[0]: d</p>', "[a](u) b\n\nc\\[0\\]: d");
+        $this->assertHtmlGivesMarkdown('<p><a href="u">a</a> <code>[b]</code></p>', '[a](u) `[b]`');
     }
 
     public function testCodeInALinkIsNotALinkDefinition(): void
