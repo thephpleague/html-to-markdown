@@ -327,7 +327,7 @@ class HtmlConverter implements HtmlConverterInterface
             // Not everything which looks like a declaration is one, such as in a comment
             foreach (\array_unique([\reset($offsets), \end($offsets)]) as $offset) {
                 if ($offset !== false) {
-                    $candidates[] = $this->replaceInvalidUtf8(\substr($html, 0, $offset)) . \substr($html, $offset);
+                    $candidates[] = $this->replaceInvalidUtf8((string) \substr($html, 0, $offset)) . (string) \substr($html, $offset);
                 }
             }
 
@@ -796,7 +796,7 @@ class HtmlConverter implements HtmlConverterInterface
             $leadingBlankLine = $this->getMissingBlankLine($element);
             if ($leadingBlankLine !== '' && \strpos($markdown, "\n") === 0) {
                 // The first item of a nested list already ends the line before it
-                $leadingBlankLine = \substr($leadingBlankLine, 1);
+                $leadingBlankLine = (string) \substr($leadingBlankLine, 1);
             }
         }
 
@@ -1455,12 +1455,12 @@ class HtmlConverter implements HtmlConverterInterface
             if (\strpos($tag, '/') === false) {
                 // Opening tags
                 if (\strpos($markdown, $tag) === 0) {
-                    $markdown = \substr($markdown, \strlen($tag));
+                    $markdown = (string) \substr($markdown, \strlen($tag));
                 }
             } else {
                 // Closing tags, which code before them could also contain once decoded
                 if (\substr($markdown, -\strlen($tag)) === $tag) {
-                    $markdown = \substr($markdown, 0, -\strlen($tag));
+                    $markdown = (string) \substr($markdown, 0, -\strlen($tag));
                 }
             }
         }
