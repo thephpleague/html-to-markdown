@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace League\HTMLToMarkdown\Converter;
 
 use League\HTMLToMarkdown\Backticks;
+use League\HTMLToMarkdown\Coerce;
 use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\ElementInterface;
 use League\HTMLToMarkdown\LineStart;
+use League\HTMLToMarkdown\LinkSyntax;
 use League\HTMLToMarkdown\NoBreakSpaces;
 use League\HTMLToMarkdown\PrecedingMarkdown;
 use League\HTMLToMarkdown\RawHtml;
@@ -79,6 +81,8 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
             \assert(\is_string($markdown));
         }
 
+        $markdown = $this->withoutLinkDefinition($element, $this->withoutNestedLinks($element, $markdown));
+
         // Right after the `[` of a link, or before one, this would make a footnote out of it with parsers which support them.
         // Some of those would end it at a `]` in code, taking in the backtick before that.
         if (\strpos($markdown, '^') !== false) {
@@ -117,6 +121,64 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
     public function getSupportedTags(): array
     {
         return ['#text'];
+    }
+
+    /**
+     * Some parsers ignore the backslashes before brackets in the text of a link, which can also reach past the end of one
+     * that they don't recognize
+     */
+    private function withoutNestedLinks(ElementInterface $element, string $markdown): string
+    {
+        if (\strpos($markdown, '\\[') === false && \strpos($markdown, '\\]') === false) {
+            return $markdown;
+        }
+
+        // One without a destination isn't output as a link
+        $next = null;
+        for ($link = $element; $link !== null && ($link->getTagName() !== 'a' || $link->getAttribute('href') === ''); $link = $link->getParent()) {
+            $next = $next ?? $link->getNextSibling();
+        }
+
+        if ($link === null && ! $this->hasPrecedingDelimiter(']')) {
+            return $markdown;
+        }
+
+        // What comes next could start with a `(`, unless that's the end of the link or other text
+        $mightEndBeforeUrl = $link === null
+            || ($next !== null && ! ($next->isText() && \preg_match('~^\s*+[^\s\p{C}\p{Z}(]~u', $next->getValue()) === 1));
+
+        $mightBeLink = \strpos($markdown, '\\](') !== false
+            || \strpos($markdown, '!\\[') !== false
+            || (\substr($markdown, -2) === '\\]' && $mightEndBeforeUrl)
+            || (\strpos($markdown, '\\[') === 0 && PrecedingMarkdown::getEndOfInlineContent($element) === '!');
+
+        // The same parsers find the end of the link by pairing up brackets, so either all of them are encoded or none
+        if (! $mightBeLink && ($link === null || ! LinkSyntax::hasUnpairedBrackets($markdown))) {
+            return $markdown;
+        }
+
+        return \str_replace(['\\[', '\\]'], ['&#91;', '&#93;'], $markdown);
+    }
+
+    /**
+     * With the `[` of a link at the start of a line, some parsers would take that line for where links with a label go,
+     * and leave it out
+     */
+    private function withoutLinkDefinition(ElementInterface $element, string $markdown): string
+    {
+        if (\strpos($markdown, ':') === false || ! ($this->hasPrecedingDelimiter('[') || $element->isDescendantOf('a'))) {
+            return $markdown;
+        }
+
+        $pattern = PrecedingMarkdown::getEndOfInlineContent($element) === ']' ? '~(?:^|\\\\\]) ?\K:~' : '~\\\\\] ?\K:~';
+
+        return \preg_replace($pattern, '&#58;', $markdown) ?? $markdown;
+    }
+
+    private function hasPrecedingDelimiter(string $delimiter): bool
+    {
+        return $this->config !== null
+            && \strpos(Coerce::toString($this->config->getOption(PrecedingMarkdown::DELIMITERS) ?? ''), $delimiter) !== false;
     }
 
     private function needsWordSeparator(ElementInterface $element): bool

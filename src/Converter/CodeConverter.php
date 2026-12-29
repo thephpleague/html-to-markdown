@@ -9,6 +9,7 @@ use League\HTMLToMarkdown\Coerce;
 use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\ElementInterface;
+use League\HTMLToMarkdown\LinkSyntax;
 use League\HTMLToMarkdown\PrecedingMarkdown;
 use League\HTMLToMarkdown\RawHtml;
 
@@ -83,18 +84,24 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
         // Some parsers have a limit for runs of backticks inside of it as well, and take the rest of one for another run
         $isTooLong = Backticks::longestRun($span) > Backticks::MAX_SPAN_DELIMITER_LENGTH;
 
-        // At the start of a paragraph, `[` from the link and this would define where links with that label go
-        $isDefinition = \strpos($code, ']:') !== false && $element->isDescendantOf('a');
+        // At the start of a line, `[` from the link and this would define where links with that label go
+        $delimiters   = $this->config !== null ? Coerce::toString($this->config->getOption(PrecedingMarkdown::DELIMITERS) ?? '') : '';
+        $isDefinition = \strpos($code, ']:') !== false && (\strpos($delimiters, '[') !== false || $element->isDescendantOf('a'));
+
+        // Some parsers would take these for the end of the link's text, or not find where that is
+        $mightEndLink = (\strpos($code, '](') !== false && $element->isDescendantOf('a'))
+            || ((\strpos($code, '`') !== false || LinkSyntax::hasUnpairedBrackets($code)) && $this->isInsideLink($element));
 
         // Some parsers skip any whitespace first, and would take the closing delimiter for the code
         $isBlank = \trim($code, " \t") === '';
 
         // Some parsers end emphasis at the first delimiter for it, even one inside of code. The text before this isn't
-        // escaped for strikethrough, so that could start anywhere.
+        // escaped for strikethrough, so that could start anywhere. Others lose track of which delimiters are inside of code.
         $mightEndEmphasis = \strpos($code, '~~') !== false
+            || $this->hasPrecedingDelimiter($code, $delimiters)
             || ($this->hasEmphasisDelimiter($code) && $element->isDescendantOf(['b', 'em', 'i', 'strong']));
 
-        if ($isTooLong || $mightBeFence || $isDefinition || $isBlank || $mightEndEmphasis || PrecedingMarkdown::endsInUrl($element, $span)) {
+        if ($isTooLong || $mightBeFence || $isDefinition || $mightEndLink || $isBlank || $mightEndEmphasis || PrecedingMarkdown::endsInTilde($element) || PrecedingMarkdown::endsInUrl($element, $span)) {
             $span = RawHtml::fromCode($code);
         }
 
@@ -117,6 +124,26 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
         }
 
         return $delimiters !== '' && \strpbrk($code, $delimiters) !== false;
+    }
+
+    private function hasPrecedingDelimiter(string $code, string $delimiters): bool
+    {
+        $delimiters = \str_replace('[', '', $delimiters);
+
+        // All code has a backtick to end it with
+        return \strpos($delimiters, '`') !== false || ($delimiters !== '' && \strpbrk($code, $delimiters) !== false);
+    }
+
+    private function isInsideLink(ElementInterface $element): bool
+    {
+        for ($parent = $element->getParent(); $parent !== null; $parent = $parent->getParent()) {
+            // One without a destination isn't output as a link
+            if ($parent->getTagName() === 'a' && $parent->getAttribute('href') !== '') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function isInsidePre(ElementInterface $element): bool

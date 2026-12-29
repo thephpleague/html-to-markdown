@@ -4,6 +4,36 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+## [5.2.10] - 2026-12-29
+
+### Security
+
+- Fixed links with brackets in their text, such as `<a href="u">[a](javascript:b)</a>`, no longer being links with some Markdown parsers since 5.2.9. Text in such a link could become a link of its own instead, including one with a `javascript:` URL. Brackets are now encoded in pairs, and those without another half always are.
+- Fixed code with a `~` in it becoming live HTML with some Markdown parsers when it's after a `<script>` or `<style>` with a `~` in it and `strip_tags` is enabled
+- Fixed code in a list with an empty item becoming live HTML with some Markdown parsers when there's a `<script>` or `<style>` with a backtick in it before that
+
+### Changed
+
+- Code in a link is kept as HTML when it has a backtick or an unpaired bracket in it
+
+### Fixed
+
+- Fixed lines which start with a link and have a `]:` later on, such as `<a href="u">a</a> b[0]: c`, being left out by some Markdown parsers
+
+## [5.2.9] - 2026-12-29
+
+### Security
+
+- Fixed code becoming live HTML with some Markdown parsers (GHSA-pgg8-xfc5-wqqr):
+  - Code right after a `~`, or with a `~`, `*` or `_` in it which could end strikethrough or emphasis from earlier in the same paragraph
+  - Code with `](` in it inside of a link
+- Fixed text in a link which looks like another link, such as `[a](javascript:b)`, becoming one with some Markdown parsers (GHSA-pgg8-xfc5-wqqr)
+- Fixed custom converters which extend `EmphasisConverter` for other tags, without a name for those in `getNormTag()`, taking in everything up to the next bold or italic text when directly after some, which could make the contents of a `<style>` live HTML
+
+### Changed
+
+- Code is kept as HTML in these places, such as in `**Note:** <code>&#42;args</code>`. Code with a `~`, `*` or `_` in it is still output as Markdown if there's nothing before it in the same paragraph or list item which it could end.
+
 ### Fixed
 
 - Fixed line breaks inside of headings ending the heading, such as `<h3>Foo<br>Bar</h3>` or `<h2>Foo<br></h2>`. They're now kept as HTML in ATX headings and where there's more than one in a row, and left out at the end (#312)
@@ -532,7 +562,9 @@ not ideally set, so this releases fixes that. Moving forwards this should reduce
 ### Added
  - Initial release
 
-[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.2.8...master
+[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.2.10...master
+[5.2.10]: https://github.com/thephpleague/html-to-markdown/compare/5.2.9...5.2.10
+[5.2.9]: https://github.com/thephpleague/html-to-markdown/compare/5.2.8...5.2.9
 [5.2.8]: https://github.com/thephpleague/html-to-markdown/compare/5.2.7...5.2.8
 [5.2.7]: https://github.com/thephpleague/html-to-markdown/compare/5.2.6...5.2.7
 [5.2.6]: https://github.com/thephpleague/html-to-markdown/compare/5.2.5...5.2.6
