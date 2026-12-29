@@ -1330,9 +1330,12 @@ class HtmlConverter implements HtmlConverterInterface
             return;
         }
 
+        // The contents of a <script> or <style> are output as text with `strip_tags`
+        $isText = \in_array($tag, ['#text', '#cdata-section'], true);
+
         $config     = $this->getConfig();
         $delimiters = $previous = Coerce::toString($config->getOption(PrecedingMarkdown::DELIMITERS) ?? '');
-        if ($tag !== '#text' && ! \in_array($tag, self::EMPHASIS, true) && $this->isBundled($converter)) {
+        if (! $isText && ! \in_array($tag, self::EMPHASIS, true) && $this->isBundled($converter)) {
             // Those in a URL only matter where a parser might not recognize the link, for what's in its text
             $isLink = $converter instanceof LinkConverter || $converter instanceof ImageConverter;
             if (! $isLink) {
@@ -1359,7 +1362,7 @@ class HtmlConverter implements HtmlConverterInterface
                 continue;
             }
 
-            if ($tag === '#text') {
+            if ($isText) {
                 // Any `*` or `_` in text is usually escaped, unlike a `~`
                 $isAdded = $delimiter === '~'
                     || \preg_match('/(?<!\\\\)[' . $delimiter . ']/', $markdown) === 1

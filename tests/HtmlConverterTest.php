@@ -1826,6 +1826,8 @@ EOT;
         $this->assertHtmlGivesMarkdown('<p><a href="_a">b <span><a href="u">c</a></span></a> <code>_</code></p>', '[b <span>[c](u)</span>](_a) <code>&#95;</code>');
         $this->assertHtmlGivesMarkdown('<p>https://a.b/<a href="_a">b c</a> <code>_</code></p>', 'https://a.b/[b c](_a) <code>&#95;</code>');
         $this->assertHtmlGivesMarkdown('<div><p>~a</p><section><code>~</code></section></div>', "~a\n\n<code>&#126;</code>", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<p>a <script>~b</script><code>~&lt;b&gt;</code></p>', 'a ~b<code>&#126;&#60;b&#62;</code>', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<p>a <style>~b</style><code>~&lt;b&gt;</code></p>', 'a ~b<code>&#126;&#60;b&#62;</code>', ['strip_tags' => true]);
     }
 
     public function testCodeDoesNotEndTheTextOfALink(): void
