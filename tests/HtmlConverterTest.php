@@ -2963,6 +2963,12 @@ EOT;
         $this->assertHtmlGivesMarkdown('<section>Hello</section><b> </b>2. item', "Hello\n\n 2\\. item", $options);
         $this->assertHtmlGivesMarkdown('<section>Hello</section><br><section><section> - item</section></section>', "Hello\n\n  \n\\- item", $options);
 
+        // Which can also be at the start of an element around it
+        $this->assertHtmlGivesMarkdown('<section>Hello</section><span><b> </b>1. item</span>', "Hello\n\n 1\\. item", $options);
+        $this->assertHtmlGivesMarkdown('<section>Hello</section><section><br>2. two</section>', "Hello\n\n  \n2\\. two", $options);
+        $this->assertHtmlGivesMarkdown("<header>Hi</header>\n<main>\n <br>\n <section>\n  <div>\n   <nav>\n    <article>\n     World</article></nav></div></section></main>", "Hi\n\n  \nWorld", $options);
+        $this->assertHtmlGivesMarkdown('foo <span><b> </b>- a</span>', 'foo  - a', $options);
+
         // The whitespace between nested blocks would otherwise add up to an indented code block
         $html = "<div>Hello</div>\n<div>\n  <section>\n    <article>\n      <div>\n        World\n      </div>\n    </article>\n  </section>\n</div>";
         $this->assertHtmlGivesMarkdown($html, "Hello\n\nWorld", $options);

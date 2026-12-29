@@ -1396,8 +1396,13 @@ class HtmlConverter implements HtmlConverterInterface
         $node     = $element;
         while (true) {
             $end = PrecedingMarkdown::getEndOfSiblings($node, $siblings);
-            if ($end !== '') {
-                return $end === "\n\n" || ($allowSpaces && PrecedingMarkdown::endsInBlankLine($node));
+            if ($end === "\n\n") {
+                return true;
+            }
+
+            // The blank line can also be before whitespace at the start of an element around it
+            if ($end !== '' && (! $allowSpaces || PrecedingMarkdown::hasContent($node, $siblings) || $siblings > PrecedingMarkdown::MAX_SIBLINGS)) {
+                return $allowSpaces && PrecedingMarkdown::endsInBlankLine($node);
             }
 
             $parent = $node->getParent();
