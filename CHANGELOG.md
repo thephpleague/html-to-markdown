@@ -9,6 +9,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 - Fixed code becoming live HTML with some Markdown parsers when it comes after a tag such as `<label>`, `<button>`, `<svg>` or a custom element at the start of a line, or inside of it, as they take everything up to the next blank line for HTML. Code there is now kept as HTML. The same goes for a link such as `<a href="tel:123">tel:123</a>`, which is no longer output as an autolink.
 - Fixed text or the description of an image in a link becoming a different link with some Markdown parsers, including one with a `javascript:` URL, when the link has a blank line in its text
 - Fixed code right after a backslash becoming live HTML with some Markdown parsers, or making later code so
+- Fixed code in a `<pre>` becoming live HTML when it's after another one inside of an element which has a custom converter extending `EmphasisConverter`
 
 ### Changed
 

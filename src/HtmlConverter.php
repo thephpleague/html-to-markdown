@@ -742,7 +742,8 @@ class HtmlConverter implements HtmlConverterInterface
                 $this->getConfig()->setOption(RawHtml::MIGHT_NOT_BE_PARSED, true);
             }
 
-            $this->isInsideInlineMarkdown = $isInsideInlineMarkdown || RawHtml::putsContentsInline($element, $this->getConfig()->getOption(RawHtml::FLATTENS_TABLE_CELLS) === true, $followsOtherListContent);
+            // One which extends the converter for emphasis puts its delimiters around whatever is in any other tag as well
+            $this->isInsideInlineMarkdown = $isInsideInlineMarkdown || $converter instanceof EmphasisConverter || RawHtml::putsContentsInline($element, $this->getConfig()->getOption(RawHtml::FLATTENS_TABLE_CELLS) === true, $followsOtherListContent);
             $isList                       = ($tag === 'ol' || $tag === 'ul') && ! $converter instanceof DefaultConverter;
             foreach ($element->getChildren() as $child) {
                 // An item ends whatever HTML block is in the one before it, but not one which the whole list is in. After

@@ -603,6 +603,7 @@ class HtmlConverterTest extends TestCase
 
         $this->assertHtmlGivesMarkdown('<p><i>x</i><mark>a</mark> b <u>c</u> d</p>', '*x***a** b <u>c</u> d', [], [$mark]);
         $this->assertHtmlGivesMarkdown('<p><i>x</i><mark>a</mark><style><b></style></p>', '*x***a**', [], [$mark]);
+        $this->assertHtmlGivesMarkdown("<mark><pre>a</pre></mark><pre>\n\n&lt;b&gt;</pre>", "**<pre>a</pre>**\n\n```\n\n<b>\n```", [], [$mark]);
     }
 
     /**
