@@ -96,8 +96,9 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
         if ($this->config !== null && $this->config->getOption(StrikethroughConverter::IS_ENABLED) === true) {
             // Escaping one like in `/~user` would break up a URL. Anywhere else, or in a link, it could start a deletion.
             $url      = $element->isDescendantOf('a') ? '' : '(?<![^\s(])(?:https?://|www\.)[a-z0-9-][^\s\~]*+(?:(?<=/)\~(?=[\p{L}\p{N}])[^\s\~]*+)*+(*SKIP)(*F)|';
-            $markdown = \preg_replace('~' . $url . '\~~iu', $isEscaped ? '\\\\~' : '&#126;', $markdown);
-            \assert(\is_string($markdown));
+            $markdown = \preg_replace('~' . $url . '\~~iu', $isEscaped ? '\\\\~' : '&#126;', $markdown)
+                // A very long URL can run out of the limit for matching it
+                ?? \str_replace('~', $isEscaped ? '\\~' : '&#126;', $markdown);
         } else {
             // These could start a code block, which any `~~~` inside of a <pre> would then end.
             // Text split across nodes could still add up to a fence, which has to begin with one having nothing after its tildes

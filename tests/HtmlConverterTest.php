@@ -1048,6 +1048,18 @@ class HtmlConverterTest extends TestCase
         $this->assertSame('<pre title="&#126;&#126;"><code title="&#126;&#126;">a</code></pre>', $converter->convert('<pre title="~~"><code title="~~">a</code></pre>'));
     }
 
+    public function testStrikethroughWithAVeryLongUrl(): void
+    {
+        // Well past the default limit of PCRE, with or without its JIT
+        $url = 'http://example.com' . \str_repeat('/~a', 1500000);
+
+        $converter = new HtmlConverter();
+        $converter->getEnvironment()->addConverter(new StrikethroughConverter());
+
+        $markdown = $converter->convert('<p>' . $url . ' ~</p>');
+        $this->assertSame($url . ' ~', \str_replace('\\~', '~', $markdown));
+    }
+
     public function testStrikethroughIsNotConvertedByDefault(): void
     {
         $this->assertHtmlGivesMarkdown('<del>a</del><code>b</code> <u title="~~">c</u>', '<del>a</del>`b` <u title="~~">c</u>');
