@@ -157,6 +157,15 @@ $cases = [
             return '**' . str_repeat('a<br><br>', $n) . 'b**';
         },
     ],
+    'Breaks in a heading' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<h3>' . str_repeat('<br>', $n) . 'b</h3>';
+        },
+        'expected' => static function (int $n): string {
+            return '### ' . str_repeat('<br>', $n) . 'b';
+        },
+    ],
     'Breaks in emphasis, each inside of a stripped tag' => [
         'options' => ['strip_tags' => true],
         'sizes' => [5000, 20000, 80000],

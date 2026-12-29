@@ -6,6 +6,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ### Fixed
 
+- Fixed line breaks inside of headings ending the heading, such as `<h3>Foo<br>Bar</h3>` or `<h2>Foo<br></h2>`. They're now kept as HTML in ATX headings and where there's more than one in a row, and left out at the end (#312)
 - Fixed bullet lists at the start of a bullet list item having all but their first item nested inside of that one, such as in `<ul><li><ul><li>a</li><li>b</li></ul></li></ul>`. Two more spaces are now output between the marker and such a list, so that all of its items are indented by the same amount (#319)
 - Fixed bold text inside of bold text and italics inside of italics getting delimiters of their own, such as `<i><em>foo</em></i>` becoming bold and `<b>foo<b>bar</b></b>` becoming `**foo**bar****`. Only the outer ones are now output, unless a custom converter is used for these tags. (#316)
 - Fixed text such as `===` after a line break making a heading out of the line before it when it's split across bold or italics next to each other, such as in `<b>foo<br>=</b><b>==<br>bar</b>` (#316)

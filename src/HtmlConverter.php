@@ -9,6 +9,7 @@ use League\HTMLToMarkdown\Converter\DefaultConverter;
 use League\HTMLToMarkdown\Converter\DivConverter;
 use League\HTMLToMarkdown\Converter\EmphasisConverter;
 use League\HTMLToMarkdown\Converter\HardBreakConverter;
+use League\HTMLToMarkdown\Converter\HeaderConverter;
 use League\HTMLToMarkdown\Converter\HorizontalRuleConverter;
 use League\HTMLToMarkdown\Converter\ImageConverter;
 use League\HTMLToMarkdown\Converter\LinkConverter;
@@ -737,8 +738,8 @@ class HtmlConverter implements HtmlConverterInterface
             }
         }
 
-        // This doesn't depend on which converter the emphasis has, as breaks inside of it are kept either way
-        if ($element instanceof Element && \in_array($tag, self::EMPHASIS, true)) {
+        // This doesn't depend on which converter the emphasis or heading has, as breaks inside of it are kept either way
+        if ($element instanceof Element && (\in_array($tag, self::EMPHASIS, true) || \preg_match('/^h[1-6]\z/', $tag) === 1)) {
             $markdown = $this->withoutLoneBreaks($element, $markdown);
         }
 
@@ -853,12 +854,13 @@ class HtmlConverter implements HtmlConverterInterface
     /**
      * A break kept as HTML would start an HTML block if it ended up on a line of its own, such as between two lists,
      * and nothing up to the next blank line would be parsed as Markdown. Whether it does is only known once everything
-     * inside of the emphasis has been converted. The same goes for one after nothing but the marker of a list item or
-     * other block, which there are many kinds of in different parsers, so any text with a space after it could be one.
+     * inside of the emphasis or heading has been converted. The same goes for one after nothing but the marker of a list
+     * item or other block, which there are many kinds of in different parsers, so any text with a space after it could
+     * be one.
      */
     private function withoutLoneBreaks(Element $element, string $markdown): string
     {
-        if (\strpos($markdown, '<br>') === false || $element->getLevelsInside(self::EMPHASIS) > 0) {
+        if (\strpos($markdown, '<br>') === false || $element->getLevelsInside(self::EMPHASIS) > 0 || HeaderConverter::getHeadingAround($element) !== null) {
             return $markdown;
         }
 

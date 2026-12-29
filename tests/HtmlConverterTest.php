@@ -146,6 +146,53 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<h3># Test</h3>', '### \# Test');
     }
 
+    public function testLineBreaksInHeaders(): void
+    {
+        // An ATX heading is a single line
+        $this->assertHtmlGivesMarkdown('<h3>Foo<br>Bar</h3>', '### Foo<br>Bar');
+        $this->assertHtmlGivesMarkdown('<h3>Foo<br>Bar</h3>', '### Foo<br>Bar', ['hard_break' => true]);
+        $this->assertHtmlGivesMarkdown('<h1>Foo<br>Bar</h1>', '# Foo<br>Bar', ['header_style' => 'atx']);
+        $this->assertHtmlGivesMarkdown('<blockquote><h2>Foo<br>Bar</h2></blockquote>', '> ## Foo<br>Bar');
+        $this->assertHtmlGivesMarkdown('<h3><b>Foo<br>Bar</b></h3>', '### **Foo<br>Bar**');
+        $this->assertHtmlGivesMarkdown('<h3><br>Foo</h3>', '### <br>Foo');
+
+        // A blank line would end a setext heading
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br>Bar</h2>', "Foo  \nBar\n---------");
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br><br>Bar</h2>', "Foo<br><br>Bar\n--------------");
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br><br>Bar</h2>', "Foo<br><br>Bar\n--------------", ['hard_break' => true]);
+
+        // One at the end would put a blank line before the underline, making a paragraph and a horizontal rule
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br></h2>', "Foo  \n-----");
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br></h2>', "Foo\n---", ['hard_break' => true]);
+        $this->assertHtmlGivesMarkdown('<h2><b>Foo<br></b><br></h2><p>Bar</p>', "**Foo**   \n----------\n\nBar");
+        $this->assertHtmlGivesMarkdown('<h2><br></h2><p>Bar</p>', 'Bar');
+
+        // Emphasis with only breaks in it
+        $this->assertHtmlGivesMarkdown('<h3>Foo<b><br></b>Bar</h3>', '### Foo<br>Bar');
+        $this->assertHtmlGivesMarkdown('<h2>Foo<b><br></b>Bar</h2>', "Foo  \nBar\n---------");
+        $this->assertHtmlGivesMarkdown('<h2>Foo<b><br></b><i><br></i>Bar</h2>', "Foo  \n<br>Bar\n-------------");
+        $this->assertHtmlGivesMarkdown('<h2>Foo<b><br><br></b>Bar</h2>', "Foo<br><br>Bar\n--------------");
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br><b><br></b></h2>', "Foo    \n-------");
+
+        // A comment at the start of a line would start an HTML block
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br><!--x-->Bar</h2>', "Foo<br><!--x-->Bar\n------------------", ['preserve_comments' => true]);
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br><!--x-->Bar</h2>', "Foo  \nBar\n---------");
+
+        // Nothing is output for what's after these
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br><!--x--></h2>', "Foo  \n-----");
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br><b><!--x--></b></h2>', "Foo  \n-----");
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br><span></span></h2>', "Foo  \n-----", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br><code></code></h2>', "Foo  \n-----");
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br><a></a></h2>', "Foo  \n-----", ['strip_placeholder_links' => true]);
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br><a name="x"><br></a><br></h2>', "Foo      \n---------", ['strip_placeholder_links' => true]);
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br><a name="x">Bar</a></h2>', "Foo  \nBar\n---------", ['strip_placeholder_links' => true]);
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br><code>x</code></h2>', "Foo  \n`x`\n---------");
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br>&nbsp;</h2>', "Foo  \n-----");
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br><b>&nbsp;</b></h2>', "Foo  \n-----");
+        $this->assertHtmlGivesMarkdown('<h3>Foo<br>&nbsp;</h3>', '### Foo  ');
+        $this->assertHtmlGivesMarkdown('<h3>Foo<br>&nbsp;Bar</h3>', "### Foo<br>\u{A0}Bar");
+    }
+
     public function testLongHeaders(): void
     {
         // The limit is on characters rather than bytes
@@ -344,6 +391,12 @@ class HtmlConverterTest extends TestCase
         yield 'before a byte order mark' => ['<ul><li><b><hr><br>&#65279;<br>ACODE</b></li></ul>'];
         yield 'in a stripped link' => ['<b><hr><a><br><br></a>CODE</b>', ['strip_placeholder_links' => true]];
         yield 'after a list marker' => ['<b><ul><li>A</li></ul>- <a><br><br></a>CODE</b>', ['strip_placeholder_links' => true]];
+        yield 'at the start of a heading' => ['<h2><br><br>CODE</h2>'];
+        yield 'between lists in a heading' => ['<ul><li><h2><ul><li>A</li></ul><br><i></i>CODE</h2></li></ul>'];
+        yield 'after a thematic break in a heading' => ['<ul><li><h3><hr><br><i></i>CODE</h3></li></ul>'];
+        yield 'in emphasis in a heading' => ['<ul><li><h2><hr><b><br></b><i><br></i><font></font>CODE</h2></li></ul>', ['strip_tags' => true]];
+        yield 'at the end of a link in a heading' => ['<h2><a href="/x"><ul><li>A</li></ul><br><br></a>CODE</h2>'];
+        yield 'before a no-break space in a heading' => ['<ul><li><h2><hr><br>&nbsp;<br>ACODE</h2></li></ul>'];
     }
 
     /**
