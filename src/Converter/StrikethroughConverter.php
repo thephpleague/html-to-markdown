@@ -8,6 +8,7 @@ use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\Element;
 use League\HTMLToMarkdown\ElementInterface;
 use League\HTMLToMarkdown\Environment;
+use League\HTMLToMarkdown\PrecedingMarkdown;
 
 /**
  * Not part of the default environment, as strikethrough isn't part of the original Markdown syntax
@@ -121,6 +122,25 @@ class StrikethroughConverter extends EmphasisConverter
     protected function getStyle(string $tag): string
     {
         return '~~';
+    }
+
+    public function convert(ElementInterface $element): string
+    {
+        $value = $element->getValue();
+
+        // The one around it already has the delimiters for both. Only those which use a converter extending this one are
+        // still there by now.
+        if (self::getLevelsInside($element, $this->config) > 0) {
+            return $value;
+        }
+
+        // Next to a `~` from another converter, the delimiters could start a code block, so they're left out there
+        $markdown = parent::convert($element);
+        if (\preg_match('/^[ \t]*+~{3}/m', $markdown) === 1) {
+            return $value;
+        }
+
+        return \strpos($markdown, '~') === 0 && PrecedingMarkdown::hasOnlyTildesOnLine($element) ? $value : $markdown;
     }
 
     /**

@@ -359,6 +359,28 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<del>A<u></u><s><br></s>B</del>', "~~A\n<br>B~~", [], [$converter, new StrikethroughConverter()]);
     }
 
+    public function testConsecutiveBreaksInsideOfAnExtendedEmphasisConverter(): void
+    {
+        $converter = new class extends EmphasisConverter {
+            protected function getNormTag(?ElementInterface $element): string
+            {
+                return $element !== null && $element->getTagName() === 'mark' ? 'strong' : parent::getNormTag($element);
+            }
+
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['em', 'i', 'strong', 'b', 'mark'];
+            }
+        };
+
+        $html = '<p>c.<mark> b<em><br><br></em>c.</mark> b</p>';
+        $this->assertHtmlGivesMarkdown($html, 'c. **b<br><br>c.** b', [], [$converter]);
+        $this->assertHtmlGivesMarkdown($html, 'c. **b<br><br>c.** b', [], [$converter, new StrikethroughConverter()]);
+    }
+
     public function testLoneBreaksInEmphasisWithOtherConverters(): void
     {
         $html = '<ul><li><b><ul><li>A</li></ul><br><i></i><ul><li><code>&lt;b&gt;</code></li></ul></b></li></ul>';
@@ -741,6 +763,7 @@ class HtmlConverterTest extends TestCase
         yield 'break' => ['<del>a<br>b</del>', "~~a  \nb~~"];
         yield 'consecutive breaks' => ['<del>a<br><br>b</del>', '~~a<br><br>b~~'];
         yield 'consecutive breaks in emphasis' => ['<del>a<b><br><br></b>b</del>', '~~a<br><br>b~~'];
+        yield 'consecutive breaks in one inside of emphasis' => ['<b>a<del><br><br></del>b</b>', '**a<br><br>b**'];
         yield 'consecutive breaks, one in a nested one' => ['<p><del>x<br><s><br>y</s></del></p>', '~~x<br><br>y~~'];
         yield 'break at the end' => ['<del>a<br></del>b', '~~a~~ b'];
         yield 'break in a heading' => ['<h3><del>a<br>b</del></h3>', '### ~~a<br>b~~'];
@@ -889,6 +912,81 @@ class HtmlConverterTest extends TestCase
 
         $this->assertHtmlGivesMarkdown('<del>A</del><s>B</s><s>C</s>', '~~A~~{BC}', [], [new StrikethroughConverter(), $converter]);
         $this->assertHtmlGivesMarkdown('<del>A <s>B</s></del>', '~~A {B}~~', [], [new StrikethroughConverter(), $converter]);
+    }
+
+    /**
+     * @dataProvider provideNestedStrikethroughWithAnExtendedConverter
+     *
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('provideNestedStrikethroughWithAnExtendedConverter')]
+    public function testNestedStrikethroughWithAnExtendedConverter(string $html, string $expected, array $options = []): void
+    {
+        $extended        = new class extends StrikethroughConverter {
+        };
+        $extendedForSome = new class extends StrikethroughConverter {
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['s'];
+            }
+        };
+
+        $this->assertHtmlGivesMarkdown($html, $expected, $options, [$extended]);
+        $this->assertHtmlGivesMarkdown($html, $expected, $options, [new StrikethroughConverter(), $extendedForSome]);
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: string, 2?: array<string, mixed>}>
+     */
+    public static function provideNestedStrikethroughWithAnExtendedConverter(): iterable
+    {
+        foreach ([[], ['strip_tags' => true]] as $options) {
+            $suffix = $options === [] ? '' : ', with strip_tags';
+
+            yield 'all of it' . $suffix => ['<del><s>a</s></del>', '~~a~~', $options];
+            yield 'the other way around' . $suffix => ['<s><del>a</del></s>', '~~a~~', $options];
+            yield 'part of it' . $suffix => ['<del>a <s>b</s> c</del>', '~~a b c~~', $options];
+            yield 'before a code block' . $suffix => ["<del><s>a</s></del><pre>x\n~~~~\ny\n</pre>", "~~a~~\n\n```\nx\n~~~~\ny\n```", $options];
+            yield 'code at the start' . $suffix => ['<del><s><code>a</code></s></del>', '~~<code>a</code>~~', $options];
+            yield 'emphasis at the end' . $suffix => ['<p><del><s><b>a:</b></s>b</del></p>', $options === [] ? '~~<b>a:</b>b~~' : '~~**a:**b~~', $options];
+        }
+    }
+
+    /**
+     * @dataProvider provideStrikethroughNextToOtherTildes
+     *
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('provideStrikethroughNextToOtherTildes')]
+    public function testStrikethroughDoesNotStartACodeBlock(string $html, string $expected, array $options = []): void
+    {
+        $converter = $this->createStub(ConverterInterface::class);
+        $converter->method('getSupportedTags')->willReturn(['sub']);
+        $converter->method('convert')->willReturnCallback(static function (ElementInterface $element): string {
+            return '~' . $element->getValue() . '~';
+        });
+
+        $this->assertHtmlGivesMarkdown($html, $expected, $options, [$converter, new StrikethroughConverter()]);
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: string, 2?: array<string, mixed>}>
+     */
+    public static function provideStrikethroughNextToOtherTildes(): iterable
+    {
+        $stripTags = ['strip_tags' => true];
+
+        yield 'inside of it' => ['<del><sub>2</sub></del>', '<del>~2~</del>'];
+        yield 'inside of it, with strip_tags' => ['<del><sub>2</sub></del>', '~2~', $stripTags];
+        yield 'on the last line, with strip_tags' => ['<del>a<br><sub></sub></del>', "a  \n~~", $stripTags];
+        yield 'around it' => ['<sub><del>a</del></sub>', '&#126;~~a~~~'];
+        yield 'before it' => ['<sub></sub><del>a</del>', '~~<del>a</del>'];
+        yield 'before it, with strip_tags' => ['<sub></sub><del>a</del>', '~~a', $stripTags];
+        yield 'before it on another line, with strip_tags' => ['b<br><span><sub></sub></span><del>a</del>', "b  \n~~a", $stripTags];
+        yield 'after other text, with strip_tags' => ['<p>H<sub>2</sub><del>a</del></p>', 'H~2~~~a~~', $stripTags];
     }
 
     public function testStrikethroughNextToCodeWithoutAConverterForIt(): void

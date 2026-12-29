@@ -779,6 +779,11 @@ class HtmlConverter implements HtmlConverterInterface
             $element->markAsAroundBlock(true);
         }
 
+        // A `~` from another converter could otherwise start a code block along with the delimiters of a deletion inside of it
+        if ($this->getConfig()->getOption(StrikethroughConverter::IS_ENABLED) === true && ! $this->isBundled($converter) && ! RawHtml::isBlockTag($tag) && \strpos(\ltrim($element->getValue()), '~') === 0) {
+            $markdown = \preg_replace('/^(\s*+)~(?=~~)/', '$1&#126;', $markdown) ?? $markdown;
+        }
+
         $this->addDelimiters($element, $converter, $markdown);
         if ($tag === 'li' && \preg_match('~^\s*+(?:(?:(?:[-*+]|\d++\.)[^\S\n]*+)++|\S++[^\S\n]*+)(?:\n|\z)~u', $markdown) !== 0) {
             $this->followsEmptyListItem = true;

@@ -184,6 +184,34 @@ final class PrecedingMarkdown
     }
 
     /**
+     * Whether whatever is output next would come right after one or more `~` which are the first thing on the line
+     */
+    public static function hasOnlyTildesOnLine(ElementInterface $element): bool
+    {
+        $hasTilde = false;
+        $siblings = 0;
+        for ($node = $element; $node !== null; $node = $node->getParent()) {
+            foreach (self::getSiblingValues($node) as $value) {
+                $hasTilde = $hasTilde || \substr($value, -1) === '~';
+                if (! $hasTilde && $value !== '') {
+                    return false;
+                }
+
+                $before = \rtrim($value, " \t~");
+                if ($before !== '') {
+                    return \substr($before, -1) === "\n";
+                }
+
+                if (++$siblings > self::MAX_SIBLINGS) {
+                    return $hasTilde;
+                }
+            }
+        }
+
+        return $hasTilde;
+    }
+
+    /**
      * Whether whatever is output next would be escaped by a backslash
      */
     public static function endsInEscape(ElementInterface $element): bool

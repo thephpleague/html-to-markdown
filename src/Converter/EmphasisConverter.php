@@ -145,7 +145,12 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
             return $value;
         }
 
-        if (! $element instanceof Element || $element->getLevelsInside(StrikethroughConverter::addTags(self::TAGS, $this->config)) > 0 || HeaderConverter::getHeadingAround($element) !== null) {
+        $tagNames = $this->getSupportedTags();
+        if ($this->config->getOption(StrikethroughConverter::IS_ENABLED) === true) {
+            $tagNames = StrikethroughConverter::addTags(\array_merge($tagNames, self::TAGS), $this->config);
+        }
+
+        if (! $element instanceof Element || $element->getLevelsInside($tagNames) > 0 || HeaderConverter::getHeadingAround($element) !== null) {
             return $value;
         }
 

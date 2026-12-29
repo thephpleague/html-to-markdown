@@ -52,7 +52,7 @@ final class EmphasisNeighbors
         // Unlike those of emphasis, the delimiters of strikethrough aren't recognized in the same run as any others
         if ($delimiter === '~') {
             $delimiter = '';
-            if ($leading === '' && $this->getCharacterBefore($element, $delimiter) === '~') {
+            if ($content[0] === '~' || ($leading === '' && $this->getCharacterBefore($element, $delimiter) === '~')) {
                 return false;
             }
         }
@@ -242,7 +242,7 @@ final class EmphasisNeighbors
         }
 
         if (StrikethroughConverter::isConverted($element, $this->config)) {
-            return '~';
+            return StrikethroughConverter::getLevelsInside($element, $this->config) > 0 ? null : '~';
         }
 
         // A link without a destination is either kept as HTML or replaced by its contents
