@@ -101,7 +101,7 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
             || $this->hasPrecedingDelimiter($code, $delimiters)
             || ($this->hasEmphasisDelimiter($code) && $element->isDescendantOf(['b', 'em', 'i', 'strong']));
 
-        if ($isTooLong || $mightBeFence || $isDefinition || $mightEndLink || $isBlank || $mightEndEmphasis || PrecedingMarkdown::endsInTilde($element) || PrecedingMarkdown::endsInUrl($element, $span)) {
+        if ($isTooLong || $mightBeFence || $isDefinition || $mightEndLink || $isBlank || $mightEndEmphasis || PrecedingMarkdown::endsInEscapedBackslash($element) || PrecedingMarkdown::endsInTilde($element) || PrecedingMarkdown::endsInUrl($element, $span)) {
             $span = RawHtml::fromCode($code);
         }
 

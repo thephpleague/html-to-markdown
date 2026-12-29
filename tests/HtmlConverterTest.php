@@ -2164,8 +2164,8 @@ EOT;
         $this->assertHtmlGivesMarkdown('<ul><li>a<br><b>* b</b></li></ul>', "- a  \n    **\\* b**");
         $this->assertHtmlGivesMarkdown('<ul><li>a<br><span><code>- b</code></span></li></ul>', "- a  \n    `- b`", ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<p>a\<br><code>b</code></p>', "a\\\\\n`b`", ['hard_break' => true]);
-        $this->assertHtmlGivesMarkdown('<div>\<code>a</code> and <code>b</code></div>', '\\\\`a` and `b`', ['strip_tags' => true]);
-        $this->assertHtmlGivesMarkdown('<p>\<code>a</code></p>', '\\\\`a`');
+        $this->assertHtmlGivesMarkdown('<div>\<code>a</code> and <code>b</code></div>', '\\\\<code>a</code> and `b`', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<p>\<code>a</code></p>', '\\\\<code>a</code>');
     }
 
     public function testConverterCanBeReusedAfterAFailedConversion(): void
@@ -2219,7 +2219,7 @@ EOT;
         yield 'comment after code' => ['<p><code>c</code><a><br><!--d--></a></p>', '`c`<!--d-->', ['hard_break' => true, 'preserve_comments' => true]];
         yield 'code already kept apart' => ['<p><code>c</code><a><code>d</code></a></p>', '`c` `d`'];
         yield 'code after a line break with a removed list marker after it' => ['<ul><li>a<br><i>- x</i><a><br><code>&lt;b&gt;</code></a></li></ul>', "- a\n    `<b>`", ['hard_break' => true, 'remove_nodes' => 'i']];
-        yield 'backslash after a line break with a removed list marker after it' => ['<ul><li>a<br><i>- x</i><a><br>\\<code>&lt;b&gt;</code></a></li></ul>', "- a\n    \\\\`<b>`", ['hard_break' => true, 'remove_nodes' => 'i']];
+        yield 'backslash after a line break with a removed list marker after it' => ['<ul><li>a<br><i>- x</i><a><br>\\<code>&lt;b&gt;</code></a></li></ul>', "- a\n    \\\\<code>&#60;b&#62;</code>", ['hard_break' => true, 'remove_nodes' => 'i']];
         yield 'comment after a line break with a removed list marker after it' => ['<ul><li>a<br><i>- x</i><a><br><!--<b>--></a></li></ul>', "- a\n    <!--&lt;b>-->", ['hard_break' => true, 'remove_nodes' => 'i', 'preserve_comments' => true]];
         yield 'tag with a list marker after a line break' => ['<ul><li>a<br><span title="[y](z)">- x</span></li></ul>', "- a\n    <span title=\"&#91;y&#93;(z)\">\\- x</span>", ['hard_break' => true]];
         yield 'code after text' => ['<p>c<a><ul></ul><code>d</code></a></p>', 'c`d`'];
@@ -3323,7 +3323,7 @@ EOT;
         $this->assertHtmlGivesMarkdown('<style>p > a {}</style><p>b</p>', "p &gt; a {}\n\nb", $options);
         $this->assertHtmlGivesMarkdown('<p>a <script>b[0] < c</script></p>', 'a b\\[0\\] &lt; c', $options);
         $this->assertHtmlGivesMarkdown('<p><style>`</style><code>&lt;img&gt;</code></p>', '&#96;`<img>`', $options);
-        $this->assertHtmlGivesMarkdown('<p><style>\\</style><code>&lt;img&gt;</code></p>', '\\\\`<img>`', $options);
+        $this->assertHtmlGivesMarkdown('<p><style>\\</style><code>&lt;img&gt;</code></p>', '\\\\<code>&#60;img&#62;</code>', $options);
 
         // Kept as HTML, where escaping would change what it means
         $this->assertHtmlGivesMarkdown('<style>p > a {}</style>', '<style>p > a {}</style>');
@@ -3389,7 +3389,7 @@ EOT;
         // Each comment leaves an empty sibling between the backslashes
         foreach ([50, 51, 52] as $count) {
             $run = \str_repeat('\\<!---->', $count);
-            $this->assertHtmlGivesMarkdown('<p>' . $run . '<code>x</code></p>', \str_repeat('\\\\', $count) . ($count > 50 ? ' <code>x</code>' : '`x`'));
+            $this->assertHtmlGivesMarkdown('<p>' . $run . '<code>x</code></p>', \str_repeat('\\\\', $count) . ($count > 50 ? ' ' : '') . '<code>x</code>');
         }
 
         // The limit is for every level taken together

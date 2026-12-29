@@ -201,6 +201,17 @@ final class PrecedingMarkdown
     }
 
     /**
+     * Whether a code span output next would come right after a backslash which is escaped itself, as some parsers don't
+     * check for that, and take the delimiter for text
+     */
+    public static function endsInEscapedBackslash(ElementInterface $element): bool
+    {
+        $backslashes = self::getEnd($element)[0];
+
+        return $backslashes > 0 && $backslashes % 2 === 0;
+    }
+
+    /**
      * Whether a code span output next would have its delimiter taken for text along with a `~`, as some parsers do
      */
     public static function endsInTilde(ElementInterface $element): bool
