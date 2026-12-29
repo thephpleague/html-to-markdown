@@ -6,17 +6,21 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ### Security
 
-- Fixed code after or inside of a tag such as `<label>`, `<button>` or a custom element at the start of a line becoming live HTML with some Markdown parsers. It's now kept as HTML.
-- Fixed links with a blank line in their text letting that text become a different link with some Markdown parsers, including one with a `javascript:` URL
-- Fixed code right after a backslash becoming live HTML with some Markdown parsers
-- Fixed the second of two `<pre>` tags becoming live HTML inside of an element with a custom converter which extends `EmphasisConverter`
-- Fixed code after a blank line inside of a `<div>`, `<details>` or other block kept as HTML becoming live HTML with some Markdown parsers
-- Fixed most cases of code becoming live HTML with some Markdown parsers when it's anywhere after a block or comment kept as HTML. Code with a `|` in the first row of a table is now kept as HTML too.
-- Fixed code blocks becoming live HTML with some Markdown parsers when the name of their language has characters such as `+`, `#` or `.` in it
+Some Markdown parsers don't comply with the CommonMark spec, and could turn code or the text of a link in this library's output into live HTML or a `javascript:` link. This release works around that for:
+
+- Code after or inside of a tag such as `<label>`, `<button>` or a custom element at the start of a line
+- Code after a blank line inside of a `<div>`, `<details>` or other block kept as HTML
+- Most cases of code anywhere after a block or comment kept as HTML
+- Code with a `|` in the first row of a table
+- Code right after a backslash
+- Code blocks with a language such as `c++` or `c#`
+- Links with a blank line in their text
+
+It also fixes code in a `<pre>` becoming live HTML with any parser, when it's inside of or after an element with a custom converter which extends `EmphasisConverter`.
 
 ### Changed
 
-- The languages `c++`, `c#` and `f#` of fenced code blocks are now output as `cpp`, `csharp` and `fsharp`. Any other name with characters other than ASCII letters, digits, `-` and `_` is left out.
+- The languages `c++`, `c#` and `f#` of fenced code blocks are now output as `cpp`, `csharp` and `fsharp`. Any other name with characters other than ASCII letters, digits, `-` and `_` is left out, as is anything after the name in a fence written out in a `<pre>`.
 - Code inside of a block kept as HTML, such as a `<div>`, is now always output as HTML instead of Markdown. Code blocks there keep their language.
 - Links with paragraphs, headings, lists or other blocks in their text now stay links, with line breaks or `<br>` instead of blank lines
 - There's now a blank line between a block kept as HTML and whatever follows it, so that Markdown there is parsed. Documents with code in them can also have a `<wbr>` before other tags at the start of a line.
