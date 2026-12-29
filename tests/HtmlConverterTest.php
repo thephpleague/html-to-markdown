@@ -1893,6 +1893,9 @@ EOT;
         $this->assertHtmlGivesMarkdown('<a href="u">[1]</a>', '[\[1\]](u)');
         $this->assertHtmlGivesMarkdown('<a href="u">[PDF] Report [a [b]]</a>', '[\[PDF\] Report \[a \[b\]\]](u)');
         $this->assertHtmlGivesMarkdown('<a href="u"><code>a[0]</code></a>', '[`a[0]`](u)');
+        $this->assertHtmlGivesMarkdown('<a href="u"><b>[PDF]</b> Report</a>', '[**\[PDF\]** Report](u)');
+        $this->assertHtmlGivesMarkdown('<a href="u"><b>[a]</b> (b)</a>', '[**&#91;a&#93;** (b)](u)');
+        $this->assertHtmlGivesMarkdown('<a href="u"><span>[a]</span>(b)</a>', '[&#91;a&#93;(b)](u)', ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<p>a ] <a href="u">b</a> <code>[`</code></p>', 'a \] [b](u) `` [` ``');
     }
 

@@ -134,19 +134,22 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
         }
 
         // One without a destination isn't output as a link
-        $isLast = true;
+        $next = null;
         for ($link = $element; $link !== null && ($link->getTagName() !== 'a' || $link->getAttribute('href') === ''); $link = $link->getParent()) {
-            $isLast = $isLast && $link->getNextSibling() === null;
+            $next = $next ?? $link->getNextSibling();
         }
 
         if ($link === null && ! $this->hasPrecedingDelimiter(']')) {
             return $markdown;
         }
 
-        // What comes next could start with a `(`, unless that's the end of the link
+        // What comes next could start with a `(`, unless that's the end of the link or other text
+        $mightEndBeforeUrl = $link === null
+            || ($next !== null && ! ($next->isText() && \preg_match('~^\s*+[^\s\p{C}\p{Z}(]~u', $next->getValue()) === 1));
+
         $mightBeLink = \strpos($markdown, '\\](') !== false
             || \strpos($markdown, '!\\[') !== false
-            || (\substr($markdown, -2) === '\\]' && ($link === null || ! $isLast))
+            || (\substr($markdown, -2) === '\\]' && $mightEndBeforeUrl)
             || (\strpos($markdown, '\\[') === 0 && PrecedingMarkdown::getEndOfInlineContent($element) === '!');
 
         // The same parsers find the end of the link by pairing up brackets, so either all of them are encoded or none
