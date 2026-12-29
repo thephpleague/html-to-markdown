@@ -7,6 +7,7 @@ namespace League\HTMLToMarkdown;
 use League\HTMLToMarkdown\Converter\ConverterInterface;
 use League\HTMLToMarkdown\Converter\DefaultConverter;
 use League\HTMLToMarkdown\Converter\DivConverter;
+use League\HTMLToMarkdown\Converter\EmphasisConverter;
 use League\HTMLToMarkdown\Converter\HardBreakConverter;
 use League\HTMLToMarkdown\Converter\HorizontalRuleConverter;
 use League\HTMLToMarkdown\Converter\ImageConverter;
@@ -636,6 +637,10 @@ class HtmlConverter implements HtmlConverterInterface
             $this->getConfig()->setOption(RawHtml::MIGHT_NOT_BE_PARSED, $mightNotBeParsed);
         }
 
+        if ($element instanceof Element && \in_array($tag, self::EMPHASIS, true)) {
+            $this->unwrapNestedEmphasis($element, $tag);
+        }
+
         $wasAfterRawHtml = $this->isAfterRawHtml;
 
         // This has to be worked out first, since it depends on what came before the element
@@ -811,6 +816,22 @@ class HtmlConverter implements HtmlConverterInterface
         $this->outputStartsWithLink    = $markdown === '' ? null : $startsWithLink;
         $this->leadingExclamationMark  = $exclamationMark;
         $this->outputHasInnerBlankLine = \strpos(\ltrim($markdown), "\n\n") !== false;
+    }
+
+    /**
+     * Another pair of delimiters inside of the same kind of emphasis would change what the outer ones mean, such as
+     * `**foo**` for italics inside of italics
+     */
+    private function unwrapNestedEmphasis(Element $element, string $tag): void
+    {
+        // Any other converter could do something else with some of them, such as those with a certain attribute
+        $tags = \array_filter($tag === 'b' || $tag === 'strong' ? ['b', 'strong'] : ['em', 'i'], function (string $tag): bool {
+            return \get_class($this->environment->getConverterByTag($tag)) === EmphasisConverter::class && ! $this->isRemoved($tag);
+        });
+
+        if (\in_array($tag, $tags, true)) {
+            $element->unwrapDescendants($tags);
+        }
     }
 
     /**

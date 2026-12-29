@@ -54,7 +54,9 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
             \assert(\is_string($markdown));
         }
 
-        if (\preg_match('~^[-+] ~', $markdown) === 1 && $this->isAfterBreakInListItem($element)) {
+        // The space can be in the next text where emphasis was merged or unwrapped
+        $next = $element->getNextSibling();
+        if (\preg_match($next !== null && $next->isText() ? '~^[-+](?: |\z)~' : '~^[-+] ~', $markdown) === 1 && $this->isAfterBreakInListItem($element)) {
             // Any `*` is already escaped
             $markdown = '\\' . $markdown;
         }
@@ -234,12 +236,18 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
     private function isOwnLineAfterBreak(ElementInterface $element): bool
     {
         $previous = $element->getPreviousSibling();
-        if ($previous === null || $previous->getTagName() !== 'br') {
+        if ($previous === null) {
+            return false;
+        }
+
+        // Only whitespace might be between the two where emphasis was merged or unwrapped
+        if ($previous->getTagName() !== 'br' && ! ($previous->isText() && \substr(\rtrim(PrecedingMarkdown::getEndOfSiblings($element), ' '), -1) === "\n")) {
             return false;
         }
 
         $next = $element->getNextSibling();
 
-        return $next === null || $next->isBlock() || \in_array($next->getTagName(), ['br', 'pre', 'table'], true);
+        // The rest of the line can be in other text where emphasis was merged or unwrapped
+        return $next === null || $next->isBlock() || \in_array($next->getTagName(), ['#text', 'br', 'pre', 'table'], true);
     }
 }

@@ -8,6 +8,7 @@ use League\HTMLToMarkdown\Converter\BlockquoteConverter;
 use League\HTMLToMarkdown\Converter\CodeConverter;
 use League\HTMLToMarkdown\Converter\ConverterInterface;
 use League\HTMLToMarkdown\Converter\DivConverter;
+use League\HTMLToMarkdown\Converter\EmphasisConverter;
 use League\HTMLToMarkdown\Converter\HardBreakConverter;
 use League\HTMLToMarkdown\Converter\HeaderConverter;
 use League\HTMLToMarkdown\Converter\ListBlockConverter;
@@ -458,6 +459,83 @@ class HtmlConverterTest extends TestCase
     }
 
     /**
+     * @dataProvider provideEmphasisInsideOfTheSameKind
+     *
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('provideEmphasisInsideOfTheSameKind')]
+    public function testEmphasisInsideOfTheSameKind(string $html, string $expected, array $options = []): void
+    {
+        $this->assertHtmlGivesMarkdown($html, $expected, $options);
+    }
+
+    /**
+     * @return iterable<string, array<mixed>>
+     */
+    public static function provideEmphasisInsideOfTheSameKind(): iterable
+    {
+        yield 'bold in bold' => ['<p><b><strong>foo</strong></b></p>', '**foo**'];
+        yield 'italics in italics' => ['<p><i><em>foo</em></i></p>', '*foo*'];
+        yield 'around part of the text' => ['<p><strong>foo <b>bar</b> baz</strong></p>', '**foo bar baz**'];
+        yield 'at the end' => ['<p><strong>foo<strong>bar</strong></strong></p>', '**foobar**'];
+        yield 'whitespace' => ['<p><b>foo<b> bar </b>baz</b></p>', '**foo bar baz**'];
+        yield 'with the other kind in between' => ['<p><b><i><b>foo</b></i></b></p>', '***foo***'];
+        yield 'next to the other kind' => ['<p><b>a<i>b</i><b><i>c</i>d</b></b></p>', '**a*bc*d**'];
+        yield 'in code' => ['<p><b>a<b><code><b>b</b></code></b></b></p>', '**a`<b>b</b>`**'];
+        yield 'in a block' => ['<b>a<p><b>b</b></p></b>', "**a**\n\n**b**"];
+        yield 'with one of them removed' => ['<p><b>a<strong>b</strong><b>c</b></b></p>', '**ac**', ['remove_nodes' => 'strong']];
+        yield 'with a link in between' => ['<p><b><a href="u"><b>foo</b></a></b></p>', '**[foo](u)**'];
+        yield 'other kind only' => ['<p><b><i>foo</i></b></p>', '***foo***'];
+        yield 'line breaks' => ['<p><b>foo<br><br><b>bar</b></b></p>', '**foo<br><br>bar**'];
+        yield 'list marker after a line break' => ['<p><em>foo<br><em>1. bar</em></em></p>', "*foo  \n1\\. bar*"];
+        yield 'heading underline after a line break' => ['<p><b>foo<br><b><strong>===</strong></b><br>bar</b></p>', "**foo  \n\\===  \nbar**"];
+        yield 'heading underline in the other kind' => ['<p><b>foo<br><i>===</i><br>bar</b></p>', "**foo  \n*===*  \nbar**"];
+        yield 'heading underline in several parts' => ['<p><b>foo<br><b>=</b>==<br>bar</b></p>', "**foo  \n\\===  \nbar**"];
+        yield 'heading underline ending in nested emphasis' => ['<p><b>foo<br>=<b>==</b><br>bar</b></p>', "**foo  \n\\===  \nbar**"];
+        yield 'heading underline split across a run' => ['<p><b>foo<br>=</b><b>==<br>bar</b></p>', "**foo  \n\\===  \nbar**"];
+        yield 'heading underline after a line break and whitespace' => ['<p><b>foo<br>' . "\n" . '<b>===</b><br>bar</b></p>', "**foo  \n\\===  \nbar**"];
+        yield 'list marker after a line break in a list item' => ['<ul><li><b>q<br><b>+</b> x</b></li></ul>', "- **q  \n    \\+ x**"];
+        yield 'equals signs on the first line' => ['<p>a</p><p><b><b>===</b></b></p>', "a\n\n**===**"];
+        yield 'punctuation before text' => ['<p><b>foo<b>bar:</b></b>baz</p>', '<b>foobar:</b>baz'];
+        yield 'punctuation next to it' => ['<p><b><i><b>foo:</b></i>bar</b></p>', '**<i>foo:</i>bar**'];
+        yield 'underscores' => ['<p><i>foo <i>bar</i> <b>a<b>b</b></b></i></p>', '_foo bar __ab___', ['italic_style' => '_', 'bold_style' => '__']];
+        yield 'different delimiters' => ['<p><b><i><b>foo</b></i></b></p>', '**_foo_**', ['italic_style' => '_']];
+        yield 'strip_tags' => ['<p><b><span><b>foo</b></span></b></p>', '**foo**', ['strip_tags' => true]];
+    }
+
+    public function testEmphasisInsideOfATableInsideOfTheSameKind(): void
+    {
+        $this->assertHtmlGivesMarkdown('<b>a<table><tr><th>b</th></tr><tr><td><b>c</b> d</td></tr></table></b>', "**a| b |\n|---|\n| **c** d |** ", [], [new TableConverter()]);
+    }
+
+    public function testNestedEmphasisWithCustomConverters(): void
+    {
+        $extended = new class extends EmphasisConverter {
+            public function convert(ElementInterface $element): string
+            {
+                return $element->getAttribute('style') === '' ? parent::convert($element) : $element->getValue();
+            }
+        };
+        $this->assertHtmlGivesMarkdown('<p><b style="font-weight:normal">a <b>b</b></b></p>', 'a **b**', [], [$extended]);
+
+        $other = new class implements ConverterInterface {
+            public function convert(ElementInterface $element): string
+            {
+                return '==' . $element->getValue() . '==';
+            }
+
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['strong'];
+            }
+        };
+        $this->assertHtmlGivesMarkdown('<p><b>a <b>b</b> <strong>c</strong></b></p>', '**a b ==c==**', [], [$other]);
+    }
+
+    /**
      * @dataProvider provideEmphasisNextToText
      *
      * @param array<string, mixed> $options
@@ -514,11 +592,11 @@ class HtmlConverterTest extends TestCase
 
         // Only so many levels are looked through, past which the delimiters are used as before
         $nested = static function (int $levels, string $content): string {
-            return \str_repeat('<i><b>', $levels) . $content . \str_repeat('</b></i>', $levels);
+            return \str_repeat('<my_tag>', $levels) . $content . \str_repeat('</my_tag>', $levels);
         };
 
-        yield 'nested in many levels' => ['<p>x' . $nested(5, '.a.') . '</p>', 'x' . $nested(5, '.a.')];
-        yield 'nested in too many levels' => ['<p>x' . $nested(6, '.a.') . '</p>', 'x' . $nested(5, '***.a.***')];
+        yield 'nested in many levels' => ['<p>x' . $nested(9, '<b>.a.</b>') . '</p>', 'x<b>.a.</b>'];
+        yield 'nested in too many levels' => ['<p>x' . $nested(10, '<b>.a.</b>') . '</p>', 'x**.a.**'];
     }
 
     public function testNesting(): void
