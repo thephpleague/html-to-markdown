@@ -85,8 +85,7 @@ class DefaultConverter implements ConverterInterface, ConfigurationAwareInterfac
                 $trimmed = \rtrim($markdown);
                 // Without a blank line after dashes, they could make a table along with the line before them
                 if ($this->config->getOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN) && ! LineStart::endsInDashes($markdown)) {
-                    // Whitespace at its end can also separate it from what follows an element around it
-                    return $trimmed . ($element->getNextSibling() === null && $trimmed === $markdown ? '' : ' ');
+                    return $trimmed . ($trimmed !== $markdown || $this->isFollowedInline($element) ? ' ' : '');
                 }
 
                 return $trimmed . "\n\n";
@@ -159,6 +158,23 @@ class DefaultConverter implements ConverterInterface, ConfigurationAwareInterfac
         \assert($text !== null);
 
         return $text;
+    }
+
+    /**
+     * Whether anything comes after a block on its line, which can also be after other stripped tags around it
+     */
+    private function isFollowedInline(ElementInterface $element): bool
+    {
+        for ($node = $element; $node->getNextSibling() === null; $node = $parent) {
+            $parent = $node->getParent();
+
+            // Another block takes care of what follows it
+            if ($parent === null || RawHtml::isBlockTag($parent->getTagName()) || \in_array($parent->getTagName(), RawHtml::INLINE_CONTENT_TAGS, true)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

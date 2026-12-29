@@ -2717,7 +2717,9 @@ EOT;
         $this->assertHtmlGivesMarkdown('<a href="u"><section>Hello</section>World</a>', '[Hello World](u)', ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<a href="u"><section>Hello</section></a>', '[Hello](u)', ['strip_tags' => true]);
 
-        // Whitespace at the end of a block still separates it from what follows an element around it
+        // What follows can be outside of an element around the block
+        $this->assertHtmlGivesMarkdown('<a href="u"><ins><section>Hello</section></ins>World</a>', '[Hello World](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<a href="u"><ins><section>Hello</section></ins></a>World', '[Hello](u)World', ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<a href="u"><ins><section>Hello </section></ins>World</a>', '[Hello World](u)', ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<a href="u"><section>Hello </section>World</a>', '[Hello World](u)', ['strip_tags' => true]);
     }
