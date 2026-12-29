@@ -141,8 +141,14 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
             return ! CommentConverter::isKept($element, $this->config);
         }
 
+        if ($tag === 'code') {
+            return ! $element->hasChildren();
+        }
+
+        $isStrippedLink = $tag === 'a' && $element->getAttribute('href') === '' && $this->config->getOption('strip_placeholder_links');
+
         // Anything else has output of its own, such as a tag kept as HTML
-        if (! \in_array($tag, self::EMPHASIS, true) && (! $this->config->getOption('strip_tags') || $element->isBlock() || \in_array($tag, ['a', 'code', 'img', 'pre', 'table'], true))) {
+        if (! $isStrippedLink && ! \in_array($tag, self::EMPHASIS, true) && (! $this->config->getOption('strip_tags') || $element->isBlock() || \in_array($tag, ['a', 'img', 'pre', 'table'], true))) {
             return false;
         }
 
