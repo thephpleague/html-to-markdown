@@ -1330,6 +1330,15 @@ class HtmlConverter implements HtmlConverterInterface
             return;
         }
 
+        // Some parsers would pair it with the delimiter of code in a later item
+        if ($tag === '#cdata-section' && $this->followsEmptyListItem && \strpos($markdown, '`') !== false) {
+            $config     = $this->getConfig();
+            $delimiters = Coerce::toString($config->getOption(PrecedingMarkdown::DELIMITERS) ?? '');
+            if (\strpos($delimiters, '`') === false) {
+                $config->setOption(PrecedingMarkdown::DELIMITERS, $delimiters . '`');
+            }
+        }
+
         // The contents of a <script> or <style> are output as text with `strip_tags`
         $isText = \in_array($tag, ['#text', '#cdata-section'], true);
 

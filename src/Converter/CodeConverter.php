@@ -130,7 +130,8 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
     {
         $delimiters = \str_replace('[', '', $delimiters);
 
-        return $delimiters !== '' && \strpbrk($code, $delimiters) !== false;
+        // All code has a backtick to end it with
+        return \strpos($delimiters, '`') !== false || ($delimiters !== '' && \strpbrk($code, $delimiters) !== false);
     }
 
     private function isInsideLink(ElementInterface $element): bool

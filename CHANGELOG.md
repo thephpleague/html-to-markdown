@@ -8,6 +8,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 - Fixed links with brackets in their text, such as `<a href="u">[a](javascript:b)</a>`, no longer being links with some Markdown parsers since 5.2.9. Text in such a link could become a link of its own instead, including one with a `javascript:` URL. Brackets are now encoded in pairs, and those without another half always are.
 - Fixed code with a `~` in it becoming live HTML with some Markdown parsers when it's after a `<script>` or `<style>` with a `~` in it and `strip_tags` is enabled
+- Fixed code in a list with an empty item becoming live HTML with some Markdown parsers when there's a `<script>` or `<style>` with a backtick in it before that
 
 ### Changed
 

@@ -16,7 +16,7 @@ final class PrecedingMarkdown
     /**
      * Set on the configuration during a conversion: which of `~`, `*` and `_` have been output, other than in code or
      * a link's URL, since the start of the paragraph, heading or list item, `]` after a link which might not be one, and
-     * `[` after one at the start of a line
+     * `[` after one at the start of a line. A backtick is one in a <script> or <style>, in a list with an empty item.
      */
     public const DELIMITERS = '__INTERNAL_preceding_delimiters';
 

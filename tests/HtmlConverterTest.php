@@ -1853,6 +1853,16 @@ EOT;
         $this->assertHtmlGivesMarkdown('<p>a <style>~b</style><code>~&lt;b&gt;</code></p>', 'a ~b<code>&#126;&#60;b&#62;</code>', ['strip_tags' => true]);
     }
 
+    public function testCodeIsKeptApartFromABacktickInAScript(): void
+    {
+        // Some parsers take in the rest of a list which starts with an empty item
+        $this->assertHtmlGivesMarkdown('<ol><li></li><li><script>`</script></li><li><code>&lt;b&gt;</code></li></ol>', "1. \n2. <script>`</script>\n3. <code>&#60;b&#62;</code>");
+        $this->assertHtmlGivesMarkdown('<ul><li></li><li><style>`</style></li><li>a</li><li><code>b</code></li></ul>', "- \n- <style>`</style>\n- a\n- <code>b</code>");
+
+        $this->assertHtmlGivesMarkdown('<ul><li>a</li><li><style>`</style></li><li><code>b</code></li></ul>', "- a\n- <style>`</style>\n- `b`");
+        $this->assertHtmlGivesMarkdown('<ul><li></li><li><style>`</style></li></ul><p><code>b</code></p>', "- \n- <style>`</style>\n\n`b`");
+    }
+
     public function testCodeDoesNotEndTheTextOfALink(): void
     {
         $this->assertHtmlGivesMarkdown('<a href="u"><code>`](&lt;b&gt;</code></a>', '[<code>&#96;&#93;&#40;&#60;b&#62;</code>](u)');
