@@ -9,6 +9,22 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 - Fixed text running together after block elements removed by `strip_tags`, such as adjacent table cells without `TableConverter`. Stripped blocks now separate their text from what follows with a blank line, or a space inside links and other inline Markdown (#297)
 - Fixed text after a blank line not being escaped with `strip_tags` where it looks like a list marker, blockquote or thematic break, such as `<div>Hello</div>- item`, and being indented by the whitespace between nested blocks, which could make a code block of it (#297)
 
+## [5.2.10] - 2026-12-29
+
+### Security
+
+- Fixed links with brackets in their text, such as `<a href="u">[a](javascript:b)</a>`, no longer being links with some Markdown parsers since 5.2.9. Text in such a link could become a link of its own instead, including one with a `javascript:` URL. Brackets are now encoded in pairs, and those without another half always are.
+- Fixed code with a `~` in it becoming live HTML with some Markdown parsers when it's after a `<script>` or `<style>` with a `~` in it and `strip_tags` is enabled
+- Fixed code in a list with an empty item becoming live HTML with some Markdown parsers when there's a `<script>` or `<style>` with a backtick in it before that
+
+### Changed
+
+- Code in a link is kept as HTML when it has a backtick or an unpaired bracket in it
+
+### Fixed
+
+- Fixed lines which start with a link and have a `]:` later on, such as `<a href="u">a</a> b[0]: c`, being left out by some Markdown parsers
+
 ## [5.2.9] - 2026-12-29
 
 ### Security
@@ -550,7 +566,8 @@ not ideally set, so this releases fixes that. Moving forwards this should reduce
 ### Added
  - Initial release
 
-[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.2.9...master
+[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.2.10...master
+[5.2.10]: https://github.com/thephpleague/html-to-markdown/compare/5.2.9...5.2.10
 [5.2.9]: https://github.com/thephpleague/html-to-markdown/compare/5.2.8...5.2.9
 [5.2.8]: https://github.com/thephpleague/html-to-markdown/compare/5.2.7...5.2.8
 [5.2.7]: https://github.com/thephpleague/html-to-markdown/compare/5.2.6...5.2.7
