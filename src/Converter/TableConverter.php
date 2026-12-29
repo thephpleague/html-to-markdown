@@ -114,7 +114,7 @@ class TableConverter implements ConverterInterface, PreConverterInterface, Confi
 
     private function getAlignment(ElementInterface $element): string
     {
-        // Like in browsers, the last valid declaration wins, and any of them wins over the attribute
+        // The last declaration with an alignment Markdown has wins, and wins over the attribute. Others are ignored, and so is the priority of `!important`.
         if (\preg_match_all('/(?:^|;)\s*text-align\s*:\s*(left|right|center)\s*(?:!\s*important\s*)?(?=;|$)/i', $element->getAttribute('style'), $matches) > 0) {
             return \strtolower((string) \end($matches[1]));
         }
