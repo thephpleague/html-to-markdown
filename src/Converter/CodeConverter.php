@@ -64,7 +64,7 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
 
         // At the start of a line, `[` from the link and this would define where links with that label go
         $delimiters   = $this->config !== null ? Coerce::toString($this->config->getOption(PrecedingMarkdown::DELIMITERS) ?? '') : '';
-        $isDefinition = \strpos($code, ']:') !== false && (\strpos($delimiters, '[') !== false || $element->isDescendantOf('a'));
+        $isDefinition = \preg_match('/\][ \t]?:/', $code) === 1 && (\strpos($delimiters, '[') !== false || $element->isDescendantOf('a'));
 
         // Some parsers would take these for the end of the link's text, or not find where that is
         $mightEndLink = (\strpos($code, '](') !== false && $element->isDescendantOf('a'))

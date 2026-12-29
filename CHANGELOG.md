@@ -13,6 +13,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 ### Fixed
 
 - Fixed line breaks inside of inline code being removed without leaving a space, which ran the text around them together, such as `<code>git commit\n--amend</code>` becoming `` `git commit--amend` `` (#313)
+- Fixed code in or after a link at the start of a line making some Markdown parsers leave out that line when it has a `]`, a space and a `:` in it, such as in `<a href="u"><code>a[0] : b</code></a>`
 
 ## [5.2.10] - 2026-12-29
 
