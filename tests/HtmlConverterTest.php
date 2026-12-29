@@ -1755,6 +1755,10 @@ EOT;
     {
         $this->assertHtmlGivesMarkdown('<a href="u"><code>]: b</code></a>', '[<code>&#93;&#58; b</code>](u)');
         $this->assertHtmlGivesMarkdown('<a href="u"><code>] :</code></a> <code>]: b</code>', '[<code>&#93; &#58;</code>](u) <code>&#93;&#58; b</code>');
+        $this->assertHtmlGivesMarkdown('<a href="u"><code>a[0] : b</code></a>', '[<code>a&#91;0&#93; &#58; b</code>](u)');
+        $this->assertHtmlGivesMarkdown('<p><a href="u">a</a> <code>b[0] : c</code></p>', '[a](u) <code>b&#91;0&#93; &#58; c</code>');
+        $this->assertHtmlGivesMarkdown('<a href="u"><code>a[0]&#9;: b</code></a>', "[<code>a&#91;0&#93;\t&#58; b</code>](u)");
+        $this->assertHtmlGivesMarkdown('<a href="u"><code>a[0] b: c</code></a>', '[`a[0] b: c`](u)');
     }
 
     public function testDeclaredEncodingsWhichBrowsersDoNotSupportAreIgnored(): void

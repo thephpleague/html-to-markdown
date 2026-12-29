@@ -19,6 +19,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 - Fixed text such as `1. foo` after a line break in a list item or blockquote becoming a list, such as in `<ul><li>Steps:<br>1. foo</li></ul>`. The same goes for `- foo` and `+ foo` in a blockquote, or with a space or new line before them in a list item. (#322)
 - Fixed the alignment of columns being lost in tables converted with `TableConverter` when it's set with `text-align` in a `style` attribute or with an `align` attribute in upper case (#321)
+- Fixed code in or after a link at the start of a line making some Markdown parsers leave out that line when it has a `]`, a space and a `:` in it, such as in `<a href="u"><code>a[0] : b</code></a>`
 
 ## [5.2.10] - 2026-12-29
 
