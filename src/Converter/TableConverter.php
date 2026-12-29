@@ -87,9 +87,7 @@ class TableConverter implements ConverterInterface, PreConverterInterface, Confi
             case 'th':
             case 'td':
                 if ($this->columnAlignments !== null) {
-                    $align = $element->getAttribute('align');
-
-                    $this->columnAlignments[] = self::$alignments[$align] ?? '---';
+                    $this->columnAlignments[] = self::$alignments[$this->getAlignment($element)] ?? '---';
                 }
 
                 $value  = \str_replace("\n", ' ', $value);
@@ -112,6 +110,16 @@ class TableConverter implements ConverterInterface, PreConverterInterface, Confi
             default:
                 return '';
         }
+    }
+
+    private function getAlignment(ElementInterface $element): string
+    {
+        // Like in browsers, the last valid declaration wins, and any of them wins over the attribute
+        if (\preg_match_all('/(?:^|;)\s*text-align\s*:\s*(left|right|center)\s*(?:!\s*important\s*)?(?=;|$)/i', $element->getAttribute('style'), $matches) > 0) {
+            return \strtolower((string) \end($matches[1]));
+        }
+
+        return \strtolower(\trim($element->getAttribute('align')));
     }
 
     /**

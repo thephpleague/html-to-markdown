@@ -11,6 +11,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 - Fixed bold text inside of bold text and italics inside of italics getting delimiters of their own, such as `<i><em>foo</em></i>` becoming bold and `<b>foo<b>bar</b></b>` becoming `**foo**bar****`. Only the outer ones are now output, unless a custom converter is used for these tags. (#316)
 - Fixed text such as `===` after a line break making a heading out of the line before it when it's split across bold or italics next to each other, such as in `<b>foo<br>=</b><b>==<br>bar</b>` (#316)
 - Fixed code and autolinks around a link to `0`, such as in `<p><a href="0">a<br>b</a> <code>c</code></p>`, being output as if they were inside of HTML (#320)
+- Fixed the alignment of columns being lost in tables converted with `TableConverter` when it's set with `text-align` in a `style` attribute or with an `align` attribute in upper case (#321)
 
 ## [5.2.8] - 2026-12-28
 
