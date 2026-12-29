@@ -73,7 +73,22 @@ class HeaderConverter implements ConverterInterface, ConfigurationAwareInterface
     {
         return \in_array($element->getTagName(), ['h1', 'h2'], true)
             && ! $element->isDescendantOf('blockquote')
+            && ! self::isInsideLink($element)
             && $config->getOption('header_style', self::STYLE_SETEXT) === self::STYLE_SETEXT;
+    }
+
+    /**
+     * The underline would be a part of the link's text, and the link itself be broken up by anything after that
+     */
+    private static function isInsideLink(ElementInterface $element): bool
+    {
+        for ($parent = $element->getParent(); $parent !== null; $parent = $parent->getParent()) {
+            if ($parent->getTagName() === 'a' && $parent->getAttribute('href') !== '') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function createSetextHeader(int $level, string $content, bool $escapesLines): string

@@ -46,6 +46,12 @@ $cases = [
             return '<p>' . str_repeat('<br><label>a</label><b></b>', $n) . '<code>x</code></p>';
         },
     ],
+    'Blocks in the text of a link' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<a href="u">' . str_repeat('<h1>a</h1><p>b</p>- c<br><br>', $n) . '</a>';
+        },
+    ],
     'Tables inside of nested tables' => [
         'extension' => 'table',
         'sizes' => [1000, 4000, 16000],

@@ -220,13 +220,23 @@ final class RawHtml
             return '';
         }
 
+        $value = $element->getValue();
+        if (\in_array($element->getTagName(), ['script', 'style'], true) && \strpbrk($value, "\r\n") !== false && $element->isDescendantOf('a')) {
+            // The link's text can't have every line break in it, and only in CSS do those mean the same as a space
+            if ($element->getTagName() === 'script') {
+                return '';
+            }
+
+            $value = \preg_replace('/\s++/', ' ', $value) ?? '';
+        }
+
         $html = self::getOwnHtml($element);
         if (\preg_match('/^<([^ >\/!?=]++)/', $html, $matches) === 1 && ($attributes = self::filterAttributes($html)) !== null) {
             if (! self::isValidTagName($matches[1])) {
-                return $element->getValue();
+                return $value;
             }
 
-            return '<' . $matches[1] . $attributes . '>' . $element->getValue() . '</' . $matches[1] . '>';
+            return '<' . $matches[1] . $attributes . '>' . $value . '</' . $matches[1] . '>';
         }
 
         // Nodes which aren't elements have no tag to keep
@@ -236,10 +246,10 @@ final class RawHtml
 
         $tag = $element->getTagName();
         if (! self::isValidTagName($tag)) {
-            return $element->getValue();
+            return $value;
         }
 
-        return '<' . $tag . '>' . $element->getValue() . '</' . $tag . '>';
+        return '<' . $tag . '>' . $value . '</' . $tag . '>';
     }
 
     /**

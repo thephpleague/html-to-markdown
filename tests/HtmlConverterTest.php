@@ -1724,7 +1724,7 @@ EOT;
         $this->assertHtmlGivesMarkdown('<p><a href="u">a<!--](b)--></a></p>', '[a<!--&#93;(b)-->](u)', $options);
         $this->assertHtmlGivesMarkdown('<p><a href="u">a<!--]: b--></a></p>', '[a<!--&#93;: b-->](u)', $options);
         $this->assertHtmlGivesMarkdown('<p><a href="u">a<!--![-->b</a></p>', '[a<!--!&#91;-->b](u)', $options);
-        $this->assertHtmlGivesMarkdown('<p><!--![--> <a href="u">a<!--]--></a></p>', '<!--!&#91;--> [a<!--]-->](u)', $options);
+        $this->assertHtmlGivesMarkdown('<p><!--![--> <a href="u">a<!--]--></a></p>', '<!--!&#91;--> [a<!--&#93;-->](u)', $options);
         $this->assertHtmlGivesMarkdown('<p>a<!-- wp:a {"b":[1]} --></p>', 'a<!-- wp:a {"b":[1]} -->', $options);
     }
 
@@ -3004,6 +3004,49 @@ EOT;
         yield 'code block after a paragraph in an item' => ['<ul><li><label>a</label><pre>&lt;b&gt;</pre></li></ul>', "- <label>a</label>\n    \n    ```\n    <b>\n    ```"];
     }
 
+    public function testCodeAfterALinkWithBlocksInItsTextIsNotTakenForItsDestination(): void
+    {
+        $this->assertHtmlGivesMarkdown('<a href="u"><p>a</p><h2>b</h2></a><code>](c)</code>', '[a<br>## b](u)<code>&#93;&#40;c&#41;</code>');
+    }
+
+    /**
+     * @dataProvider provideLinksWithBlocksInTheirText
+     *
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('provideLinksWithBlocksInTheirText')]
+    public function testLinksWithBlocksInTheirTextStayLinks(string $html, string $expected, array $options = []): void
+    {
+        $this->assertHtmlGivesMarkdown($html, $expected, $options);
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: string, 2?: array<string, mixed>}>
+     */
+    public static function provideLinksWithBlocksInTheirText(): iterable
+    {
+        yield 'paragraphs' => ['<a href="u">a<img src="i" alt="b"><p>c</p><p>d</p></a>', "[a![b](i)c  \nd](u)"];
+        yield 'paragraphs with hard breaks' => ['<a href="u"><p>a</p><p>b</p></a>', "[a\nb](u)", ['hard_break' => true]];
+        yield 'line breaks' => ['<p><a href="u">a<br><br>b</a></p>', "[a  \nb](u)"];
+        yield 'headings' => ['<a href="u"><h1>a</h1><h2>b</h2><h3>c</h3>d</a>', "[# a<br>## b<br>### c  \nd](u)"];
+        yield 'heading and paragraph' => ['<a href="u"><h2>a</h2><p>b</p></a>', "[## a  \nb](u)"];
+        yield 'heading in nested bold text' => ['<a href="u"><b><b><h2>x</h2> </b>y</b></a>', "[**## x  \ny**](u)"];
+        yield 'list' => ['<a href="u"><ul><li>a</li><li>b</li></ul></a>', '[- a<br>- b](u)'];
+        yield 'numbered list' => ['<a href="u"><ol><li>a</li><li>b</li></ol></a>', '[1. a<br>2. b](u)'];
+        yield 'rule' => ['<a href="u">a<br><hr>b</a>', "[a<br>---  \nb](u)"];
+        yield 'blockquote' => ['<a href="u">a<br><blockquote>b</blockquote></a>', '[a<br>> b](u)'];
+        yield 'tag which starts an HTML block' => ['<a href="u">a<br><div>b</div></a>', '[a<br><div>b</div>](u)'];
+        yield 'text which looks like a block' => ['<a href="u">a<br>- b<br>1. c</a>', '[a<br>- b<br>1. c](u)'];
+        yield 'link in an ATX heading' => ['<h3><a href="u">a<p>b</p><p>c</p></a></h3>', '### [ab<br>c](u)'];
+        yield 'style' => ["<a href=\"u\">a<style>\n\n#b {}\n</style></a>", '[a<style> #b {} </style>](u)'];
+        yield 'script' => ["<a href=\"u\">a<script>b\n\nc</script></a>", '[a](u)'];
+        yield 'bracket in a comment' => ['<a href="u">a<!-- [ --></a>', '[a<!-- &#91; -->](u)', ['preserve_comments' => true]];
+
+        // Line breaks which don't end the paragraph are left alone
+        yield 'line break' => ['<a href="u">a<br><b>b</b><br><span>c</span><br>-5</a>', "[a  \n**b**  \n<span>c</span>  \n-5](u)"];
+        yield 'link without a destination' => ['<a>a<br><br>b</a>', "<a>a  \n  \nb</a>"];
+    }
+
     public function testPreserveWhitespace(): void
     {
         $this->assertHtmlGivesMarkdown('<a href="google.com">google.com</a> <code>test</code>', '[google.com](google.com) `test`');
@@ -3459,7 +3502,7 @@ EOT;
     public static function provideInlineContentsPastTheNestingLimit(): iterable
     {
         yield 'link' => ['a<a href="u"><blockquote>b</blockquote></a>', 'a[> b](u)'];
-        yield 'list in a link' => ['a<a href="u"><ol><li>b</li><li>c</li></ol></a>', "a[1. b\n2. c](u)"];
+        yield 'list in a link' => ['a<a href="u"><ol><li>b</li><li>c</li></ol></a>', 'a[1. b<br>2. c](u)'];
         yield 'list in bold text' => ['a<b><ol><li>b</li><li><span>10. c</span></li></ol></b>', "a**1. b\n2. 10. c**"];
         yield 'heading' => ['<h3>a<blockquote><span>1. b</span></blockquote></h3>', '### a> 1. b'];
         yield 'empty blockquote in bold text' => ['a<b><blockquote></blockquote></b>- b', 'a**>** - b'];
