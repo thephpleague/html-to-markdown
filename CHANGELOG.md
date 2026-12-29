@@ -10,6 +10,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
   - Code right after a `~`, or with a `~`, `*` or `_` in it which could end strikethrough or emphasis from earlier in the same paragraph
   - Code with `](` in it inside of a link
 - Fixed text in a link which looks like another link, such as `[a](javascript:b)`, becoming one with some Markdown parsers (GHSA-pgg8-xfc5-wqqr)
+- Fixed custom converters which extend `EmphasisConverter` for other tags, without a name for those in `getNormTag()`, taking in everything up to the next bold or italic text when directly after some, which could make the contents of a `<style>` live HTML
 
 ### Changed
 

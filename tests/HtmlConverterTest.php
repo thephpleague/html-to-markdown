@@ -588,6 +588,22 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<p><b>a <b>b</b> <strong>c</strong></b></p>', '**a b ==c==**', [], [$other]);
     }
 
+    public function testConverterExtendingTheOneForEmphasisLeavesWhatFollowsAlone(): void
+    {
+        $mark = new class extends EmphasisConverter {
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['mark'];
+            }
+        };
+
+        $this->assertHtmlGivesMarkdown('<p><i>x</i><mark>a</mark> b <u>c</u> d</p>', '*x***a** b <u>c</u> d', [], [$mark]);
+        $this->assertHtmlGivesMarkdown('<p><i>x</i><mark>a</mark><style><b></style></p>', '*x***a**', [], [$mark]);
+    }
+
     /**
      * @dataProvider provideEmphasisNextToText
      *

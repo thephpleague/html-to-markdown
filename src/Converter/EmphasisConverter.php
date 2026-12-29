@@ -46,9 +46,10 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
      */
     public function preConvert(ElementInterface $element): void
     {
-        // The first of the run has already taken in the rest
+        // The first of the run has already taken in the rest. A converter extending this one can have tags without a name
+        // here, just like any other element, which would all be taken for the same kind.
         $tag = $this->getNormTag($element);
-        if (! $element instanceof Element || $this->getNormTag($element->getPreviousSibling()) === $tag) {
+        if (! $element instanceof Element || $tag === '' || $this->getNormTag($element->getPreviousSibling()) === $tag) {
             return;
         }
 
