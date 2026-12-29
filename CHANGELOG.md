@@ -6,24 +6,24 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ### Security
 
-- Fixed code becoming live HTML with some Markdown parsers when it comes after a tag such as `<label>`, `<button>`, `<svg>` or a custom element at the start of a line, or inside of it, as they take everything up to the next blank line for HTML. Code there is now kept as HTML. The same goes for a link such as `<a href="tel:123">tel:123</a>`, which is no longer output as an autolink.
-- Fixed text or the description of an image in a link becoming a different link with some Markdown parsers, including one with a `javascript:` URL, when the link has a blank line in its text
-- Fixed code right after a backslash becoming live HTML with some Markdown parsers, or making later code so
-- Fixed code in a `<pre>` becoming live HTML when it's after another one inside of an element which has a custom converter extending `EmphasisConverter`
-- Fixed code after a blank line inside of a block which is kept as HTML, such as the second paragraph of a `<div>` or a code block in a `<details>`, becoming live HTML with some Markdown parsers, as they don't parse Markdown again until the end of the block. Code there is now kept as HTML, along with the language of code blocks. The same goes for custom elements with blocks in them, and for tags such as `<video>` and `<noscript>`.
-- Fixed most cases of code after a tag which is kept as HTML at the start of a line, such as a `<div>`, `<title>` or preserved comment, becoming live HTML with some Markdown parsers, as they only end an HTML block at a line which ends with its closing tag. There's now a blank line after such a block, with code right after it still kept as HTML, when anything else follows it, or a line break inside of another one, and a `<wbr>` before most other tags which something follows in documents with code in them. Code with a `|` in the first row of a table is now kept as HTML as well, as the same parsers split it there.
+- Fixed code after or inside of a tag such as `<label>`, `<button>` or a custom element at the start of a line becoming live HTML with some Markdown parsers. It's now kept as HTML.
+- Fixed links with a blank line in their text letting that text become a different link with some Markdown parsers, including one with a `javascript:` URL
+- Fixed code right after a backslash becoming live HTML with some Markdown parsers
+- Fixed the second of two `<pre>` tags becoming live HTML inside of an element with a custom converter which extends `EmphasisConverter`
+- Fixed code after a blank line inside of a `<div>`, `<details>` or other block kept as HTML becoming live HTML with some Markdown parsers
+- Fixed most cases of code becoming live HTML with some Markdown parsers when it's anywhere after a block or comment kept as HTML. Code with a `|` in the first row of a table is now kept as HTML too.
 
 ### Changed
 
-- Code inside of a kept block such as a `<div>` or `<details>` is now always output as HTML, including code blocks which used to be fenced
-- Links with paragraphs, headings, lists or other blocks in their text are now output so that they stay links: blank lines are replaced by a line break, and those before anything which could start a block by a `<br>`. Headings in them are always output with a `#`.
-- Markdown after a kept block such as a `<div>` or `<details>`, and outside of any other, is now parsed as such, thanks to the blank line in between
+- Code inside of a block kept as HTML, such as a `<div>`, is now always output as HTML instead of Markdown. Code blocks there keep their language.
+- Links with paragraphs, headings, lists or other blocks in their text now stay links, with line breaks or `<br>` instead of blank lines
+- There's now a blank line between a block kept as HTML and whatever follows it, so that Markdown there is parsed. Documents with code in them can also have a `<wbr>` before other tags at the start of a line.
 
 ### Fixed
 
 - Fixed text such as `1. foo` after a line break in a list item or blockquote becoming a list, such as in `<ul><li>Steps:<br>1. foo</li></ul>`. The same goes for `- foo` and `+ foo` in a blockquote, or with a space or new line before them in a list item. (#322)
 - Fixed the alignment of columns being lost in tables converted with `TableConverter` when it's set with `text-align` in a `style` attribute or with an `align` attribute in upper case (#321)
-- Fixed code in or after a link at the start of a line making some Markdown parsers leave out that line when it has a `]`, a space and a `:` in it, such as in `<a href="u"><code>a[0] : b</code></a>`
+- Fixed lines which start with a link being left out by some Markdown parsers when code in them has a `]`, a space and a `:`, such as `<a href="u"><code>a[0] : b</code></a>`
 
 ## [5.2.10] - 2026-12-29
 
