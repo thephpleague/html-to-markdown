@@ -37,17 +37,19 @@ class StrikethroughConverter extends EmphasisConverter
     }
 
     /**
-     * Whether the element is directly inside of another deletion, which already has the delimiters for both
+     * How many levels up the deletion is which the element is in, or 0 if it isn't in one which gets delimiters
      *
      * @internal
      */
-    public static function isNested(ElementInterface $element): bool
+    public static function getLevelsInside(ElementInterface $element, Configuration $config): int
     {
-        return $element instanceof Element && $element->getLevelsInside(self::TAGS) > 0;
+        $tagNames = self::addTags([], $config);
+
+        return $tagNames !== [] && $element instanceof Element ? $element->getLevelsInside($tagNames) : 0;
     }
 
     /**
-     * Whether the element gets delimiters, or is inside of another which has them
+     * Whether the element gets delimiters
      *
      * @internal
      */
@@ -78,11 +80,6 @@ class StrikethroughConverter extends EmphasisConverter
     protected function getStyle(string $tag): string
     {
         return '~~';
-    }
-
-    public function convert(ElementInterface $element): string
-    {
-        return self::isNested($element) ? $element->getValue() : parent::convert($element);
     }
 
     /**

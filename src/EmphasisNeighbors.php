@@ -242,7 +242,7 @@ final class EmphasisNeighbors
         }
 
         if (StrikethroughConverter::isConverted($element, $this->config)) {
-            return StrikethroughConverter::isNested($element) ? null : '~';
+            return '~';
         }
 
         // A link without a destination is either kept as HTML or replaced by its contents

@@ -86,15 +86,19 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
         // At the start of a paragraph, `[` from the link and this would define where links with that label go
         $isDefinition = \strpos($code, ']:') !== false && $element->isDescendantOf('a');
 
+        // Some parsers would take this for the end of the link's text
+        $mightEndLink = \strpos($code, '](') !== false && $element->isDescendantOf('a');
+
         // Some parsers skip any whitespace first, and would take the closing delimiter for the code
         $isBlank = \trim($code, " \t") === '';
 
         // Some parsers end emphasis at the first delimiter for it, even one inside of code. The text before this isn't
-        // escaped for strikethrough, so that could start anywhere.
+        // escaped for strikethrough, so that could start anywhere. Others lose track of which delimiters are inside of code.
         $mightEndEmphasis = \strpos($code, '~~') !== false
+            || $this->hasPrecedingDelimiter($code)
             || ($this->hasEmphasisDelimiter($code) && $element->isDescendantOf(['b', 'em', 'i', 'strong']));
 
-        if ($isTooLong || $mightBeFence || $isDefinition || $isBlank || $mightEndEmphasis || $this->mightAffectStrikethrough($element, $code) || PrecedingMarkdown::endsInUrl($element, $span, $this->config)) {
+        if ($isTooLong || $mightBeFence || $isDefinition || $mightEndLink || $isBlank || $mightEndEmphasis || $this->mightAffectStrikethrough($element, $code) || PrecedingMarkdown::endsInTilde($element) || PrecedingMarkdown::endsInUrl($element, $span)) {
             $span = RawHtml::fromCode($code);
         }
 
@@ -110,13 +114,13 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
     }
 
     /**
-     * Parsers disagree on what makes up strikethrough, so code is kept apart from its delimiters, and has none of its own
+     * Inside of a deletion, the same goes for a single `~`, and for the opening delimiter which will be right before the code
      */
     private function mightAffectStrikethrough(ElementInterface $element, string $code): bool
     {
-        return $this->config !== null
-            && $this->config->getOption(StrikethroughConverter::IS_ENABLED) === true
-            && (\strpos($code, '~') !== false || PrecedingMarkdown::endsInStrikethrough($element, $this->config));
+        $levels = $this->config !== null ? StrikethroughConverter::getLevelsInside($element, $this->config) : 0;
+
+        return $levels > 0 && (\strpos($code, '~') !== false || PrecedingMarkdown::isAtStartOfEmphasis($element, $levels));
     }
 
     private function hasEmphasisDelimiter(string $code): bool
@@ -125,6 +129,13 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
         if ($this->config !== null) {
             $delimiters = Coerce::toString($this->config->getOption('bold_style')) . Coerce::toString($this->config->getOption('italic_style'));
         }
+
+        return $delimiters !== '' && \strpbrk($code, $delimiters) !== false;
+    }
+
+    private function hasPrecedingDelimiter(string $code): bool
+    {
+        $delimiters = $this->config !== null ? Coerce::toString($this->config->getOption(PrecedingMarkdown::DELIMITERS) ?? '') : '';
 
         return $delimiters !== '' && \strpbrk($code, $delimiters) !== false;
     }

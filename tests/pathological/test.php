@@ -102,6 +102,43 @@ $cases = [
             return '<p>' . str_repeat('~<!---->', $n) . str_repeat('~', $n) . 'a' . str_repeat('- ', $n) . '</p>';
         },
     ],
+    'Code after tildes and emphasis' => [
+        'sizes' => [2500, 10000, 40000],
+        'input' => static function (int $n): string {
+            return '<p>~a <b>b</b> ' . str_repeat('<a href="u_~"><code>``</code></a>~<code>~*</code> ', $n) . '</p>';
+        },
+    ],
+    'Paragraphs with tildes inside of nested tags' => [
+        'options' => ['strip_tags' => true],
+        'sizes' => [2500, 10000, 40000],
+        'input' => static function (int $n): string {
+            return str_repeat('<section>', 200) . str_repeat('<b></b><p>~a <i>b</i></p>', $n) . str_repeat('</section>', 200);
+        },
+    ],
+    'Underscores and URLs in text' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<p>' . str_repeat('a_<!---->', $n) . '</p><p>_' . str_repeat('www.', $n) . '</p>';
+        },
+    ],
+    'Brackets in the text of a link' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<p><a href="u">' . str_repeat('[a](b)![<b>]</b>', $n) . str_repeat('[', $n) . '</a></p>';
+        },
+    ],
+    'Links after a URL' => [
+        'sizes' => [2500, 10000, 40000],
+        'input' => static function (int $n): string {
+            return '<p>https://a.b/' . str_repeat('<a href="c_d">e</a>', $n) . '</p>';
+        },
+    ],
+    'List items after an empty one and a tilde' => [
+        'sizes' => [2500, 10000, 40000],
+        'input' => static function (int $n): string {
+            return '<ol><li></li><li>~a</li>' . str_repeat('<li><code>~</code><p>b</p></li>', $n) . '</ol>';
+        },
+    ],
     'Contents of stripped tags' => [
         'options' => ['strip_tags' => true],
         'sizes' => [5000, 20000, 80000],
@@ -155,6 +192,15 @@ $cases = [
         },
         'expected' => static function (int $n): string {
             return '**' . str_repeat('a<br><br>', $n) . 'b**';
+        },
+    ],
+    'Breaks in a heading' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<h3>' . str_repeat('<br>', $n) . 'b</h3>';
+        },
+        'expected' => static function (int $n): string {
+            return '### ' . str_repeat('<br>', $n) . 'b';
         },
     ],
     'Breaks in emphasis, each inside of a stripped tag' => [
@@ -326,7 +372,7 @@ $cases = [
             return str_repeat('<ul><li>', 120) . str_repeat('a<br>', $n) . 'b' . str_repeat('</li></ul>', 120);
         },
         'expected' => static function (int $n): string {
-            return str_repeat('- ', 32) . str_repeat("a  \n" . str_repeat(' ', 128), $n) . 'b';
+            return str_repeat('-   ', 31) . '- ' . str_repeat("a  \n" . str_repeat(' ', 128), $n) . 'b';
         },
     ],
     'Lines in nested lists with long markers' => [

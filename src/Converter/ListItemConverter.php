@@ -90,13 +90,17 @@ class ListItemConverter implements ConverterInterface, ConfigurationAwareInterfa
 
     /**
      * An item's contents start right after its marker. When that's a code block, any further indentation of the lines
-     * after it would become part of the code, so the block has to start just as far in as they do.
+     * after it would become part of the code, so the block has to start just as far in as they do. The same goes for a
+     * bullet list, as its other items would otherwise be nested inside of the first one.
      */
     private function getMarker(string $marker, string $value, bool $isIndented): string
     {
-        $startsWithCodeBlock = $isIndented && \preg_match('/^`{3,}[^`\n]*\n/', $value) === 1;
+        $needsPadding = $isIndented && (
+            \preg_match('/^`{3,}[^`\n]*\n/', $value) === 1 ||
+            (\preg_match('/^[-*+]\z/', $marker) === 1 && \preg_match('/^[-*+] [^\n]*\n/', $value) === 1)
+        );
 
-        return $startsWithCodeBlock && \preg_match('/^(?:[-*+]|\d+\.)\z/', $marker) === 1 ? \str_pad($marker . ' ', 4) : $marker . ' ';
+        return $needsPadding && \preg_match('/^(?:[-*+]|\d+\.)\z/', $marker) === 1 ? \str_pad($marker . ' ', 4) : $marker . ' ';
     }
 
     /**
