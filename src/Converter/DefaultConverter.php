@@ -168,7 +168,20 @@ class DefaultConverter implements ConverterInterface, ConfigurationAwareInterfac
 
         // Such as after a heading, but links and emphasis can't have one inside of them
         return \preg_match('/\n[ \t]*+\n/', (string) \substr($markdown, \strlen($trimmed))) === 1
-            && ! $element->isDescendantOf(['a', 'b', 'em', 'i', 'strong']);
+            && ! $this->isInsideLinkOrEmphasis($element);
+    }
+
+    private function isInsideLinkOrEmphasis(ElementInterface $element): bool
+    {
+        for ($parent = $element->getParent(); $parent !== null; $parent = $parent->getParent()) {
+            $tag = $parent->getTagName();
+            // A link without a destination isn't output as one
+            if (\in_array($tag, ['b', 'em', 'i', 'strong'], true) || ($tag === 'a' && $parent->getAttribute('href') !== '')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

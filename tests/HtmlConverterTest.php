@@ -3022,6 +3022,10 @@ EOT;
         $this->assertHtmlGivesMarkdown('<a href="u"><section><p>a</p></section>b</a>', '[a b](u)', $options);
         $this->assertHtmlGivesMarkdown('<b><section><p>a</p></section>b</b>', '**a b**', $options);
 
+        // Anchors aren't output as links
+        $this->assertHtmlGivesMarkdown('<a name="top"><header><h2>Title</h2></header>text</a>', "Title\n-----\n\ntext", $options + ['strip_placeholder_links' => true]);
+        $this->assertHtmlGivesMarkdown('<a name="top"><section><p>a</p></section><section><p>b</p></section></a>', "a\n\nb", $options + ['strip_placeholder_links' => true]);
+
         // Text would otherwise be another cell, which isn't shown
         $table = '<table><tr><td>x</td></tr><tr><td>y</td></tr></table>';
         $this->assertHtmlGivesMarkdown('<p><figure>' . $table . '</figure>text</p>', "| x |\n|---|\n| y |\n\ntext", $options, [new TableConverter()]);
