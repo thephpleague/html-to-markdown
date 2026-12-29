@@ -7,6 +7,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 ### Fixed
 
 - Fixed line breaks inside of headings ending the heading, such as `<h3>Foo<br>Bar</h3>` or `<h2>Foo<br></h2>`. They're now kept as HTML in ATX headings and where there's more than one in a row, and left out at the end (#312)
+- Fixed bullet lists at the start of a bullet list item having all but their first item nested inside of that one, such as in `<ul><li><ul><li>a</li><li>b</li></ul></li></ul>`. Two more spaces are now output between the marker and such a list, so that all of its items are indented by the same amount (#319)
 
 ## [5.2.8] - 2026-12-28
 
