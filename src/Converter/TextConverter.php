@@ -58,7 +58,7 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
 
         // The space can be in the next text where emphasis was merged or unwrapped
         $next    = $element->getNextSibling();
-        $pattern = '~^(?:\d++(?=[.)])|(?=[-+]))(?=.(?: ' . ($next !== null && $next->isText() ? '|\z' : '') . '))~';
+        $pattern = '~^ ?+(?:\d{1,9}+(?=[.)])|(?=[-+]))(?=.(?: ' . ($next !== null && $next->isText() ? '|\z' : '') . '))~';
         if (\preg_match($pattern, $markdown) === 1 && $this->isAfterBreakInItemOrQuote($element)) {
             // Any `*` is already escaped
             $markdown = \preg_replace($pattern, '$0\\\\', $markdown);

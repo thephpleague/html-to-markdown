@@ -2466,6 +2466,12 @@ EOT;
         $this->assertHtmlGivesMarkdown('<ul><li>a<br>1.5 b<br>2.</li></ul>', "- a  \n    1.5 b  \n    2.");
         $this->assertHtmlGivesMarkdown('<blockquote>a<br>- b<br>+ c<br>1. d</blockquote>', "> a  \n> \\- b  \n> \\+ c  \n> 1\\. d");
         $this->assertHtmlGivesMarkdown('<blockquote><ul><li>a<br>1. b</li></ul></blockquote>', "> - a  \n>     1\\. b");
+        $this->assertHtmlGivesMarkdown("<ul><li>a<br>\n  1. b<br>\n  - c</li></ul>", "- a  \n     1\\. b  \n     \\- c");
+        $this->assertHtmlGivesMarkdown('<blockquote>a<br> - b<br><br> 2. c</blockquote>', "> a  \n>  \\- b  \n>   \n>  2\\. c");
+        // This is too long to be a list marker
+        $this->assertHtmlGivesMarkdown('<ul><li>a<br>1234567890. b</li></ul>', "- a  \n    1234567890. b");
+        // The text of a kept block isn't parsed as Markdown
+        $this->assertHtmlGivesMarkdown('<blockquote><div>a<br>- b<br>1. c</div></blockquote>', "> <div>a  \n> - b  \n> 1. c</div>");
 
         // Something which isn't output can come before the text
         $this->assertHtmlGivesMarkdown('<ul><li>a<br><!--- -->[x<br><!--- -->](y)</li></ul>', "- a  \n    \\[x  \n    \\](y)");
