@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace League\HTMLToMarkdown\Converter;
 
+use League\HTMLToMarkdown\Coerce;
 use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\Element;
 use League\HTMLToMarkdown\ElementInterface;
@@ -119,7 +120,7 @@ class StrikethroughConverter extends EmphasisConverter
         return self::isAroundBlock($element) && ! $this->isRemoved($element) ? '' : 'del';
     }
 
-    protected function getStyle(string $tag): string
+    protected function getDelimiterFor(string $tag): string
     {
         return '~~';
     }
@@ -134,13 +135,26 @@ class StrikethroughConverter extends EmphasisConverter
             return $value;
         }
 
+        // Code is only kept apart from the delimiters of the tags above, not any others added by a converter extending this
+        if (! \in_array($element->getTagName(), self::TAGS, true)) {
+            return $value;
+        }
+
         // Next to a `~` from another converter, the delimiters could start a code block, so they're left out there
         $markdown = parent::convert($element);
         if (\preg_match('/^[ \t]*+~{3}/m', $markdown) === 1) {
             return $value;
         }
 
+        // Some parsers would take the escaped one for part of the closing delimiter
+        $markdown = \preg_replace('/(?<!\\\\)(?:\\\\{2})*+\K\\\\~(?=~~\s*+\z)/u', '&#126;', $markdown) ?? $markdown;
+
         return \strpos($markdown, '~') === 0 && PrecedingMarkdown::hasOnlyTildesOnLine($element) ? $value : $markdown;
+    }
+
+    private function isRemoved(ElementInterface $element): bool
+    {
+        return \in_array($element->getTagName(), \explode(' ', Coerce::toString($this->config->getOption('remove_nodes') ?? '')), true);
     }
 
     /**

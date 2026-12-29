@@ -37,7 +37,7 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
         return '';
     }
 
-    protected function getStyle(string $tag): string
+    protected function getDelimiterFor(string $tag): string
     {
         return Coerce::toString($this->config->getOption($tag === 'em' ? 'italic_style' : 'bold_style'));
     }
@@ -109,7 +109,7 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
             return $value;
         }
 
-        $style  = $this->getStyle($tag);
+        $style  = $this->getDelimiterFor($tag);
         $prefix = $this->getOuterWhitespace($leading);
         $suffix = $this->getOuterWhitespace($trailing);
 
@@ -157,7 +157,7 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
         return \str_replace('<br>', $this->config->getOption('hard_break') ? "\n" : "  \n", $value);
     }
 
-    protected function isRemoved(ElementInterface $element): bool
+    private function isRemoved(ElementInterface $element): bool
     {
         $tagsToRemove = \explode(' ', Coerce::toString($this->config->getOption('remove_nodes') ?? ''));
 

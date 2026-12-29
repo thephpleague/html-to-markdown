@@ -793,10 +793,20 @@ class HtmlConverterTest extends TestCase
 
         // Tildes in text
         yield 'tilde next to the delimiters' => ['<del>~2</del>', '~~\~2~~'];
-        yield 'tilde before the closing delimiter' => ['<del>2~</del>', '~~2\~~~'];
+        yield 'tilde before the closing delimiter' => ['<del>2~</del>', '~~2&#126;~~'];
         yield 'tildes in text' => ['<p>~~not struck~~ or ~this~</p>', '\~\~not struck\~\~ or \~this\~'];
         yield 'tildes split across nodes' => ['<p>~<!-- x -->~a~~</p>', '\~\~a\~\~'];
         yield 'fence' => ['<p>~~~</p>', '\~\~\~'];
+        yield 'backslash and tilde at the end' => ['<del>\\~</del>', '~~\\\\&#126;~~'];
+        yield 'backslash at the end' => ['<del>a\\</del>', '~~a\\\\~~'];
+        yield 'tilde in a URL' => ['<p>https://example.com/~user</p>', 'https://example.com/~user'];
+        yield 'tilde in a URL with others around it' => ['<p>~a (www.example.com/~user/~b/) ~c</p>', '\~a (www.example.com/~user/~b/) \~c'];
+        yield 'tilde after something which is not a URL' => ['<p>http://~user www./~user ~5</p>', 'http://\~user www./\~user \~5'];
+        yield 'tilde in a path' => ['<p>/~user ~5</p>', '/\~user \~5'];
+        yield 'tildes in the text of a link' => ['<a href="/a">https://example.com/~user ~5</a>', '[https://example.com/\~user \~5](/a)'];
+        yield 'punctuation in emphasis before one' => ['<p><b>a:</b><del>b</del> <i>c</i><del>d</del></p>', '<b>a:</b>~~b~~ *c*~~d~~'];
+        yield 'punctuation in emphasis before one after a space' => ['<p><b>a:</b> <del>b</del></p>', '**a:** ~~b~~'];
+        yield 'tilde in an autolink' => ['<a href="https://example.com/~user">https://example.com/~user</a>', '<https://example.com/~user>'];
         yield 'tildes directly inside of a div' => ['<div>~~a~~</div>', '<div>&#126;&#126;a&#126;&#126;</div>'];
         yield 'tildes directly inside of a stripped div' => ['<div>~~a~~</div>', '\~\~a\~\~', $stripTags];
         yield 'tildes in the contents of a stripped tag' => ['<style>~~a~~</style>', '\~\~a\~\~', $stripTags];
@@ -915,6 +925,43 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<del>A <s>B</s></del>', '~~A {B}~~', [], [new StrikethroughConverter(), $converter]);
     }
 
+    public function testExtendedEmphasisConverterWithMethodsOfItsOwn(): void
+    {
+        $converter = new class extends EmphasisConverter {
+            public function convert(ElementInterface $element): string
+            {
+                return $this->isRemoved() ? '' : $this->getStyle() . $element->getValue() . $this->getStyle();
+            }
+
+            private function isRemoved(): bool
+            {
+                return false;
+            }
+
+            private function getStyle(): string
+            {
+                return '==';
+            }
+        };
+
+        $this->assertHtmlGivesMarkdown('<b>a</b>', '==a==', [], [$converter]);
+    }
+
+    public function testExtendedStrikethroughConverterForOtherTags(): void
+    {
+        $converter = new class extends StrikethroughConverter {
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['ins', 'del'];
+            }
+        };
+
+        $this->assertHtmlGivesMarkdown('a<ins><code>&lt;b&gt;</code></ins> <del>c</del>', 'a`<b>` ~~c~~', ['strip_tags' => true], [$converter]);
+    }
+
     /**
      * @dataProvider provideNestedStrikethroughWithAnExtendedConverter
      *
@@ -1006,6 +1053,7 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<del>a</del><code>b</code> <u title="~~">c</u>', '<del>a</del>`b` <u title="~~">c</u>');
         $this->assertHtmlGivesMarkdown('<del><a href="/~~a">b</a></del>', '<del>[b](/~~a)</del>');
         $this->assertHtmlGivesMarkdown('<del>a<!-- ~~ --></del>', '<del>a<!-- ~~ --></del>', ['preserve_comments' => true]);
+        $this->assertHtmlGivesMarkdown('<p>a<b>!</b>c</p>', 'a~~!~~c', ['bold_style' => '~~']);
         $this->assertHtmlGivesMarkdown('<del><a href="https://example.com">a~b</a></del><code>c</code>', '<del>[a~b](https://example.com)</del><code>c</code>');
         $this->assertHtmlGivesMarkdown('<p><del>a</del> <s>b</s> ~~c~~</p>', '<del>a</del> <s>b</s> ~~c~~');
         $this->assertHtmlGivesMarkdown('<p><del>a</del> <s>b</s> ~~c~~</p>', 'a b ~~c~~', ['strip_tags' => true]);

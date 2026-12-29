@@ -94,7 +94,10 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
         $markdown = Backticks::escapeText($markdown);
 
         if ($this->config !== null && $this->config->getOption(StrikethroughConverter::IS_ENABLED) === true) {
-            $markdown = \str_replace('~', $isEscaped ? '\\~' : '&#126;', $markdown);
+            // Escaping one like in `/~user` would break up a URL. Anywhere else, or in a link, it could start a deletion.
+            $url      = $element->isDescendantOf('a') ? '' : '(?<![^\s(])(?:https?://|www\.)[a-z0-9-][^\s\~]*+(?:(?<=/)\~(?=[\p{L}\p{N}])[^\s\~]*+)*+(*SKIP)(*F)|';
+            $markdown = \preg_replace('~' . $url . '\~~iu', $isEscaped ? '\\\\~' : '&#126;', $markdown);
+            \assert(\is_string($markdown));
         } else {
             // These could start a code block, which any `~~~` inside of a <pre> would then end.
             // Text split across nodes could still add up to a fence, which has to begin with one having nothing after its tildes

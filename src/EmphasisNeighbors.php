@@ -44,13 +44,14 @@ final class EmphasisNeighbors
      */
     public function allowDelimiters(ElementInterface $element, string $leading, string $content, string $trailing, string $style): bool
     {
-        $delimiter = (string) \substr($style, 0, 1);
-        if (! \in_array($delimiter, ['*', '_', '~'], true)) {
+        $delimiter       = (string) \substr($style, 0, 1);
+        $isStrikethrough = $delimiter === '~' && $this->config->getOption(StrikethroughConverter::IS_ENABLED) === true;
+        if ($delimiter !== '*' && $delimiter !== '_' && ! $isStrikethrough) {
             return true;
         }
 
         // Unlike those of emphasis, the delimiters of strikethrough aren't recognized in the same run as any others
-        if ($delimiter === '~') {
+        if ($isStrikethrough) {
             $delimiter = '';
             if ($content[0] === '~' || ($leading === '' && $this->getCharacterBefore($element, $delimiter) === '~')) {
                 return false;
@@ -212,7 +213,12 @@ final class EmphasisNeighbors
         }
 
         // Emphasis has no delimiters without any content, and they go after any whitespace it starts with
-        return $inner === null || $own === null || \preg_match('~^\s~u', $inner) === 1 ? $inner : $own;
+        if ($inner === null || $own === null || \preg_match('~^\s~u', $inner) === 1) {
+            return $inner;
+        }
+
+        // Some parsers don't take the delimiters of strikethrough for punctuation, so they're the same as text here
+        return StrikethroughConverter::isConverted($element, $this->config) ? 'a' : $own;
     }
 
     /**

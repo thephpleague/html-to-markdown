@@ -313,6 +313,13 @@ $cases = [
             return '~~' . str_repeat('a', $n) . '~~';
         },
     ],
+    'URLs in a row without a tilde' => [
+        'extension' => 'strikethrough',
+        'sizes' => [10000, 40000, 160000],
+        'input' => static function (int $n): string {
+            return '<p>' . str_repeat('(http://a', $n) . ' ~</p>';
+        },
+    ],
     'Deletions around empty paragraphs' => [
         'extension' => 'strikethrough',
         'options' => ['strip_tags' => true],
