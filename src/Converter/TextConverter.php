@@ -8,7 +8,6 @@ use League\HTMLToMarkdown\Backticks;
 use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\ElementInterface;
-use League\HTMLToMarkdown\EmphasisNeighbors;
 use League\HTMLToMarkdown\LineStart;
 use League\HTMLToMarkdown\NoBreakSpaces;
 use League\HTMLToMarkdown\PrecedingMarkdown;
@@ -55,7 +54,9 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
             \assert(\is_string($markdown));
         }
 
-        if (\preg_match('~^[-+] ~', $markdown) === 1 && $this->isAfterBreakInListItem($element)) {
+        // The space can be in the next text where emphasis was merged or unwrapped
+        $next = $element->getNextSibling();
+        if (\preg_match($next !== null && $next->isText() ? '~^[-+](?: |\z)~' : '~^[-+] ~', $markdown) === 1 && $this->isAfterBreakInListItem($element)) {
             // Any `*` is already escaped
             $markdown = '\\' . $markdown;
         }
@@ -234,34 +235,19 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
 
     private function isOwnLineAfterBreak(ElementInterface $element): bool
     {
-        // Its delimiters would otherwise keep this from being at the start of the line
-        if ($this->isInsideEmphasisWithoutDelimiters($element)) {
-            return PrecedingMarkdown::getEndOfInlineContent($element) === "\n";
+        $previous = $element->getPreviousSibling();
+        if ($previous === null) {
+            return false;
         }
 
-        $previous = $element->getPreviousSibling();
-        if ($previous === null || $previous->getTagName() !== 'br') {
+        // Only whitespace might be between the two where emphasis was merged or unwrapped
+        if ($previous->getTagName() !== 'br' && ! ($previous->isText() && \substr(\rtrim(PrecedingMarkdown::getEndOfSiblings($element), ' '), -1) === "\n")) {
             return false;
         }
 
         $next = $element->getNextSibling();
 
-        return $next === null || $next->isBlock() || \in_array($next->getTagName(), ['br', 'pre', 'table'], true);
-    }
-
-    /**
-     * Whether nothing is output between the text and emphasis which has no delimiters, as it's inside of the same kind
-     */
-    private function isInsideEmphasisWithoutDelimiters(ElementInterface $element): bool
-    {
-        $isStripped = $this->config !== null && $this->config->getOption('strip_tags', false);
-        for ($parent = $element->getParent(); $parent !== null && ! RawHtml::isBlockTag($parent->getTagName()); $parent = $parent->getParent()) {
-            $kind = EmphasisNeighbors::getKind($parent->getTagName());
-            if ($kind !== '' || ! $isStripped) {
-                return $kind !== '' && EmphasisNeighbors::isInsideOfSameKind($parent, $kind);
-            }
-        }
-
-        return false;
+        // The rest of the line can be in other text where emphasis was merged or unwrapped
+        return $next === null || $next->isBlock() || \in_array($next->getTagName(), ['#text', 'br', 'pre', 'table'], true);
     }
 }

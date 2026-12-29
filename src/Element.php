@@ -300,6 +300,36 @@ class Element implements ElementInterface
         $element->detach();
     }
 
+    /**
+     * Replaces any elements with the given names inside of this one with their contents, other than those in a block or code
+     *
+     * @internal
+     *
+     * @param string[] $tagNames
+     */
+    public function unwrapDescendants(array $tagNames): void
+    {
+        $child = $this->node->firstChild;
+        while ($child !== null) {
+            if (\in_array($child->nodeName, $tagNames, true)) {
+                $next = $child->firstChild ?? $child->nextSibling;
+                while ($child->firstChild !== null) {
+                    $this->node->insertBefore($child->firstChild, $child);
+                }
+
+                (new self($child))->detach();
+                $child = $next;
+                continue;
+            }
+
+            if ($child->nodeName !== 'code' && ! RawHtml::isBlockTag($child->nodeName)) {
+                (new self($child))->unwrapDescendants($tagNames);
+            }
+
+            $child = $child->nextSibling;
+        }
+    }
+
     public function hasChildren(): bool
     {
         return $this->node->hasChildNodes();
@@ -373,17 +403,8 @@ class Element implements ElementInterface
         $level  = 0;
         for ($p = $this->node->parentNode; $p !== null; $p = $p->parentNode) {
             $name = $p->nodeName;
-            if (isset(self::BLOCKS[$name])) {
-                return $levels;
-            }
-
-            if (isset($withoutTagNames[$name])) {
-                return 0;
-            }
-
-            // Such as a table cell, which the delimiters around the table can't reach into either
-            if (RawHtml::isBlockTag($name)) {
-                return $levels;
+            if (isset(self::BLOCKS[$name]) || isset($withoutTagNames[$name])) {
+                return isset(self::BLOCKS[$name]) ? $levels : 0;
             }
 
             $level++;

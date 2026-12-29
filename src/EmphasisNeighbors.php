@@ -17,11 +17,6 @@ final class EmphasisNeighbors
 {
     private const EMPHASIS = ['b', 'em', 'i', 'strong'];
 
-    private const TAGS_BY_KIND = [
-        'em'     => ['em', 'i'],
-        'strong' => ['b', 'strong'],
-    ];
-
     /** How far is looked for any output before it's taken to be next to nothing, with each sibling as one step */
     private const MAX_STEPS = 100;
 
@@ -40,30 +35,6 @@ final class EmphasisNeighbors
     public function __construct(Configuration $config)
     {
         $this->config = $config;
-    }
-
-    /**
-     * Whether an emphasis is already inside of another one of the same kind, and so gets no delimiters of its own
-     *
-     * @param string $kind `em`, `strong`, or anything else for tags which only a custom converter takes for emphasis
-     */
-    public static function isInsideOfSameKind(ElementInterface $element, string $kind): bool
-    {
-        return isset(self::TAGS_BY_KIND[$kind]) && $element instanceof Element && $element->getLevelsInside(self::TAGS_BY_KIND[$kind]) > 0;
-    }
-
-    /**
-     * The kind of emphasis a tag is for, or an empty string if it's for something else
-     */
-    public static function getKind(string $tagName): string
-    {
-        foreach (self::TAGS_BY_KIND as $kind => $tagNames) {
-            if (\in_array($tagName, $tagNames, true)) {
-                return $kind;
-            }
-        }
-
-        return '';
     }
 
     /**
@@ -254,12 +225,11 @@ final class EmphasisNeighbors
      */
     private function getDelimiterOf(ElementInterface $element, string $delimiter): ?string
     {
-        $tag  = $element->getTagName();
-        $kind = self::getKind($tag);
-        if ($kind !== '') {
-            $style = Coerce::toString($this->config->getOption($kind === 'strong' ? 'bold_style' : 'italic_style'));
+        $tag = $element->getTagName();
+        if (\in_array($tag, self::EMPHASIS, true)) {
+            $style = Coerce::toString($this->config->getOption($tag === 'b' || $tag === 'strong' ? 'bold_style' : 'italic_style'));
 
-            return $style === '' || $style[0] === $delimiter || self::isInsideOfSameKind($element, $kind) ? null : $style[0];
+            return $style === '' || $style[0] === $delimiter ? null : $style[0];
         }
 
         // A link without a destination is either kept as HTML or replaced by its contents
