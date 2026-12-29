@@ -45,7 +45,7 @@ class HtmlConverter implements HtmlConverterInterface
     /**
      * What some parsers might not recognize a link or image with: certain code, line breaks or another link in its text
      */
-    private const UNRELIABLE_LINK = '/``|[~\n]|\\\\[`[\]]|`[^`\]]*+\][^`]*+`|(?<!^)(?<!\\\\)(?<!(?<!\\\\)!)\[|<[^\s<>:@]*+[:@]/';
+    private const UNRELIABLE_LINK = '/``|&#9[136];|[~\n]|\\\\[`[\]]|`[^`\]]*+\][^`]*+`|(?<!^)(?<!\\\\)(?<!(?<!\\\\)!)\[|<[^\s<>:@]*+[:@]/';
 
     /** @var Environment */
     protected $environment;
@@ -1375,9 +1375,27 @@ class HtmlConverter implements HtmlConverterInterface
             return;
         }
 
+        // Some parsers would pair it with the delimiter of code in a later item
+        if ($tag === '#cdata-section' && $this->followsEmptyListItem && \strpos($markdown, '`') !== false) {
+            $config     = $this->getConfig();
+            $delimiters = Coerce::toString($config->getOption(PrecedingMarkdown::DELIMITERS) ?? '');
+            if (\strpos($delimiters, '`') === false) {
+                $config->setOption(PrecedingMarkdown::DELIMITERS, $delimiters . '`');
+            }
+        }
+
+        // The contents of a <script> or <style> are output as text with `strip_tags`
+        $isText = \in_array($tag, ['#text', '#cdata-section'], true);
+
         $config     = $this->getConfig();
         $delimiters = $previous = Coerce::toString($config->getOption(PrecedingMarkdown::DELIMITERS) ?? '');
-        if ($tag !== '#text' && ! \in_array($tag, self::EMPHASIS, true) && ! $converter instanceof StrikethroughConverter && $this->isBundled($converter)) {
+        if (! $isText && \strpos($markdown, '[') === 0 && \strpos($delimiters, '[') === false && $this->startsLine($element)) {
+            $delimiters .= '[';
+            $previous    = $delimiters;
+            $config->setOption(PrecedingMarkdown::DELIMITERS, $delimiters);
+        }
+
+        if (! $isText && ! \in_array($tag, self::EMPHASIS, true) && ! $converter instanceof StrikethroughConverter && $this->isBundled($converter)) {
             // Those in a URL only matter where a parser might not recognize the link, for what's in its text
             $isLink = $converter instanceof LinkConverter || $converter instanceof ImageConverter;
             if (! $isLink) {
@@ -1404,7 +1422,7 @@ class HtmlConverter implements HtmlConverterInterface
                 continue;
             }
 
-            if ($tag === '#text') {
+            if ($isText) {
                 // Any `*` or `_` in text is usually escaped, unlike a `~`
                 $isAdded = $delimiter === '~'
                     || \preg_match('/(?<!\\\\)[' . $delimiter . ']/', $markdown) === 1
@@ -1422,6 +1440,14 @@ class HtmlConverter implements HtmlConverterInterface
         if ($delimiters !== $previous) {
             $config->setOption(PrecedingMarkdown::DELIMITERS, $delimiters);
         }
+    }
+
+    private function startsLine(ElementInterface $element): bool
+    {
+        $end = PrecedingMarkdown::getEndOfInlineContent($element);
+
+        return $end === '' || $end === "\n"
+            || ($end === ' ' && (! PrecedingMarkdown::hasContent($element) || PrecedingMarkdown::getEndOfSiblings($element) === "\n "));
     }
 
     private function followsBlankLine(ElementInterface $element): bool

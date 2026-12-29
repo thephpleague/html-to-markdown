@@ -87,4 +87,21 @@ final class LinkSyntax
 
         return $depth === 0;
     }
+
+    /**
+     * Whether any square bracket is without its other half, with or without backslashes before them
+     */
+    public static function hasUnpairedBrackets(string $text): bool
+    {
+        $brackets = \preg_replace('/[^\[\]]++/', '', $text) ?? $text;
+        $depth    = 0;
+        for ($i = 0, $length = \strlen($brackets); $i < $length; $i++) {
+            $depth += $brackets[$i] === '[' ? 1 : -1;
+            if ($depth < 0) {
+                return true;
+            }
+        }
+
+        return $depth !== 0;
+    }
 }
