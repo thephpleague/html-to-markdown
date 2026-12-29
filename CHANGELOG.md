@@ -8,6 +8,11 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 - Added a `StrikethroughConverter` which converts `<del>`, `<s>` and `<strike>` to `~~text~~`. Like `TableConverter`, it isn't used unless you add it to the environment (#91, #185, #256)
 
+### Fixed
+
+- Fixed text such as `1. foo` after a line break in a list item or blockquote becoming a list, such as in `<ul><li>Steps:<br>1. foo</li></ul>`. The same goes for `- foo` and `+ foo` in a blockquote, or with a space or new line before them in a list item. (#322)
+- Fixed the alignment of columns being lost in tables converted with `TableConverter` when it's set with `text-align` in a `style` attribute or with an `align` attribute in upper case (#321)
+
 ## [5.2.10] - 2026-12-29
 
 ### Security

@@ -350,7 +350,7 @@ final class RawHtml
 
         $start = \strlen('<' . $tag . $attributes . '>');
 
-        return \substr($html, 0, $start) . '<code' . $codeAttributes . '>' . \substr($html, $start, -\strlen('</' . $tag . '>')) . '</code></' . $tag . '>';
+        return (string) \substr($html, 0, $start) . '<code' . $codeAttributes . '>' . (string) \substr($html, $start, -\strlen('</' . $tag . '>')) . '</code></' . $tag . '>';
     }
 
     /**

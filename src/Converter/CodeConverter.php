@@ -37,7 +37,7 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
                 if (\strpos($class, 'language-') === 0) {
                     // Found one, save it as the selected language and stop looping over the classes.
                     // Some parsers would take a line with a `|` in it as the start of a table instead, depending on the code.
-                    $language = \str_replace(['`', '|'], ['', '&#124;'], \substr($class, \strlen('language-')));
+                    $language = \str_replace(['`', '|'], ['', '&#124;'], (string) \substr($class, \strlen('language-')));
                     break;
                 }
             }

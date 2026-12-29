@@ -39,7 +39,7 @@ final class NoBreakSpaces
                 $start--;
             }
 
-            $trimmed = \preg_replace('~(?<!\s)\s++\z~u', '', \substr($markdown, $start, $end - $start));
+            $trimmed = \preg_replace('~(?<!\s)\s++\z~u', '', (string) \substr($markdown, $start, $end - $start));
             \assert(\is_string($trimmed));
 
             $end = $start + \strlen($trimmed);

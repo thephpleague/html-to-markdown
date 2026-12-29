@@ -101,10 +101,10 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
             return $start === \strlen($spaced) ? $this->withoutKeptBreaks($element, $value) : $value;
         }
 
-        $end      = (int) $matches[0][1];
-        $leading  = \substr($spaced, 0, $start);
-        $content  = \substr($value, $start, $end - $start);
-        $trailing = \substr($spaced, $end);
+        $end      = $matches[0][1];
+        $leading  = (string) \substr($spaced, 0, $start);
+        $content  = (string) \substr($value, $start, $end - $start);
+        $trailing = (string) \substr($spaced, $end);
         if ($content === '') {
             return $value;
         }
