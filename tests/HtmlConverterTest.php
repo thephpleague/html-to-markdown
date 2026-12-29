@@ -1342,6 +1342,12 @@ EOT;
         // Kept as HTML
         $this->assertHtmlGivesMarkdown("<div>x <code>a\nb</code></div>", '<div>x <code>a b</code></div>');
         $this->assertHtmlGivesMarkdown("<div>x <code>\na\n</code></div>", '<div>x <code>a</code></div>');
+        $withoutCodeConverter = new Environment();
+        $withoutCodeConverter->addConverter(new ParagraphConverter());
+        $this->assertSame('<code>a b c</code>', (new HtmlConverter($withoutCodeConverter))->convert("<p><code>a\nb&#13;c</code></p>"));
+
+        // Browsers don't merge a line break with a no-break space
+        $this->assertHtmlGivesMarkdown("<p><code>a&nbsp;\nb</code></p>", "`a\u{A0} b`");
 
         // There's already something to keep these apart, or nothing to keep apart
         $this->assertHtmlGivesMarkdown("<p><code>a\n    b</code></p>", '`a    b`');
