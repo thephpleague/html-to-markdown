@@ -71,8 +71,8 @@ class LinkConverter implements ConverterInterface, ConfigurationAwareInterface
         $text = \preg_replace('~\\\\(.)~u', '$1', $markdown);
         \assert(\is_string($text));
 
-        // Backticks were escaped last, so are undone first
-        return \htmlspecialchars_decode(\str_replace(['&#96;', '&#94;'], ['`', '^'], $text), \ENT_NOQUOTES);
+        // These were escaped last, so are undone first
+        return \htmlspecialchars_decode(\str_replace(['&#96;', '&#94;', '&#91;', '&#93;'], ['`', '^', '[', ']'], $text), \ENT_NOQUOTES);
     }
 
     private function isSameUrl(string $href, string $label): bool

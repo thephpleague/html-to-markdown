@@ -10,6 +10,44 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 - `remove_nodes` now also applies inside `<pre>` and `<code>`. Syntax highlighters often wrap code in `<span>` or `<div>`, so removing those can leave out some or all of the code (#311)
 - Text inside a `<pre>` which looks like a fenced code block is now output as code, fences included, rather than used as the code block itself (#311)
 
+## [5.2.10] - 2026-12-29
+
+### Security
+
+- Fixed links with brackets in their text, such as `<a href="u">[a](javascript:b)</a>`, no longer being links with some Markdown parsers since 5.2.9. Text in such a link could become a link of its own instead, including one with a `javascript:` URL. Brackets are now encoded in pairs, and those without another half always are.
+- Fixed code with a `~` in it becoming live HTML with some Markdown parsers when it's after a `<script>` or `<style>` with a `~` in it and `strip_tags` is enabled
+- Fixed code in a list with an empty item becoming live HTML with some Markdown parsers when there's a `<script>` or `<style>` with a backtick in it before that
+
+### Changed
+
+- Code in a link is kept as HTML when it has a backtick or an unpaired bracket in it
+
+### Fixed
+
+- Fixed lines which start with a link and have a `]:` later on, such as `<a href="u">a</a> b[0]: c`, being left out by some Markdown parsers
+
+## [5.2.9] - 2026-12-29
+
+### Security
+
+- Fixed code becoming live HTML with some Markdown parsers (GHSA-pgg8-xfc5-wqqr):
+  - Code right after a `~`, or with a `~`, `*` or `_` in it which could end strikethrough or emphasis from earlier in the same paragraph
+  - Code with `](` in it inside of a link
+- Fixed text in a link which looks like another link, such as `[a](javascript:b)`, becoming one with some Markdown parsers (GHSA-pgg8-xfc5-wqqr)
+- Fixed custom converters which extend `EmphasisConverter` for other tags, without a name for those in `getNormTag()`, taking in everything up to the next bold or italic text when directly after some, which could make the contents of a `<style>` live HTML
+
+### Changed
+
+- Code is kept as HTML in these places, such as in `**Note:** <code>&#42;args</code>`. Code with a `~`, `*` or `_` in it is still output as Markdown if there's nothing before it in the same paragraph or list item which it could end.
+
+### Fixed
+
+- Fixed line breaks inside of headings ending the heading, such as `<h3>Foo<br>Bar</h3>` or `<h2>Foo<br></h2>`. They're now kept as HTML in ATX headings and where there's more than one in a row, and left out at the end (#312)
+- Fixed bullet lists at the start of a bullet list item having all but their first item nested inside of that one, such as in `<ul><li><ul><li>a</li><li>b</li></ul></li></ul>`. Two more spaces are now output between the marker and such a list, so that all of its items are indented by the same amount (#319)
+- Fixed bold text inside of bold text and italics inside of italics getting delimiters of their own, such as `<i><em>foo</em></i>` becoming bold and `<b>foo<b>bar</b></b>` becoming `**foo**bar****`. Only the outer ones are now output, unless a custom converter is used for these tags. (#316)
+- Fixed text such as `===` after a line break making a heading out of the line before it when it's split across bold or italics next to each other, such as in `<b>foo<br>=</b><b>==<br>bar</b>` (#316)
+- Fixed code and autolinks around a link to `0`, such as in `<p><a href="0">a<br>b</a> <code>c</code></p>`, being output as if they were inside of HTML (#320)
+
 ## [5.2.8] - 2026-12-28
 
 ### Added
@@ -529,7 +567,9 @@ not ideally set, so this releases fixes that. Moving forwards this should reduce
 ### Added
  - Initial release
 
-[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.2.8...master
+[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.2.10...master
+[5.2.10]: https://github.com/thephpleague/html-to-markdown/compare/5.2.9...5.2.10
+[5.2.9]: https://github.com/thephpleague/html-to-markdown/compare/5.2.8...5.2.9
 [5.2.8]: https://github.com/thephpleague/html-to-markdown/compare/5.2.7...5.2.8
 [5.2.7]: https://github.com/thephpleague/html-to-markdown/compare/5.2.6...5.2.7
 [5.2.6]: https://github.com/thephpleague/html-to-markdown/compare/5.2.5...5.2.6
