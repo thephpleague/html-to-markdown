@@ -4,6 +4,8 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+## [5.2.9] - 2026-12-29
+
 ### Security
 
 - Fixed code becoming live HTML with some Markdown parsers (GHSA-pgg8-xfc5-wqqr):
@@ -543,7 +545,8 @@ not ideally set, so this releases fixes that. Moving forwards this should reduce
 ### Added
  - Initial release
 
-[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.2.8...master
+[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.2.9...master
+[5.2.9]: https://github.com/thephpleague/html-to-markdown/compare/5.2.8...5.2.9
 [5.2.8]: https://github.com/thephpleague/html-to-markdown/compare/5.2.7...5.2.8
 [5.2.7]: https://github.com/thephpleague/html-to-markdown/compare/5.2.6...5.2.7
 [5.2.6]: https://github.com/thephpleague/html-to-markdown/compare/5.2.5...5.2.6
