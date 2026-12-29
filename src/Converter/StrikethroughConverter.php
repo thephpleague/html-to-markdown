@@ -7,6 +7,7 @@ namespace League\HTMLToMarkdown\Converter;
 use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\Element;
 use League\HTMLToMarkdown\ElementInterface;
+use League\HTMLToMarkdown\Environment;
 
 /**
  * Not part of the default environment, as strikethrough isn't part of the original Markdown syntax
@@ -20,10 +21,35 @@ class StrikethroughConverter extends EmphasisConverter
      */
     public const IS_ENABLED = '__INTERNAL_converts_strikethrough';
 
+    /**
+     * Set on the configuration during a conversion: the class of the converter for each of the tags below which has this
+     * one, or one extending it
+     */
+    private const CLASSES = '__INTERNAL_strikethrough_converters';
+
     private const TAGS = ['del', 's', 'strike'];
 
     /**
-     * Adds the tags of this converter to those of emphasis, if it's used
+     * Finds out which tags are strikethrough, as any of them can have been given another converter
+     *
+     * @internal
+     */
+    public static function configure(Environment $environment): void
+    {
+        $classes = [];
+        foreach (self::TAGS as $tag) {
+            $converter = $environment->getConverterByTag($tag);
+            if ($converter instanceof self) {
+                $classes[$tag] = \get_class($converter);
+            }
+        }
+
+        $environment->getConfig()->setOption(self::IS_ENABLED, $classes !== []);
+        $environment->getConfig()->setOption(self::CLASSES, $classes);
+    }
+
+    /**
+     * Adds the tags which this converter is used for to those of emphasis
      *
      * @internal
      *
@@ -33,7 +59,13 @@ class StrikethroughConverter extends EmphasisConverter
      */
     public static function addTags(array $tagNames, Configuration $config): array
     {
-        return $config->getOption(self::IS_ENABLED) === true ? \array_merge($tagNames, self::TAGS) : $tagNames;
+        foreach (self::TAGS as $tag) {
+            if (self::getClass($tag, $config) !== null) {
+                $tagNames[] = $tag;
+            }
+        }
+
+        return $tagNames;
     }
 
     /**
@@ -55,7 +87,7 @@ class StrikethroughConverter extends EmphasisConverter
      */
     public static function isConverted(ElementInterface $element, Configuration $config): bool
     {
-        return \in_array($element->getTagName(), self::addTags([], $config), true) && ! self::isAroundBlock($element);
+        return self::getClass($element->getTagName(), $config) !== null && ! self::isAroundBlock($element);
     }
 
     /**
@@ -68,9 +100,18 @@ class StrikethroughConverter extends EmphasisConverter
         return $element instanceof Element && $element->containsBlock();
     }
 
+    private static function getClass(string $tag, Configuration $config): ?string
+    {
+        $classes = $config->getOption(self::CLASSES);
+        $class   = \is_array($classes) ? $classes[$tag] ?? null : null;
+
+        return \is_string($class) ? $class : null;
+    }
+
     protected function getNormTag(?ElementInterface $element): string
     {
-        if ($element === null || ! \in_array($element->getTagName(), self::TAGS, true)) {
+        // One with a converter of its own isn't part of the same run, even if that extends this
+        if ($element === null || self::getClass($element->getTagName(), $this->config) !== static::class) {
             return '';
         }
 

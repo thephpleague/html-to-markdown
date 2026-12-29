@@ -837,6 +837,60 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<del>a</del><u> <code>b</code></u>', '~~a~~ `b`', [], [$converter, new StrikethroughConverter()]);
     }
 
+    /**
+     * @dataProvider provideStrikethroughWithAnotherConverter
+     */
+    #[DataProvider('provideStrikethroughWithAnotherConverter')]
+    public function testStrikethroughWithAnotherConverterForSomeTags(string $tag, string $html, string $expected): void
+    {
+        $converter = $this->createStub(ConverterInterface::class);
+        $converter->method('getSupportedTags')->willReturn([$tag]);
+        $converter->method('convert')->willReturnCallback(static function (ElementInterface $element): string {
+            return '{' . $element->getValue() . '}';
+        });
+
+        $this->assertHtmlGivesMarkdown($html, $expected, [], [new StrikethroughConverter(), $converter]);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function provideStrikethroughWithAnotherConverter(): iterable
+    {
+        yield 'inside of it' => ['s', '<s><del>A</del> B</s>', '{~~A~~ B}'];
+        yield 'around it' => ['s', '<del>a <s>b</s> <strike>c</strike></del>', '~~a {b} c~~'];
+        yield 'before it' => ['s', '<del>A</del><s>B</s>', '~~A~~{B}'];
+        yield 'run after it' => ['s', '<s>A</s><del>B</del><strike>C</strike>', '{A}~~BC~~'];
+        yield 'code at the start of it' => ['s', '<s><code>a</code> <code>~</code></s>', '{`a` `~`}'];
+        yield 'consecutive breaks in it' => ['s', '<s>a<br><br>b</s>', "{a  \n  \nb}"];
+
+        // The tags without one still need everything else to be escaped
+        yield 'tildes in text' => ['del', '<s>a~~b</s>', '~~a\~\~b~~'];
+        yield 'tildes in a URL' => ['del', '<strike><a href="/~~a">b</a></strike>', '~~[b](/%7E%7Ea)~~'];
+        yield 'code at the start' => ['del', '<s><code>a</code></s>', '~~<code>a</code>~~'];
+    }
+
+    public function testStrikethroughWithAnExtendedConverterForSomeTags(): void
+    {
+        $converter = new class extends StrikethroughConverter {
+            public function convert(ElementInterface $element): string
+            {
+                return '{' . $element->getValue() . '}';
+            }
+
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['s'];
+            }
+        };
+
+        $this->assertHtmlGivesMarkdown('<del>A</del><s>B</s><s>C</s>', '~~A~~{BC}', [], [new StrikethroughConverter(), $converter]);
+        $this->assertHtmlGivesMarkdown('<del>A <s>B</s></del>', '~~A {B}~~', [], [new StrikethroughConverter(), $converter]);
+    }
+
     public function testStrikethroughNextToCodeWithoutAConverterForIt(): void
     {
         $environment = new Environment();

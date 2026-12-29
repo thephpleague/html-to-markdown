@@ -232,7 +232,7 @@ class HtmlConverter implements HtmlConverterInterface
         $this->getConfig()->setOption(RawHtml::FLATTENS_TABLE_CELLS, $flattensTableCells);
         $this->getConfig()->setOption(RawHtml::KEEPS_ALL_CODE_AS_HTML, $this->lacksBlockConverters() || ($flattensTableCells && $this->hasMalformedTable($document)));
 
-        $this->getConfig()->setOption(StrikethroughConverter::IS_ENABLED, $this->environment->getConverterByTag('del') instanceof StrikethroughConverter);
+        StrikethroughConverter::configure($this->environment);
 
         $tableConverter = $this->environment->getConverterByTag('table');
         $tableState     = $tableConverter instanceof TableConverter ? $tableConverter->swapState() : null;

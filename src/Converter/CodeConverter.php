@@ -114,7 +114,8 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
     }
 
     /**
-     * Inside of a deletion, the same goes for a single `~`, and for the opening delimiter which will be right before the code
+     * Inside of a deletion, some parsers would also mix up a single `~` in the code with its delimiters, or take the opening
+     * backtick for text right after those, which aren't output yet
      */
     private function mightAffectStrikethrough(ElementInterface $element, string $code): bool
     {
