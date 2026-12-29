@@ -2401,6 +2401,12 @@ EOT;
         $this->assertHtmlGivesMarkdown('<ul><li>a<br><b>- b</b></li></ul>', "- a  \n    **\\- b**");
         $this->assertHtmlGivesMarkdown('<ul><li>a<br>- <b>b</b></li></ul>', "- a  \n    \\- **b**");
 
+        $this->assertHtmlGivesMarkdown('<ul><li>Steps:<br>1. a<br>2) b</li></ul>', "- Steps:  \n    1\\. a  \n    2\\) b");
+        $this->assertHtmlGivesMarkdown('<ol><li><b>a</b><br>10. <i>b</i></li></ol>', "1. **a**  \n    10\\. *b*");
+        $this->assertHtmlGivesMarkdown('<ul><li>a<br>1.5 b<br>2.</li></ul>', "- a  \n    1.5 b  \n    2.");
+        $this->assertHtmlGivesMarkdown('<blockquote>a<br>- b<br>+ c<br>1. d</blockquote>', "> a  \n> \\- b  \n> \\+ c  \n> 1\\. d");
+        $this->assertHtmlGivesMarkdown('<blockquote><ul><li>a<br>1. b</li></ul></blockquote>', "> - a  \n>     1\\. b");
+
         // Something which isn't output can come before the text
         $this->assertHtmlGivesMarkdown('<ul><li>a<br><!--- -->[x<br><!--- -->](y)</li></ul>', "- a  \n    \\[x  \n    \\](y)");
         $this->assertHtmlGivesMarkdown('<ul><li>a<br><script>- x</script>*b*</li></ul>', "- a  \n    \\*b\\*", ['remove_nodes' => 'script']);

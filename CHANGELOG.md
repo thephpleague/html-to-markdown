@@ -4,6 +4,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+### Fixed
+
+- Fixed text such as `1. foo` after a line break in a list item or blockquote becoming a list, such as in `<ul><li>Steps:<br>1. foo</li></ul>`. The same goes for `- foo` and `+ foo` in a blockquote.
+
 ## [5.2.9] - 2026-12-29
 
 ### Security

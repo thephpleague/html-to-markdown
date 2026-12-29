@@ -56,10 +56,12 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
         }
 
         // The space can be in the next text where emphasis was merged or unwrapped
-        $next = $element->getNextSibling();
-        if (\preg_match($next !== null && $next->isText() ? '~^[-+](?: |\z)~' : '~^[-+] ~', $markdown) === 1 && $this->isAfterBreakInListItem($element)) {
+        $next    = $element->getNextSibling();
+        $pattern = '~^(?:\d++(?=[.)])|(?=[-+]))(?=.(?: ' . ($next !== null && $next->isText() ? '|\z' : '') . '))~';
+        if (\preg_match($pattern, $markdown) === 1 && $this->isAfterBreakInItemOrQuote($element)) {
             // Any `*` is already escaped
-            $markdown = '\\' . $markdown;
+            $markdown = \preg_replace($pattern, '$0\\\\', $markdown);
+            \assert(\is_string($markdown));
         }
 
         if (\preg_match('~^\s++\z~u', $markdown) === 1) {
@@ -257,16 +259,20 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
     }
 
     /**
-     * Whether the text starts a line of a list item other than its first, with no other block in between
+     * Whether the text starts a line of a list item or blockquote other than its first, with no other block in between
      */
-    private function isAfterBreakInListItem(ElementInterface $element): bool
+    private function isAfterBreakInItemOrQuote(ElementInterface $element): bool
     {
         $parent = $element->getParent();
         while ($parent !== null && ! RawHtml::isBlockTag($parent->getTagName())) {
             $parent = $parent->getParent();
         }
 
-        return $parent !== null && $parent->getTagName() === 'li' && PrecedingMarkdown::endsInNewline($element, ['li' => true]);
+        if ($parent === null || ! \in_array($parent->getTagName(), ['blockquote', 'li'], true)) {
+            return false;
+        }
+
+        return PrecedingMarkdown::endsInNewline($element, [$parent->getTagName() => true]);
     }
 
     private function isOwnLineAfterBreak(ElementInterface $element): bool
