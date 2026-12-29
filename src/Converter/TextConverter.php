@@ -56,15 +56,6 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
             \assert(\is_string($markdown));
         }
 
-        // The space can be in the next text where emphasis was merged or unwrapped
-        $next    = $element->getNextSibling();
-        $pattern = '~^ ?+(?:\d{1,9}+(?=[.)])|(?=[-+]))(?=.(?: ' . ($next !== null && $next->isText() ? '|\z' : '') . '))~';
-        if (\preg_match($pattern, $markdown) === 1 && $this->isAfterBreakInItemOrQuote($element)) {
-            // Any `*` is already escaped
-            $markdown = \preg_replace($pattern, '$0\\\\', $markdown);
-            \assert(\is_string($markdown));
-        }
-
         if (\preg_match('~^\s++\z~u', $markdown) === 1) {
             $next = $element->getNext();
             if (! $next || $next->isBlock() || \in_array($next->getTagName(), ['pre', 'table'], true) || $this->isIndentationInList($element, $parent)) {
@@ -73,6 +64,17 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
         }
 
         $markdown = \htmlspecialchars($markdown, ENT_NOQUOTES, 'UTF-8');
+
+        // The space can be in the next text where emphasis was merged or unwrapped
+        $next    = $element->getNextSibling();
+        $pattern = '~^ ?+(?:\d{1,9}+(?=[.)])|(?=[-+]))(?=.(?: ' . ($next !== null && $next->isText() ? '|\z' : '') . '))~';
+        if (\preg_match($pattern, $markdown, $matches) === 1 && $this->isAfterBreakInItemOrQuote($element)) {
+            // Any `*` is already escaped. A backslash would show if an HTML block before the text reaches it.
+            $offset     = \strlen($matches[0]);
+            $isAfterRaw = $this->config !== null && $this->config->getOption(RawHtml::MIGHT_NOT_BE_PARSED) === true;
+            $marker     = $isAfterRaw ? '&#' . \ord($markdown[$offset]) . ';' : '\\' . $markdown[$offset];
+            $markdown   = \substr_replace($markdown, $marker, $offset, 1);
+        }
 
         // A backslash would show where the <div> keeps its text in an HTML block, but a blank line inside of it ends
         // the block, and the <div> could be in the middle of a line, where it's parsed. Markdown takes these as text.

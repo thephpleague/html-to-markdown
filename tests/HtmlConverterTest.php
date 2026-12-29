@@ -2472,6 +2472,11 @@ EOT;
         $this->assertHtmlGivesMarkdown('<ul><li>a<br>1234567890. b</li></ul>', "- a  \n    1234567890. b");
         // The text of a kept block isn't parsed as Markdown
         $this->assertHtmlGivesMarkdown('<blockquote><div>a<br>- b<br>1. c</div></blockquote>', "> <div>a  \n> - b  \n> 1. c</div>");
+        // Nor is what comes after one, up to the next blank line
+        $this->assertHtmlGivesMarkdown('<blockquote><div>a</div>b<br>1. c<br>- d</blockquote>', "> <div>a</div>b  \n> 1&#46; c  \n> &#45; d");
+        $this->assertHtmlGivesMarkdown('<ul><li><div>a</div><br> 2) b</li></ul>', "- <div>a</div>  \n     2&#41; b");
+        $this->assertHtmlGivesMarkdown('<blockquote>a<div>b</div>c<br>1. d</blockquote>', "> a<div>b</div>c  \n> 1&#46; d");
+        $this->assertHtmlGivesMarkdown('<div>a</div><blockquote>b<br>1. c</blockquote>', "<div>a</div>\n\n> b  \n> 1\\. c");
 
         // Something which isn't output can come before the text
         $this->assertHtmlGivesMarkdown('<ul><li>a<br><!--- -->[x<br><!--- -->](y)</li></ul>', "- a  \n    \\[x  \n    \\](y)");
