@@ -101,7 +101,10 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
             || $this->hasPrecedingDelimiter($code, $delimiters)
             || ($this->hasEmphasisDelimiter($code) && $element->isDescendantOf(['b', 'em', 'i', 'strong']));
 
-        if ($isTooLong || $mightBeFence || $isDefinition || $mightEndLink || $isBlank || $mightEndEmphasis || PrecedingMarkdown::endsInEscapedBackslash($element) || PrecedingMarkdown::endsInTilde($element) || PrecedingMarkdown::endsInUrl($element, $span)) {
+        // Some parsers split the first row of a table at every `|`, even an escaped one in code
+        $mightBeSplit = \strpos($code, '|') !== false && $element->isDescendantOf('table') && PrecedingMarkdown::isInFirstRow($element);
+
+        if ($isTooLong || $mightBeSplit || $mightBeFence || $isDefinition || $mightEndLink || $isBlank || $mightEndEmphasis || PrecedingMarkdown::endsInEscapedBackslash($element) || PrecedingMarkdown::endsInTilde($element) || PrecedingMarkdown::endsInUrl($element, $span)) {
             $span = RawHtml::fromCode($code);
         }
 

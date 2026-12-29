@@ -71,6 +71,11 @@ final class RawHtml
         return \preg_match('~^(?:' . self::BLOCK_TAGS . ')$~i', $tagName) === 1;
     }
 
+    public static function isVoidTag(string $tagName): bool
+    {
+        return \in_array($tagName, ['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source'], true);
+    }
+
     /**
      * Whether some parsers don't parse any Markdown inside of the tag, even though it can be inline
      */

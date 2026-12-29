@@ -191,6 +191,21 @@ final class PrecedingMarkdown
     }
 
     /**
+     * Whether nothing has been output yet for the rows of the table which the element is in, or it's in no table at all
+     */
+    public static function isInFirstRow(ElementInterface $element): bool
+    {
+        $siblings = 0;
+        for ($node = $element; $node !== null && $node->getTagName() !== 'table'; $node = $node->getParent()) {
+            if (\in_array($node->getTagName(), ['tr', 'thead', 'tbody', 'tfoot'], true) && self::hasContent($node, $siblings)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Whether a code span output next would have its delimiter merged with a backtick, or escaped by a backslash
      */
     public static function endsInDelimiterHazard(ElementInterface $element): bool

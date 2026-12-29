@@ -11,11 +11,13 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 - Fixed code right after a backslash becoming live HTML with some Markdown parsers, or making later code so
 - Fixed code in a `<pre>` becoming live HTML when it's after another one inside of an element which has a custom converter extending `EmphasisConverter`
 - Fixed code after a blank line inside of a block which is kept as HTML, such as the second paragraph of a `<div>` or a code block in a `<details>`, becoming live HTML with some Markdown parsers, as they don't parse Markdown again until the end of the block. Code there is now kept as HTML, along with the language of code blocks. The same goes for custom elements with blocks in them, and for tags such as `<video>` and `<noscript>`.
+- Fixed most cases of code after a tag which is kept as HTML at the start of a line, such as a `<div>`, `<title>` or preserved comment, becoming live HTML with some Markdown parsers, as they only end an HTML block at a line which ends with its closing tag. There's now a blank line after such a block, with code right after it still kept as HTML, when anything else follows it, or a line break inside of another one, and a `<wbr>` before most other tags which something follows in documents with code in them. Code with a `|` in the first row of a table is now kept as HTML as well, as the same parsers split it there.
 
 ### Changed
 
 - Code inside of a kept block such as a `<div>` or `<details>` is now always output as HTML, including code blocks which used to be fenced
 - Links with paragraphs, headings, lists or other blocks in their text are now output so that they stay links: blank lines are replaced by a line break, and those before anything which could start a block by a `<br>`. Headings in them are always output with a `#`.
+- Markdown after a kept block such as a `<div>` or `<details>`, and outside of any other, is now parsed as such, thanks to the blank line in between
 
 ### Fixed
 

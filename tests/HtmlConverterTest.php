@@ -807,10 +807,12 @@ class HtmlConverterTest extends TestCase
         yield 'atx heading in a div' => ['<div><h3>%</h3></div>', "<div>### %\n\n</div>"];
         yield 'div in a list item' => ['<ul><li><div>%</div></li></ul>', '- <div>%</div>'];
         yield 'div in a blockquote' => ['<blockquote><div>%</div></blockquote>', '> <div>%</div>'];
-        yield 'after a div' => ['<div>a</div>%', '<div>a</div>%'];
-        yield 'paragraph after a div' => ['<div>a</div><p>%</p>', '<div>a</div>%'];
+        yield 'after a div' => ['<div>a</div>%', "<div>a</div>\n\n%"];
+        yield 'paragraph after a div' => ['<div>a</div><p>%</p>', "<div>a</div>\n\n%"];
+        yield 'after a comment' => ['<!-- c -->%', "<!-- c -->\n\n%", ['preserve_comments' => true]];
+        yield 'after a div in a div' => ['<div><div>a</div>%</div>', '<div><div>a</div>%</div>'];
         yield 'inline tag alone on its line' => ['<span><br>%</span>', "<span>  \n%</span>"];
-        yield 'after a comment' => ['<!-- c -->%', '<!-- c -->%', ['preserve_comments' => true]];
+        yield 'after text and a comment on a new line' => ['<p>a<br><!-- c -->%</p>', "a  \n<!-- c -->%", ['preserve_comments' => true]];
         yield 'past the nesting limit' => [\str_repeat('<blockquote>', 33) . '<div>%</div>' . \str_repeat('</blockquote>', 33), \str_repeat('> ', 32) . '<div>%</div>'];
         yield 'table without a converter' => ['<table><tr><td>%</td></tr></table>', '<table><tr><td>%</td></tr></table>'];
         yield 'table with a converter, containing a div' => ['<table><tr><td><div>%</div></td></tr></table>', "| <div>%</div> |\n|---|", [], true];
@@ -836,7 +838,7 @@ class HtmlConverterTest extends TestCase
         yield 'inline tag' => ['<p>a <span>%</span></p>', 'a <span>%</span>'];
         yield 'after a blank line in a div' => ['<div><p>a</p><p>%</p></div>', "<div>a\n\n%\n\n</div>"];
         yield 'list in a div' => ['<div><ul><li>%</li></ul></div>', "<div>\n\n- %\n\n</div>"];
-        yield 'second paragraph after a div' => ['<div>a</div><p>b</p><p>%</p>', "<div>a</div>b\n\n%"];
+        yield 'second paragraph after a div' => ['<div>a</div><p>b</p><p>%</p>', "<div>a</div>\n\nb\n\n%"];
         yield 'stripped div' => ['<div>%</div>', '%', ['strip_tags' => true]];
         yield 'table with a converter' => ['<table><tr><td>%</td></tr></table>', "| % |\n|---|", [], true];
     }
@@ -948,7 +950,7 @@ class HtmlConverterTest extends TestCase
         $this->assertSame('<div><pre>&#60;b&#62;</pre></div>', $converter->convert('<div><figure><pre><code>&lt;b&gt;</code></pre></figure></div>'));
 
         // Raw HTML inside of it can be what continues
-        $this->assertSame("q\n\n<div>x</div>y<code>&#60;b&#62;</code>", $converter->convert('<figure><p>q</p><div>x</div><p>y</p></figure><code>&lt;b&gt;</code>'));
+        $this->assertSame("q\n\n<div>x</div>\n\ny`<b>`", $converter->convert('<figure><p>q</p><div>x</div><p>y</p></figure><code>&lt;b&gt;</code>'));
 
         // Unless a blank line is left in them
         $this->assertSame("<div>a\n\nb<https://example.com/></div>", $converter->convert('<div><figure><p>a</p><p>b</p></figure><a href="https://example.com/">https://example.com/</a></div>'));
@@ -1257,7 +1259,7 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<table><tr><th>A</th></tr><tr><td>a | b</td></tr></table>', "| A |\n|---|\n| a \\| b |", $opt, $conv);
         $this->assertHtmlGivesMarkdown('<table><tr><th>A</th></tr><tr><td>a | b</td></tr></table>', "| A |\n|---|\n| a ][ b |", ['table_pipe_escape' => ']['], $conv);
         $this->assertHtmlGivesMarkdown('<table><tr><td><a href="|a|b">c</a></td></tr></table>', "| [c](%7Ca%7Cb) |\n|---|", ['table_pipe_escape' => ' '], $conv);
-        $this->assertHtmlGivesMarkdown('<table><tr><td><code>a`|`&lt;b&gt;</code></td></tr></table>', "| ``a` `<b>`` |\n|---|", ['table_pipe_escape' => ''], $conv);
+        $this->assertHtmlGivesMarkdown('<table><tr><td><code>a`|`&lt;b&gt;</code></td></tr></table>', "| <code>a&#96;&#124;&#96;&#60;b&#62;</code> |\n|---|", ['table_pipe_escape' => ''], $conv);
         $this->assertHtmlGivesMarkdown('<table><tr><th>A</th></tr><tr><td><a href="https://example.com/a|b">https://example.com/a|b</a></td></tr></table>', "| A |\n|---|\n| [https://example.com/a&#124;b](https://example.com/a%7Cb) |", ['table_pipe_escape' => '&#124;'], $conv);
         $this->assertHtmlGivesMarkdown('<table><caption>Cap</caption><tr><th>A</th></tr></table>', "Cap\n\n| A |\n|---|", ['table_caption_side' => 'top'], $conv);
         $this->assertHtmlGivesMarkdown('<table><caption>Cap</caption><tr><th>A</th></tr></table>', "| A |\n|---|\n\nCap", ['table_caption_side' => 'bottom'], $conv);
@@ -1507,23 +1509,23 @@ EOT;
         $this->assertHtmlGivesMarkdown('<div><code>' . $script . '</code></div>', '<div>' . $encoded . '</div>');
         $this->assertHtmlGivesMarkdown('<div><p>Use <code>foo()</code> here</p></div>', "<div>Use <code>foo&#40;&#41;</code> here\n\n</div>");
         $this->assertHtmlGivesMarkdown('<table><tr><td><code>' . $script . '</code></td></tr></table>', '<table><tr><td>' . $encoded . '</td></tr></table>');
-        $this->assertHtmlGivesMarkdown('<address>x</address><code>' . $script . '</code>', '<address>x</address>' . $encoded);
+        $this->assertHtmlGivesMarkdown('<address>x</address><code>' . $script . '</code>', "<address>x</address>\n\n" . $encoded);
         $this->assertHtmlGivesMarkdown('<a id="x"><br><code>' . $script . '</code></a>', "<a id=\"x\">  \n" . $encoded . '</a>', ['strip_tags' => true]);
-        $this->assertHtmlGivesMarkdown('<!-- ` --><p><code>' . $script . '</code></p>', '<!-- &#96; -->' . $encoded, ['preserve_comments' => true]);
+        $this->assertHtmlGivesMarkdown('<!-- ` --><p><code>' . $script . '</code></p>', "<!-- &#96; -->\n\n" . $encoded, ['preserve_comments' => true]);
 
-        $this->assertHtmlGivesMarkdown('<body class="home"><p>Use <code>' . $script . '</code></p></body>', '<body class="home">Use ' . $encoded);
-        $this->assertHtmlGivesMarkdown('<html lang="en"><body><p>Use <code>' . $script . '</code></p></body></html>', '<html lang="en"><body>Use ' . $encoded);
+        $this->assertHtmlGivesMarkdown('<body class="home"><p>Use <code>' . $script . '</code></p></body>', '<wbr><body class="home">Use ' . $encoded);
+        $this->assertHtmlGivesMarkdown('<html lang="en"><body><p>Use <code>' . $script . '</code></p></body></html>', '<wbr><html lang="en"><body>Use ' . $encoded);
         // <source> isn't used here since only libxml 2.14+ knows it's a void element
         $this->assertHtmlGivesMarkdown('<p>a</p><p><param name="x"><code>' . $script . '</code></p>', "a\n\n<param name=\"x\"></param>" . $encoded);
         $this->assertHtmlGivesMarkdown('<p>a</p><section><code>' . $script . '</code></section>', "a\n\n<section>" . $encoded . '</section>');
 
         // These blocks aren't ended by a blank line
-        $this->assertHtmlGivesMarkdown("<p>a</p><style>b{}\n\nc{}</style><code>" . $script . '</code>', "a\n\n<style>b{}\n\nc{}</style>" . $encoded);
-        $this->assertHtmlGivesMarkdown("<!-- a\n\nb --><p><code>" . $script . '</code></p>', '<!-- a b -->' . $encoded, ['preserve_comments' => true]);
+        $this->assertHtmlGivesMarkdown("<p>a</p><style>b{}\n\nc{}</style><code>" . $script . '</code>', "a\n\n<style>b{}\n\nc{}</style>\n\n" . $encoded);
+        $this->assertHtmlGivesMarkdown("<!-- a\n\nb --><p><code>" . $script . '</code></p>', "<!-- a b -->\n\n" . $encoded, ['preserve_comments' => true]);
 
         // Some parsers don't parse Markdown again after a blank line
         $this->assertHtmlGivesMarkdown('<div><p>a</p><p>Use <code>foo()</code></p></div>', "<div>a\n\nUse <code>foo&#40;&#41;</code>\n\n</div>");
-        $this->assertHtmlGivesMarkdown('<div><p>a</p><div>Use <code>foo()</code></div></div>', "<div>a\n\n<div>Use <code>foo&#40;&#41;</code></div></div>");
+        $this->assertHtmlGivesMarkdown('<div><p>a</p><div>Use <code>foo()</code></div></div>', "<div>a\n\n<div>Use <code>foo&#40;&#41;</code></div>\n</div>");
 
         // Markdown is still parsed here
         $this->assertHtmlGivesMarkdown('<div><code>' . $script . '</code></div>', '`<script>alert(1)</script>`', ['strip_tags' => true]);
@@ -1551,7 +1553,7 @@ EOT;
         yield 'custom element with blocks in it' => ['<x-y><p>a</p><p><code>&lt;b&gt;</code></p></x-y>', "<x-y>a\n\n<code>&#60;b&#62;</code>\n\n</x-y>"];
         yield 'code block in an inline tag' => ['<ins><pre>&lt;b&gt;</pre></ins>', "<ins>\n\n<pre>&#60;b&#62;</pre>\n\n</ins>"];
         yield 'inline tag which hides Markdown' => ['<p>a <video><code>&lt;b&gt;</code></video></p>', 'a <video><code>&#60;b&#62;</code></video>'];
-        yield 'after the block' => ['<div><p>a</p></div><p>b</p><p><code>&lt;c&gt;</code></p>', "<div>a\n\n</div>b\n\n`<c>`"];
+        yield 'after the block' => ['<div><p>a</p></div><p>b</p><p><code>&lt;c&gt;</code></p>', "<div>a\n\n</div>\n\nb\n\n`<c>`"];
     }
 
     public function testTextInsideOfDivWhenOptionsChangeBetweenConversions(): void
@@ -2257,7 +2259,7 @@ EOT;
         yield 'code after an empty heading' => ['<p><code>c</code><a><h3></h3><code>a`b`&lt;b&gt;</code></a></p>', '`c` ``a`b`<b>``'];
         yield 'code after a line break' => ['<p><code>c</code><a name="x"><br><code>a`b`&lt;b&gt;</code></a></p>', '`c` ``a`b`<b>``', ['hard_break' => true]];
         yield 'code after an empty destination' => ['<p><code>c</code><a href=""><br><code>d</code></a></p>', '`c` `d`', ['hard_break' => true]];
-        yield 'comment after code' => ['<p><code>c</code><a><br><!--d--></a></p>', '`c`<!--d-->', ['hard_break' => true, 'preserve_comments' => true]];
+        yield 'comment after code' => ['<p><code>c</code><a><br><!--d--></a></p>', '`c`<wbr><!--d-->', ['hard_break' => true, 'preserve_comments' => true]];
         yield 'code already kept apart' => ['<p><code>c</code><a><code>d</code></a></p>', '`c` `d`'];
         yield 'code after a line break with a removed list marker after it' => ['<ul><li>a<br><i>- x</i><a><br><code>&lt;b&gt;</code></a></li></ul>', "- a\n    `<b>`", ['hard_break' => true, 'remove_nodes' => 'i']];
         yield 'backslash after a line break with a removed list marker after it' => ['<ul><li>a<br><i>- x</i><a><br>\\<code>&lt;b&gt;</code></a></li></ul>', "- a\n    \\\\<code>&#60;b&#62;</code>", ['hard_break' => true, 'remove_nodes' => 'i']];
@@ -2375,7 +2377,7 @@ EOT;
         $this->assertHtmlGivesMarkdown('<a href="u">x</a><blockquote><pre>' . $script . '</pre></blockquote>', "[x](u)\n\n> " . $fenced, ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<address>x</address><ul><li><code>' . $script . '</code></li></ul>', "<address>x</address>\n\n- `<script>alert(1)</script>`");
         $this->assertHtmlGivesMarkdown('<div><ul><li><h2></h2><h2></h2><code>' . $script . '</code></li></ul></div>', "<div>\n\n- <code>&#60;script&#62;alert&#40;1&#41;&#60;&#47;script&#62;</code>\n\n</div>");
-        $this->assertHtmlGivesMarkdown('<ul><li><address>x</address><ul><li><code>a</code></li></ul></li></ul>', "- <address>x</address>\n    \n    \n    - `a`");
+        $this->assertHtmlGivesMarkdown('<ul><li><address>x</address><ul><li><code>a</code></li></ul></li></ul>', "- <address>x</address>\n    \n    - `a`");
 
         $this->assertHtmlGivesMarkdown('<ul><li>a<br><pre>b</pre></li></ul>', "- a  \n    \n    ```\n    b\n    ```");
         $this->assertHtmlGivesMarkdown(
@@ -2522,8 +2524,8 @@ EOT;
         $this->assertHtmlGivesMarkdown('<ul><li>a<br>1234567890. b</li></ul>', "- a  \n    1234567890. b");
         // The text of a kept block isn't parsed as Markdown
         $this->assertHtmlGivesMarkdown('<blockquote><div>a<br>- b<br>1. c</div></blockquote>', "> <div>a  \n> - b  \n> 1. c</div>");
-        // Nor is what comes after one, up to the next blank line
-        $this->assertHtmlGivesMarkdown('<blockquote><div>a</div>b<br>1. c<br>- d</blockquote>', "> <div>a</div>b  \n> 1&#46; c  \n> &#45; d");
+        // What comes after one is, as there's a blank line in between when it's at the start of a line
+        $this->assertHtmlGivesMarkdown('<blockquote><div>a</div>b<br>1. c<br>- d</blockquote>', "> <div>a</div>\n> \n> b  \n> 1\\. c  \n> \\- d");
         $this->assertHtmlGivesMarkdown('<ul><li><div>a</div><br> 2) b</li></ul>', "- <div>a</div>  \n     2&#41; b");
         $this->assertHtmlGivesMarkdown('<blockquote>a<div>b</div>c<br>1. d</blockquote>', "> a<div>b</div>c  \n> 1&#46; d");
         $this->assertHtmlGivesMarkdown('<div>a</div><blockquote>b<br>1. c</blockquote>', "<div>a</div>\n\n> b  \n> 1\\. c");
@@ -2541,7 +2543,7 @@ EOT;
 
         $environment = new Environment();
         $environment->addConverter(new HeaderConverter());
-        $this->assertSame("### a\n\n<p>&lt;b&gt; &#91;x&#93;(y)</p><p><code>&#60;c&#124;d&#62;</code></p><pre>&#60;e&#62;&#10;&#60;f&#62;</pre>", (new HtmlConverter($environment))->convert($html));
+        $this->assertSame("### a\n\n<p>&lt;b&gt; &#91;x&#93;(y)</p>\n\n<p><code>&#60;c&#124;d&#62;</code></p>\n\n<pre>&#60;e&#62;&#10;&#60;f&#62;</pre>", (new HtmlConverter($environment))->convert($html));
 
         $environment = new Environment(['strip_tags' => true]);
         $environment->addConverter(new HeaderConverter());
@@ -2621,7 +2623,7 @@ EOT;
             return (new HtmlConverter($environment))->convert($html);
         };
 
-        $this->assertSame("<p>a_b</p>\n\n### c\n\n\n\n<p>d</p>", $convert("<p>a_b</p>\n\n<h3>c</h3>\n\n<p>d</p>", [new HeaderConverter()]));
+        $this->assertSame("<p>a_b</p>\n\n\n\n### c\n\n\n\n<p>d</p>", $convert("<p>a_b</p>\n\n<h3>c</h3>\n\n<p>d</p>", [new HeaderConverter()]));
         $this->assertSame("<section>\n\na_b\n\nc</section>", $convert("<section>\n\na_b\n\nc</section>", [new HeaderConverter()]));
         $this->assertSame('<pre class="a b" id="c"><code class="language-e">d<b></code></pre>', \html_entity_decode($convert('<pre class="a b" id="c"><code class="language-e"><i>d</i>&lt;b&gt;</code></pre>', [new HeaderConverter()])));
         $this->assertSame('<code>a&#60;b&#62;</code>', $convert('<code>a<code>&lt;b&gt;</code></code>', [new HeaderConverter()]));
@@ -2951,12 +2953,12 @@ EOT;
     {
         $this->assertHtmlGivesMarkdown('<p>Test</p><!-- more -->', "Test\n\n<!-- more -->", ['preserve_comments' => ['more']]);
         $this->assertHtmlGivesMarkdown('<p>Test</p><!-- Test comment --><!-- more -->', "Test\n\n<!-- more -->", ['preserve_comments' => ['more']]);
-        $this->assertHtmlGivesMarkdown('<!-- Test comment --><p>Test</p><!-- Test comment -->', "<!-- Test comment -->Test\n\n<!-- Test comment -->", ['preserve_comments' => true]);
+        $this->assertHtmlGivesMarkdown('<!-- Test comment --><p>Test</p><!-- Test comment -->', "<!-- Test comment -->\n\nTest\n\n<!-- Test comment -->", ['preserve_comments' => true]);
     }
 
     public function testCommentMatchingEncodingHintIsPreserved(): void
     {
-        $this->assertHtmlGivesMarkdown('<!--?xml encoding="UTF-8"--><p>café</p>', '<!--?xml encoding="UTF-8"-->café', ['preserve_comments' => true]);
+        $this->assertHtmlGivesMarkdown('<!--?xml encoding="UTF-8"--><p>café</p>', "<!--?xml encoding=\"UTF-8\"-->\n\ncafé", ['preserve_comments' => true]);
     }
 
     public function testCommentsWhichBrowsersWouldEndEarlyAreNotPreserved(): void
@@ -2988,7 +2990,7 @@ EOT;
 
     public function testPreserveCommentOrder(): void
     {
-        $this->assertHtmlGivesMarkdown('<!-- 1 --><!-- 2 --><p>Test</p><!-- 3 -->', "<!-- 1 --><!-- 2 -->Test\n\n<!-- 3 -->", ['preserve_comments' => true]);
+        $this->assertHtmlGivesMarkdown('<!-- 1 --><!-- 2 --><p>Test</p><!-- 3 -->', "<!-- 1 -->\n\n<!-- 2 -->\n\nTest\n\n<!-- 3 -->", ['preserve_comments' => true]);
     }
 
     /**
@@ -3010,21 +3012,21 @@ EOT;
         yield 'email address after a line break in the code' => ["<p><label>x<code>a\n@b.cc &lt;b&gt;</code></label></p>", '<label>x<code>a&#64;b&#46;cc &#60;b&#62;</code></label>'];
         yield 'inside of it' => ['<p><label>CODE</label></p>', '<label>CODE</label>'];
         yield 'custom element' => ['<p><x-y>CODE</x-y></p>', '<x-y>CODE</x-y>'];
-        yield 'after it' => ['<p><label>a</label> b CODE</p>', '<label>a</label> b CODE'];
-        yield 'on a later line' => ['<p><label>a</label><br>b<br>CODE</p>', "<label>a</label>  \nb  \nCODE"];
-        yield 'after a line break' => ['<p>a<br><label>b</label>CODE</p>', "a  \n<label>b</label>CODE"];
+        yield 'after it' => ['<p><label>a</label> b CODE</p>', '<wbr><label>a</label> b CODE'];
+        yield 'on a later line' => ['<p><label>a</label><br>b<br>CODE</p>', "<wbr><label>a</label>  \nb  \nCODE"];
+        yield 'after a line break' => ['<p>a<br><label>b</label>CODE</p>', "a  \n<wbr><label>b</label>CODE"];
         yield 'after whitespace' => ['<p>a<br> <label>CODE</label></p>', "a  \n <label>CODE</label>"];
         yield 'after an empty tag' => ['<p><b></b><label>CODE</label></p>', '<label>CODE</label>'];
-        yield 'inside of emphasis after a line break' => ['<p>a <b>b<br><label>CODE</label></b></p>', "a **b  \n<label>CODE</label>**"];
+        yield 'inside of emphasis after a line break' => ['<p>a <b>b<br><label>CODE</label></b></p>', "a **b  \n<wbr><label>CODE</label>**"];
         yield 'nested tags' => ['<p><label><span><b>CODE</b></span></label></p>', '<label><span>**CODE**</span></label>'];
         yield 'link' => ['<p><label><a href="u">CODE</a></label></p>', '<label>[CODE](u)</label>'];
         yield 'autolink' => ['<p><label>a</label> <a href="https://a.b">https://a.b</a></p>', '<label>a</label> [https://a.b](https://a.b)'];
-        yield 'top level' => ['<label>a</label> CODE', '<label>a</label> CODE'];
+        yield 'top level' => ['<label>a</label> CODE', '<wbr><label>a</label> CODE'];
         yield 'heading with an underline' => ['<h1><label>CODE</label></h1>', "<label>CODE</label>\n" . \str_repeat('=', 39)];
         yield 'list item' => ['<ul><li><input>CODE</li></ul>', '- <input></input>CODE'];
-        yield 'nested list' => ['<ul><li><label>a</label><ul><li>b</li><li>CODE</li></ul></li></ul>', "- <label>a</label>\n    - b\n    - CODE"];
-        yield 'paragraph in a nested list' => ['<ul><li><label>a</label><ul><li><p>CODE</p></li></ul></li></ul>', "- <label>a</label>\n    - CODE"];
-        yield 'code block in a nested list' => ['<ul><li><label>a</label><ul><li><pre>&lt;b&gt;</pre></li></ul></li></ul>', "- <label>a</label>\n    - <pre>&#60;b&#62;</pre>"];
+        yield 'nested list' => ['<ul><li><label>a</label><ul><li>b</li><li>CODE</li></ul></li></ul>', "- <wbr><label>a</label>\n    - b\n    - CODE"];
+        yield 'paragraph in a nested list' => ['<ul><li><label>a</label><ul><li><p>CODE</p></li></ul></li></ul>', "- <wbr><label>a</label>\n    - CODE"];
+        yield 'code block in a nested list' => ['<ul><li><label>a</label><ul><li><pre>&lt;b&gt;</pre></li></ul></li></ul>', "- <wbr><label>a</label>\n    - <pre>&#60;b&#62;</pre>"];
         yield 'list at the start of an item' => ['<ul><li>a</li><li><ul><li><label>b</label></li><li>CODE</li></ul></li></ul>', "- a\n-   - <label>b</label>\n    - CODE"];
         yield 'after an empty item' => ['<ul><li></li><li><label>b</label></li><li>CODE</li></ul>', "- \n- <label>b</label>\n- CODE"];
         yield 'blockquote' => ['<blockquote><label>CODE</label></blockquote>', '> <label>CODE</label>'];
@@ -3041,8 +3043,8 @@ EOT;
         yield 'heading without an underline' => ['<h3><label><code>&lt;b&gt;</code></label></h3>', '### <label>`<b>`</label>'];
         yield 'next paragraph' => ['<p><label>a</label></p><p><code>&lt;b&gt;</code></p>', "<label>a</label>\n\n`<b>`"];
         yield 'next list item' => ['<ul><li><label>a</label></li><li><code>&lt;b&gt;</code></li></ul>', "- <label>a</label>\n- `<b>`"];
-        yield 'code block after it' => ['<label>a</label><pre>&lt;b&gt;</pre>', "<label>a</label>\n\n```\n<b>\n```"];
-        yield 'code block after a paragraph in an item' => ['<ul><li><label>a</label><pre>&lt;b&gt;</pre></li></ul>', "- <label>a</label>\n    \n    ```\n    <b>\n    ```"];
+        yield 'code block after it' => ['<label>a</label><pre>&lt;b&gt;</pre>', "<wbr><label>a</label>\n\n```\n<b>\n```"];
+        yield 'code block after a paragraph in an item' => ['<ul><li><label>a</label><pre>&lt;b&gt;</pre></li></ul>', "- <wbr><label>a</label>\n    \n    ```\n    <b>\n    ```"];
     }
 
     public function testCodeAfterALinkWithBlocksInItsTextIsNotTakenForItsDestination(): void
@@ -3118,6 +3120,58 @@ EOT;
         $this->assertSame('world', (new TextConverter())->convert($text));
     }
 
+    /**
+     * @dataProvider provideContentAfterKeptBlocks
+     *
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('provideContentAfterKeptBlocks')]
+    public function testKeptBlocksEndBeforeWhatFollows(string $html, string $expected, array $options = [], bool $hasTableConverter = false): void
+    {
+        $this->assertHtmlGivesMarkdown($html, $expected, $options, $hasTableConverter ? [new TableConverter()] : []);
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: string, 2?: array<string, mixed>, 3?: bool}>
+     */
+    public static function provideContentAfterKeptBlocks(): iterable
+    {
+        yield 'text' => ['<div>a</div>b <b>c</b>', "<div>a</div>\n\nb **c**"];
+        yield 'paragraphs' => ['<div>a</div><p>b</p><p><code>&lt;c&gt;</code></p>', "<div>a</div>\n\nb\n\n`<c>`"];
+        yield 'heading' => ['<div>a</div><h3>b</h3>', "<div>a</div>\n\n### b"];
+        yield 'list item' => ['<ul><li><div>a</div>b</li><li><div>c</div></li></ul>', "- <div>a</div>\n    \n    b\n- <div>c</div>"];
+        yield 'blockquote' => ['<blockquote><div>a</div>b</blockquote>', "> <div>a</div>\n> \n> b"];
+        yield 'nested blocks' => ['<div><div>a</div><div>b</div></div>c', "<div><div>a</div><div>b</div></div>\n\nc"];
+        yield 'nested block on a new line' => ['<div>a<br><div>b</div>c</div>d', "<div>a  \n<div>b</div>\nc</div>\n\nd"];
+        yield 'heading with an underline' => ['<h1><div>a</div>b</h1>', "<div>a</div>\nb\n=============="];
+        yield 'comment' => ['<!-- a --><p>b</p>', "<!-- a -->\n\nb", ['preserve_comments' => true]];
+        yield 'comment after a line break' => ['<p>a<br><!-- b -->c <code>&lt;d&gt;</code></p>', "a  \n<wbr><!-- b -->c `<d>`", ['preserve_comments' => true]];
+        yield 'comment at the end of a stripped tag' => ['<html><head><!-- a --></head><body>b</body></html>', "<!-- a -->\n\nb", ['preserve_comments' => true, 'strip_tags' => true]];
+        yield 'code block kept as HTML in a heading' => ['<h1><pre>a</pre>b</h1><p><code>&lt;c&gt;</code></p>', "<pre>a</pre>\nb\n==============\n\n`<c>`"];
+        yield 'comment before a line break' => ['<!-- a --><br><pre>&lt;b&gt;</pre>', "<!-- a -->\n\n  \n\n```\n<b>\n```", ['preserve_comments' => true]];
+        yield 'paragraphs in an unknown tag' => ['<x-y><p>a</p><p><code>&lt;b&gt;</code></p></x-y>', "<x-y>a\n\n<code>&#60;b&#62;</code>\n\n</x-y>"];
+        yield 'code after an unknown tag with a block in it' => ['<x-y><p>a</p></x-y><p>1. <code>&lt;b&gt;</code></p><p><code>&lt;c&gt;</code></p>', "<x-y>a\n\n</x-y>\n\n1\\. <code>&#60;b&#62;</code>\n\n`<c>`"];
+        yield 'code after a block when an earlier one stays open' => ['<p><b>x<br><div>a</div></b></p><div>b</div><code>&lt;c&gt;</code>', "**x  \n<div>a</div>**\n\n<div>b</div>\n\n<code>&#60;c&#62;</code>"];
+        yield 'code in a paragraph after a block' => ['<div>a</div><p>b <code>&lt;c&gt;</code></p><p><code>&lt;d&gt;</code></p>', "<div>a</div>\n\nb <code>&#60;c&#62;</code>\n\n`<d>`"];
+        yield 'code blocks in a stripped tag in bold text' => ['<b><div><pre>a</pre><pre>b</pre></div></b><pre>c</pre>', "**<pre>a</pre><pre>b</pre>** \n\n```\nc\n```", ['strip_tags' => true]];
+        yield 'code blocks in a list in bold text' => ['<b><ul><li><pre>a</pre><pre>b</pre></li></ul></b><pre>c</pre>', "**- <pre>a</pre><pre>b</pre>** \n\n```\nc\n```"];
+        yield 'code after a block and a removed list' => ['<div>a</div><ul><li>b</li></ul><code>&lt;c&gt;</code>', "<div>a</div>\n\n<code>&#60;c&#62;</code>", ['remove_nodes' => 'ul']];
+        yield 'code after a block and a removed table' => ['<div>a</div><table><tr><td>b</td></tr></table>c <code>&lt;d&gt;</code>', "<div>a</div>\n\nc <code>&#60;d&#62;</code>", ['remove_nodes' => 'table'], true];
+        yield 'code in a list after a block' => ['<div>a</div><ul><li><code>&lt;b&gt;</code></li></ul>', "<div>a</div>\n\n- `<b>`"];
+        yield 'table inside of a block' => ['<div><h2>a</h2><table><tr><td>b</td></tr></table><p>c <a href="u">d</a></p></div>', "<div>a\n-\n\n<table><tr><td>b</td></tr></table>\n\nc [d](u)\n\n</div>"];
+        yield 'whole document' => ['<html><head><title>a</title><style>b {}</style></head><body><p>c</p><p><code>&lt;d&gt;</code></p></body></html>', "<title>a</title>\n<style>b {}</style>\n</head><body>c\n\n`<d>`"];
+        yield 'whole document with attributes' => ['<html lang="en"><head><title>a</title></head><body class="b"><p>c</p><p><code>&lt;d&gt;</code></p></body></html>', "<wbr><html lang=\"en\"><head>\n<title>a</title>\n</head><body class=\"b\">c\n\n`<d>`"];
+        yield 'header row with a pipe in code' => ['<table><tr><th><code>a|&lt;b&gt;</code></th></tr><tr><td><code>c|&lt;d&gt;</code></td></tr></table>', "| <code>a&#124;&#60;b&#62;</code> |\n|---|\n| `c\\|<d>` |", [], true];
+
+        // Nothing has to be added where the line ends anyway, or where nothing could be started
+        yield 'line break' => ['<div>a</div><br>b', "<div>a</div>  \nb"];
+        yield 'nothing' => ['<p>a</p><div>b</div>', "a\n\n<div>b</div>"];
+        yield 'unknown tag without any code' => ['<p><label>a</label> b</p>', '<label>a</label> b'];
+        yield 'emphasis' => ['<b><div>a</div>b</b>', '**<div>a</div>b**'];
+        yield 'link' => ['<a href="u"><div>a</div>b</a>', '[<div>a</div>b](u)'];
+        yield 'heading without an underline' => ['<h3><div>a</div>b</h3>', '### <div>a</div>b'];
+    }
+
     public function testDeleteBlankP(): void
     {
         $this->assertHtmlGivesMarkdown('<p></p>', '');
@@ -3126,7 +3180,7 @@ EOT;
 
     public function testDivs(): void
     {
-        $this->assertHtmlGivesMarkdown('<div>Hello</div><div>World</div>', '<div>Hello</div><div>World</div>');
+        $this->assertHtmlGivesMarkdown('<div>Hello</div><div>World</div>', "<div>Hello</div>\n\n<div>World</div>");
         $this->assertHtmlGivesMarkdown('<div>Hello</div><div>World</div>', "Hello\n\nWorld", ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown("<div>Hello</div>\n<div>World</div>", "Hello\n\nWorld", ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<p>Paragraph</p><div>Hello</div><div>World</div>', "Paragraph\n\nHello\n\nWorld", ['strip_tags' => true]);
@@ -3332,11 +3386,11 @@ EOT;
         $this->assertHtmlGivesMarkdown('<html><body><p>a</p></body></html><!-- b --><p>c</p>', "a\n\nc");
         $this->assertHtmlGivesMarkdown('<p>a</p></body><p>b</p>', "a\n\nb");
         $this->assertHtmlGivesMarkdown('<p>a</p></body><p>b</p><body><pre>&lt;img&gt;</pre>', "a\n\nb\n\n```\n<img>\n```");
-        $this->assertHtmlGivesMarkdown('<p>a</p></body><div><p>b</p><body><pre>&lt;img&gt;</pre></div>', "a\n\n<div>b\n\n<body>\n\n<pre>&#60;img&#62;</pre>\n\n</body></div>");
-        $this->assertHtmlGivesMarkdown('<p>a</p></body><div><p>b</p><body><code>&lt;b&gt;</code></div>', "a\n\n<div>b\n\n<body><code>&#60;b&#62;</code></body></div>");
+        $this->assertHtmlGivesMarkdown('<p>a</p></body><div><p>b</p><body><pre>&lt;img&gt;</pre></div>', "a\n\n<div>b\n\n<wbr><body>\n\n<pre>&#60;img&#62;</pre>\n\n</body></div>");
+        $this->assertHtmlGivesMarkdown('<p>a</p></body><div><p>b</p><body><code>&lt;b&gt;</code></div>', "a\n\n<div>b\n\n<wbr><body><code>&#60;b&#62;</code></body></div>");
         $this->assertHtmlGivesMarkdown('<title>a</title></head></html><p>b</p>', "a\n\nb", ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<!-- c --><title>a</title>', '<title>a</title>');
-        $this->assertHtmlGivesMarkdown('<!-- c --><title>a</title>', '<!-- c --><title>a</title>', ['preserve_comments' => true]);
+        $this->assertHtmlGivesMarkdown('<!-- c --><title>a</title>', "<!-- c -->\n\n<title>a</title>", ['preserve_comments' => true]);
     }
 
     public function testCodeInBodyAfterOtherContent(): void
@@ -3352,10 +3406,10 @@ EOT;
 
         // Newer versions of libxml parse the contents of <noframes> as text
         if (\LIBXML_VERSION < 21400) {
-            $this->assertHtmlGivesMarkdown($noFrames . 'b<body><pre>&lt;img&gt;</pre>', "</head>b\n\n<body>\n\n```\n<img>\n```");
+            $this->assertHtmlGivesMarkdown($noFrames . 'b<body><pre>&lt;img&gt;</pre>', "</head>b\n\n<wbr><body>\n\n```\n<img>\n```");
         }
 
-        $this->assertHtmlGivesMarkdown('<html><head><title>a</title></head><body><p><code>&lt;b&gt;</code></p></body></html>', '<title>a</title></head><body><code>&#60;b&#62;</code>');
+        $this->assertHtmlGivesMarkdown('<html><head><title>a</title></head><body><p><code>&lt;b&gt;</code></p></body></html>', "<title>a</title>\n</head><body><code>&#60;b&#62;</code>");
     }
 
     public function testContentsOfStrippedRawTextTags(): void
@@ -3461,21 +3515,21 @@ EOT;
         $this->assertHtmlGivesMarkdown('<ul><b>a</b><li>b<p>c</p></li><li>d<blockquote>e</blockquote></li></ul>', "**a**\n\n- b\n    \n    c\n- d\n    \n    > e");
 
         // There's already one after some of it
-        $this->assertHtmlGivesMarkdown('<ul><div>a</div><p>b</p>' . $code, "<div>a</div>b\n\n- `<b>`");
+        $this->assertHtmlGivesMarkdown('<ul><div>a</div><p>b</p>' . $code, "<div>a</div>\n\nb\n\n- `<b>`");
         $this->assertHtmlGivesMarkdown('<ul>a<ul><li>b</li></ul>' . $code, "a\n\n- b\n\n- `<b>`");
 
         // It's still found after a long run of siblings without any output
         foreach ([99, 100, 101, 102] as $count) {
             $empty = \str_repeat('<!---->', $count);
             $this->assertHtmlGivesMarkdown('<ul><li>a</li>b' . $empty . $pre, "- a\nb\n\n-   ```\n    <b>\n    ```");
-            $this->assertHtmlGivesMarkdown('<ul><div>a</div>' . $empty . $code, "<div>a</div>\n\n- `<b>`");
+            $this->assertHtmlGivesMarkdown('<ul><div>a</div>' . $empty . $code, "<div>a</div>\n\n" . ($count > 100 ? "\n\n" : '') . '- `<b>`');
         }
 
         // Nothing can be put before an item where everything has to stay on one line
         $this->assertHtmlGivesMarkdown('<p><a href="u"><ul>a<li><pre>&lt;b&gt;</pre></li></ul></a></p>', '[a- <pre>&#60;b&#62;</pre>](u)');
 
         // A comment only affects what's on the same line
-        $this->assertHtmlGivesMarkdown('<ul><li>a</li><!--b--><li><pre>&lt;b&gt;</pre></li>' . $pre, "- a\n<!--b-->- <pre>&#60;b&#62;</pre>\n-   ```\n    <b>\n    ```", ['preserve_comments' => true]);
+        $this->assertHtmlGivesMarkdown('<ul><li>a</li><!--b--><li><pre>&lt;b&gt;</pre></li>' . $pre, "- a\n<!--b-->\n\n-   ```\n    <b>\n    ```\n-   ```\n    <b>\n    ```", ['preserve_comments' => true]);
     }
 
     public function testSpacesBeforeANestedListDoNotIndentItsMarker(): void
