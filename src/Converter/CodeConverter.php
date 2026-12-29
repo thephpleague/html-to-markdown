@@ -9,6 +9,7 @@ use League\HTMLToMarkdown\Coerce;
 use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\ElementInterface;
+use League\HTMLToMarkdown\LinkSyntax;
 use League\HTMLToMarkdown\PrecedingMarkdown;
 use League\HTMLToMarkdown\RawHtml;
 
@@ -86,8 +87,9 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
         // At the start of a paragraph, `[` from the link and this would define where links with that label go
         $isDefinition = \strpos($code, ']:') !== false && $element->isDescendantOf('a');
 
-        // Some parsers would take this for the end of the link's text
-        $mightEndLink = \strpos($code, '](') !== false && $element->isDescendantOf('a');
+        // Some parsers would take these for the end of the link's text, or not find where that is
+        $mightEndLink = (\strpos($code, '](') !== false && $element->isDescendantOf('a'))
+            || ((\strpos($code, '`') !== false || LinkSyntax::hasUnpairedBrackets($code)) && $this->isInsideLink($element));
 
         // Some parsers skip any whitespace first, and would take the closing delimiter for the code
         $isBlank = \trim($code, " \t") === '';
@@ -128,6 +130,18 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
         $delimiters = $this->config !== null ? Coerce::toString($this->config->getOption(PrecedingMarkdown::DELIMITERS) ?? '') : '';
 
         return $delimiters !== '' && \strpbrk($code, $delimiters) !== false;
+    }
+
+    private function isInsideLink(ElementInterface $element): bool
+    {
+        for ($parent = $element->getParent(); $parent !== null; $parent = $parent->getParent()) {
+            // One without a destination isn't output as a link
+            if ($parent->getTagName() === 'a' && $parent->getAttribute('href') !== '') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function isInsidePre(ElementInterface $element): bool

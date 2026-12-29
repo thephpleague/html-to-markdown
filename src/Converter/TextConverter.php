@@ -10,6 +10,7 @@ use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\ElementInterface;
 use League\HTMLToMarkdown\LineStart;
+use League\HTMLToMarkdown\LinkSyntax;
 use League\HTMLToMarkdown\NoBreakSpaces;
 use League\HTMLToMarkdown\PrecedingMarkdown;
 use League\HTMLToMarkdown\RawHtml;
@@ -143,16 +144,18 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
             return $markdown;
         }
 
-        if (\strpos($markdown, '\\[') === 0 && PrecedingMarkdown::getEndOfInlineContent($element) === '!') {
-            $markdown = '&#91;' . \substr($markdown, 2);
-        }
-
         // What comes next could start with a `(`, unless that's the end of the link
-        if (\substr($markdown, -2) === '\\]' && ($link === null || ! $isLast)) {
-            $markdown = \substr($markdown, 0, -2) . '&#93;';
+        $mightBeLink = \strpos($markdown, '\\](') !== false
+            || \strpos($markdown, '!\\[') !== false
+            || (\substr($markdown, -2) === '\\]' && ($link === null || ! $isLast))
+            || (\strpos($markdown, '\\[') === 0 && PrecedingMarkdown::getEndOfInlineContent($element) === '!');
+
+        // The same parsers find the end of the link by pairing up brackets, so either all of them are encoded or none
+        if (! $mightBeLink && ($link === null || ! LinkSyntax::hasUnpairedBrackets($markdown))) {
+            return $markdown;
         }
 
-        return \str_replace(['!\\[', '\\]('], ['!&#91;', '&#93;('], $markdown);
+        return \str_replace(['\\[', '\\]'], ['&#91;', '&#93;'], $markdown);
     }
 
     private function needsWordSeparator(ElementInterface $element): bool

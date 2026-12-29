@@ -1721,7 +1721,7 @@ EOT;
     public function testCodeInALinkIsNotALinkDefinition(): void
     {
         $this->assertHtmlGivesMarkdown('<a href="u"><code>]: b</code></a>', '[<code>&#93;&#58; b</code>](u)');
-        $this->assertHtmlGivesMarkdown('<a href="u"><code>] :</code></a> <code>]: b</code>', '[`] :`](u) <code>&#93;&#58; b</code>');
+        $this->assertHtmlGivesMarkdown('<a href="u"><code>] :</code></a> <code>]: b</code>', '[<code>&#93; &#58;</code>](u) <code>&#93;&#58; b</code>');
     }
 
     public function testDeclaredEncodingsWhichBrowsersDoNotSupportAreIgnored(): void
@@ -1814,8 +1814,8 @@ EOT;
         $this->assertHtmlGivesMarkdown('<p>\\~a <code>~</code></p>', '\\\\~a <code>&#126;</code>');
         $this->assertHtmlGivesMarkdown('<p><code>a`</code> <em>b</em> <code>*&lt;b&gt;</code></p>', '`` a` `` *b* <code>&#42;&#60;b&#62;</code>');
         $this->assertHtmlGivesMarkdown('<p><em>b</em> <code>_</code></p>', '_b_ <code>&#95;</code>', ['italic_style' => '_']);
-        $this->assertHtmlGivesMarkdown('<p><a href="_a"><code>`</code></a> <code>_</code></p>', '[`` ` ``](_a) <code>&#95;</code>');
-        $this->assertHtmlGivesMarkdown('<p><a href="_a"><code>]</code></a> <code>_</code></p>', '[`]`](_a) <code>&#95;</code>');
+        $this->assertHtmlGivesMarkdown('<p><a href="_a"><code>`</code></a> <code>_</code></p>', '[<code>&#96;</code>](_a) <code>&#95;</code>');
+        $this->assertHtmlGivesMarkdown('<p><a href="_a"><code>]</code></a> <code>_</code></p>', '[<code>&#93;</code>](_a) <code>&#95;</code>');
         $this->assertHtmlGivesMarkdown('<p>~.<img src="https://a.b/c~" alt="~"><code>d</code></p>', '~.![~](https://a.b/c~)<code>d</code>');
         $this->assertHtmlGivesMarkdown('<p><a href="_a">b<br>c</a> <code>_</code></p>', "[b  \nc](_a) <code>&#95;</code>");
         $this->assertHtmlGivesMarkdown('<ol><li></li><li>~a</li><li><code>~</code></li></ol>', "1. \n2. ~a\n3. <code>&#126;</code>");
@@ -1832,21 +1832,43 @@ EOT;
     {
         $this->assertHtmlGivesMarkdown('<a href="u"><code>`](&lt;b&gt;</code></a>', '[<code>&#96;&#93;&#40;&#60;b&#62;</code>](u)');
         $this->assertHtmlGivesMarkdown('<a href="u"><code>a</code></a> <code>](</code>', '[`a`](u) `](`');
-        $this->assertHtmlGivesMarkdown('<a href="u"><code>`</code></a> <code>](</code>', '[`` ` ``](u) <code>&#93;&#40;</code>');
+        $this->assertHtmlGivesMarkdown('<a href="u"><code>`</code></a> <code>](</code>', '[<code>&#96;</code>](u) <code>&#93;&#40;</code>');
     }
 
     public function testTextInALinkIsNotAnotherLink(): void
     {
         // Some parsers ignore these backslashes
-        $this->assertHtmlGivesMarkdown('<a href="u">[a](javascript:b)</a>', '[\[a&#93;(javascript:b)](u)');
-        $this->assertHtmlGivesMarkdown('<a href="u">[a]<b></b>(javascript:b)</a>', '[\[a&#93;(javascript:b)](u)');
+        $this->assertHtmlGivesMarkdown('<a href="u">[a](javascript:b)</a>', '[&#91;a&#93;(javascript:b)](u)');
+        $this->assertHtmlGivesMarkdown('<a href="u">[a]<b></b>(javascript:b)</a>', '[&#91;a&#93;(javascript:b)](u)');
         $this->assertHtmlGivesMarkdown('<a href="u">![](<code>)&lt;b&gt;</code></a>', '[!&#91;&#93;(`)<b>`](u)');
         $this->assertHtmlGivesMarkdown('<a href="u"><u>!</u>[a</a>', '[!&#91;a](u)', ['strip_tags' => true]);
-        $this->assertHtmlGivesMarkdown('<p><a href="u"><code>`</code></a> [a](b) <a href="u"><code>`</code></a></p>', '[`` ` ``](u) \[a&#93;(b) [`` ` ``](u)');
+        $this->assertHtmlGivesMarkdown('<p><a href="u"><code>`</code></a> [a](b) <a href="u"><code>`</code></a></p>', '[<code>&#96;</code>](u) &#91;a&#93;(b) [<code>&#96;</code>](u)');
+        $this->assertHtmlGivesMarkdown('<p><a href="u">a~</a> [a](b)</p>', '[a~](u) &#91;a&#93;(b)');
         $this->assertHtmlGivesMarkdown('<p><a href="u"><i>\<a href="_a">b</a><code>_</code></i></a></p>', '[*\\\\[b](_a)<code>&#95;</code>*](u)');
 
-        $this->assertHtmlGivesMarkdown('<p><a href="u">[1]</a><a href="v">[<i>2]</i></a></p><p>[a](b)</p>', "[\\[1\\]](u)[\\[*2\\]*](v)\n\n\\[a\\](b)");
+        $this->assertHtmlGivesMarkdown('<p><a href="u">[1]</a><a href="v">[<i>2]</i></a></p><p>[a](b)</p>', "[\\[1\\]](u)[&#91;*2&#93;*](v)\n\n\\[a\\](b)");
         $this->assertHtmlGivesMarkdown('<a href="https://a.b/[c](d)">https://a.b/[c](d)</a>', '<https://a.b/%5Bc%5D(d)>');
+    }
+
+    public function testBracketsInALinkArePaired(): void
+    {
+        // Some parsers pair up brackets to find the end of a link, even those with a backslash before them
+        $this->assertHtmlGivesMarkdown('<p><a href="u">*http://a.b/[a](javascript:b)</a></p>', '[\*http://a.b/&#91;a&#93;(javascript:b)](u)');
+        $this->assertHtmlGivesMarkdown('<p><a href="u"><code>_&lt;b&gt;`</code>[a](javascript:b)</a></p>', '[<code>&#95;&#60;b&#62;&#96;</code>&#91;a&#93;(javascript:b)](u)');
+        $this->assertHtmlGivesMarkdown('<a href="u">![1]</a>', '[!&#91;1&#93;](u)');
+        $this->assertHtmlGivesMarkdown('<a href="u">[<b>1</b>]</a>', '[&#91;**1**&#93;](u)');
+        $this->assertHtmlGivesMarkdown('<a href="u">]a[</a>', '[&#93;a&#91;](u)');
+        $this->assertHtmlGivesMarkdown('<a href="u">]<code>[a</code></a>', '[&#93;<code>&#91;a</code>](u)');
+        $this->assertHtmlGivesMarkdown('<a href="u"><code>a`</code> <code>*`</code></a>', '[<code>a&#96;</code> <code>&#42;&#96;</code>](u)');
+
+        // Otherwise the whole paragraph could be a link definition
+        $this->assertHtmlGivesMarkdown('<p><a href="u">a]</a><code>b[0]: c</code></p>', '[a&#93;](u)<code>b&#91;0&#93;&#58; c</code>');
+        $this->assertHtmlGivesMarkdown('<p><a href="u">a[</a><code>]: b</code></p>', '[a&#91;](u)<code>&#93;&#58; b</code>');
+
+        $this->assertHtmlGivesMarkdown('<a href="u">[1]</a>', '[\[1\]](u)');
+        $this->assertHtmlGivesMarkdown('<a href="u">[PDF] Report [a [b]]</a>', '[\[PDF\] Report \[a \[b\]\]](u)');
+        $this->assertHtmlGivesMarkdown('<a href="u"><code>a[0]</code></a>', '[`a[0]`](u)');
+        $this->assertHtmlGivesMarkdown('<p>a ] <a href="u">b</a> <code>[`</code></p>', 'a \] [b](u) `` [` ``');
     }
 
     public function testCodeAndTextInALinkInsideOfNestedEmphasis(): void
@@ -1878,9 +1900,9 @@ EOT;
 
     public function testLinksAreNotFootnotes(): void
     {
-        $this->assertHtmlGivesMarkdown('<p><a href="u">^a<code>]</code></a><code>&lt;b&gt;</code></p>', '[&#94;a`]`](u)`<b>`');
+        $this->assertHtmlGivesMarkdown('<p><a href="u">^a<code>]</code></a><code>&lt;b&gt;</code></p>', '[&#94;a<code>&#93;</code>](u)`<b>`');
         $this->assertHtmlGivesMarkdown('<p><a href="u"><span></span> ^a</a> 2^3 ^b</p>', '[ &#94;a](u) 2^3 ^b', ['strip_tags' => true]);
-        $this->assertHtmlGivesMarkdown('<p>a^<a href="u">b<code>]</code></a><code>&lt;b&gt;</code></p>', 'a&#94;[b`]`](u)`<b>`');
+        $this->assertHtmlGivesMarkdown('<p>a^<a href="u">b<code>]</code></a><code>&lt;b&gt;</code></p>', 'a&#94;[b<code>&#93;</code>](u)`<b>`');
         $this->assertHtmlGivesMarkdown('<p><span>^</span><b></b><a href="u">b</a></p>', '&#94;[b](u)', ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<p><a href="">^ </a><a href="u">b</a></p>', '&#94; [b](u)', ['strip_placeholder_links' => true]);
         $this->assertHtmlGivesMarkdown('<div>^<a href="u">b</a></div>', '<div>&#94;[b](u)</div>');

@@ -44,7 +44,7 @@ class HtmlConverter implements HtmlConverterInterface
     /**
      * What some parsers might not recognize a link or image with: certain code, line breaks or another link in its text
      */
-    private const UNRELIABLE_LINK = '/``|[~\n]|\\\\[`[\]]|`[^`\]]*+\][^`]*+`|(?<!^)(?<!\\\\)(?<!(?<!\\\\)!)\[|<[^\s<>:@]*+[:@]/';
+    private const UNRELIABLE_LINK = '/``|&#9[136];|[~\n]|\\\\[`[\]]|`[^`\]]*+\][^`]*+`|(?<!^)(?<!\\\\)(?<!(?<!\\\\)!)\[|<[^\s<>:@]*+[:@]/';
 
     /** @var Environment */
     protected $environment;

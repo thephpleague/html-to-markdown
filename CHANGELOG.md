@@ -4,6 +4,14 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+### Security
+
+- Fixed links with brackets in their text, such as `<a href="u">[a](javascript:b)</a>`, no longer being links with some Markdown parsers since 5.2.9, or having their URL replaced by one from their text. Brackets are now encoded in pairs, and those without another half always are.
+
+### Changed
+
+- Code in a link is kept as HTML when it has a backtick or an unpaired bracket in it
+
 ## [5.2.9] - 2026-12-29
 
 ### Security
