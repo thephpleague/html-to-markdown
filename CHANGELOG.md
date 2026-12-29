@@ -4,6 +4,16 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+### Security
+
+- Fixed code becoming live HTML with some Markdown parsers (GHSA-pgg8-xfc5-wqqr):
+  - Code right after a `~`, or with a `~`, `*` or `_` in it which could end strikethrough or emphasis from earlier in the same paragraph
+  - Code with `](` in it inside of a link
+
+### Changed
+
+- Code is kept as HTML in these places, such as in `**Note:** <code>&#42;args</code>`. Code with a `~`, `*` or `_` in it is still output as Markdown if there's nothing before it in the same paragraph or list item which it could end.
+
 ### Fixed
 
 - Fixed line breaks inside of headings ending the heading, such as `<h3>Foo<br>Bar</h3>` or `<h2>Foo<br></h2>`. They're now kept as HTML in ATX headings and where there's more than one in a row, and left out at the end (#312)

@@ -41,6 +41,11 @@ class HtmlConverter implements HtmlConverterInterface
 
     private const EMPHASIS = ['b', 'strong', 'i', 'em'];
 
+    /**
+     * What some parsers might not recognize a link or image with: certain code, line breaks or another link in its text
+     */
+    private const UNRELIABLE_LINK = '/``|[~\n]|\\\\[`[\]]|`[^`\]]*+\][^`]*+`|(?<!^)(?<!\\\\)(?<!(?<!\\\\)!)\[|<[^\s<>:@]*+[:@]/';
+
     /** @var Environment */
     protected $environment;
 
@@ -94,6 +99,14 @@ class HtmlConverter implements HtmlConverterInterface
      * @var bool
      */
     private $followsOtherListContent = false;
+
+    /**
+     * Whether a list item with nothing on its first line has been output since the last paragraph or heading outside of
+     * a list, as some parsers then take that item and the ones after it for a single paragraph
+     *
+     * @var bool
+     */
+    private $followsEmptyListItem = false;
 
     /**
      * Whether the Markdown output for the element converted last starts with a link, or null when nothing was output for it
@@ -197,18 +210,22 @@ class HtmlConverter implements HtmlConverterInterface
         $wasInsideInlineMarkdown = $this->isInsideInlineMarkdown;
         $hadOutputBlock          = $this->hasOutputBlock;
         $followedOtherContent    = $this->followsOtherListContent;
+        $followedEmptyListItem   = $this->followsEmptyListItem;
         $wasLeftAsItIs           = $this->getConfig()->getOption(LineStart::IS_LEFT_AS_IT_IS);
         $wasInsideCleanTable     = $this->isInsideCleanTable;
         $wasAfterRawHtml         = $this->isAfterRawHtml;
         $hadOutputRawHtml        = $this->hasOutputRawHtml;
         $mightNotBeParsed        = $this->getConfig()->getOption(RawHtml::MIGHT_NOT_BE_PARSED);
         $keptAllCodeAsHtml       = $this->getConfig()->getOption(RawHtml::KEEPS_ALL_CODE_AS_HTML);
+        $precedingDelimiters     = $this->getConfig()->getOption(PrecedingMarkdown::DELIMITERS);
 
         $this->isAfterRawHtml          = false;
         $this->isInsideCleanTable      = false;
         $this->isInsideInlineMarkdown  = false;
         $this->followsOtherListContent = false;
+        $this->followsEmptyListItem    = false;
         $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, null);
+        $this->getConfig()->setOption(PrecedingMarkdown::DELIMITERS, '');
 
         $flattensTableCells = ! $this->environment->getConverterByTag('td') instanceof DefaultConverter;
         $this->getConfig()->setOption(RawHtml::FLATTENS_TABLE_CELLS, $flattensTableCells);
@@ -225,12 +242,14 @@ class HtmlConverter implements HtmlConverterInterface
             $this->isInsideInlineMarkdown  = $wasInsideInlineMarkdown;
             $this->hasOutputBlock          = $hadOutputBlock;
             $this->followsOtherListContent = $followedOtherContent;
+            $this->followsEmptyListItem    = $followedEmptyListItem;
             $this->isInsideCleanTable      = $wasInsideCleanTable;
             $this->isAfterRawHtml          = $wasAfterRawHtml || $this->isAfterRawHtml;
             $this->hasOutputRawHtml        = $hadOutputRawHtml;
             $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, $wasLeftAsItIs);
             $this->getConfig()->setOption(RawHtml::MIGHT_NOT_BE_PARSED, $mightNotBeParsed);
             $this->getConfig()->setOption(RawHtml::KEEPS_ALL_CODE_AS_HTML, $keptAllCodeAsHtml);
+            $this->getConfig()->setOption(PrecedingMarkdown::DELIMITERS, $precedingDelimiters);
             if ($tableConverter instanceof TableConverter && $tableState !== null) {
                 $tableConverter->swapState($tableState);
             }
@@ -642,6 +661,11 @@ class HtmlConverter implements HtmlConverterInterface
             $this->unwrapNestedEmphasis($element, $tag);
         }
 
+        if (($this->followsEmptyListItem || $this->getConfig()->getOption(PrecedingMarkdown::DELIMITERS) !== '') && $this->startsInlineContent($element)) {
+            $this->getConfig()->setOption(PrecedingMarkdown::DELIMITERS, '');
+            $this->followsEmptyListItem = false;
+        }
+
         $wasAfterRawHtml = $this->isAfterRawHtml;
 
         // This has to be worked out first, since it depends on what came before the element
@@ -736,6 +760,11 @@ class HtmlConverter implements HtmlConverterInterface
                     $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, null);
                 }
             }
+        }
+
+        $this->addDelimiters($element, $converter, $markdown);
+        if ($tag === 'li' && \preg_match('~^\s*+(?:(?:(?:[-*+]|\d++\.)[^\S\n]*+)++|\S++[^\S\n]*+)(?:\n|\z)~u', $markdown) !== 0) {
+            $this->followsEmptyListItem = true;
         }
 
         // This doesn't depend on which converter the emphasis or heading has, as breaks inside of it are kept either way
@@ -1265,6 +1294,81 @@ class HtmlConverter implements HtmlConverterInterface
         }
 
         return $element->getTagName() === 'table' || $this->isOutsideOfItsContainer($element, $converter);
+    }
+
+    /**
+     * Whether nothing output before the element could be part of the same paragraph as its contents
+     */
+    private function startsInlineContent(ElementInterface $element): bool
+    {
+        if ($this->isInsideInlineMarkdown || $this->environment->getConverterByTag($element->getTagName()) instanceof DefaultConverter) {
+            return false;
+        }
+
+        // Some parsers take in every line before the underline of a heading inside of an item, even those of nested items
+        $tag = $element->getTagName();
+        if (! \in_array($tag, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'p'], true) || $element->isDescendantOf('li')) {
+            return false;
+        }
+
+        if ($tag === 'li') {
+            $parent = $element->getParent();
+
+            return ! $this->followsEmptyListItem && $parent !== null && \in_array($parent->getTagName(), ['ol', 'ul'], true);
+        }
+
+        return $this->followsBlankLine($element);
+    }
+
+    /**
+     * Remembers the delimiters which were output for the element itself, as opposed to its contents
+     */
+    private function addDelimiters(ElementInterface $element, ConverterInterface $converter, string $markdown): void
+    {
+        $tag = $element->getTagName();
+        if ($tag === 'code') {
+            return;
+        }
+
+        $config     = $this->getConfig();
+        $delimiters = $previous = Coerce::toString($config->getOption(PrecedingMarkdown::DELIMITERS) ?? '');
+        if ($tag !== '#text' && ! \in_array($tag, self::EMPHASIS, true) && $this->isBundled($converter)) {
+            // Those in a URL only matter where a parser might not recognize the link, for what's in its text
+            $isLink = $converter instanceof LinkConverter || $converter instanceof ImageConverter;
+            if (! $isLink || (\preg_match(self::UNRELIABLE_LINK, $markdown) !== 1 && ! PrecedingMarkdown::endsInUrl($element, ''))) {
+                return;
+            }
+
+            // Its text could then end in later code instead
+            if (\strpos($delimiters, ']') === false) {
+                $delimiters .= ']';
+            }
+        }
+
+        $contents = null;
+        foreach (['~', '*', '_'] as $delimiter) {
+            if (\strpos($delimiters, $delimiter) !== false || \strpos($markdown, $delimiter) === false) {
+                continue;
+            }
+
+            if ($tag === '#text') {
+                // Any `*` or `_` in text is usually escaped, unlike a `~`
+                $isAdded = $delimiter === '~'
+                    || \preg_match('/(?<!\\\\)[' . $delimiter . ']/', $markdown) === 1
+                    || PrecedingMarkdown::hasDelimiterAfterUrl($element, $markdown, $delimiter);
+            } else {
+                $contents = $contents ?? $element->getValue();
+                $isAdded  = \substr_count($markdown, $delimiter) > \substr_count($contents, $delimiter);
+            }
+
+            if ($isAdded) {
+                $delimiters .= $delimiter;
+            }
+        }
+
+        if ($delimiters !== $previous) {
+            $config->setOption(PrecedingMarkdown::DELIMITERS, $delimiters);
+        }
     }
 
     private function followsBlankLine(ElementInterface $element): bool

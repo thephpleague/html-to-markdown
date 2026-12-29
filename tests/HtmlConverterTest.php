@@ -1705,7 +1705,7 @@ EOT;
     public function testCodeInALinkIsNotALinkDefinition(): void
     {
         $this->assertHtmlGivesMarkdown('<a href="u"><code>]: b</code></a>', '[<code>&#93;&#58; b</code>](u)');
-        $this->assertHtmlGivesMarkdown('<a href="u"><code>] :</code></a> <code>]: b</code>', '[`] :`](u) `]: b`');
+        $this->assertHtmlGivesMarkdown('<a href="u"><code>] :</code></a> <code>]: b</code>', '[`] :`](u) <code>&#93;&#58; b</code>');
     }
 
     public function testDeclaredEncodingsWhichBrowsersDoNotSupportAreIgnored(): void
@@ -1784,10 +1784,57 @@ EOT;
     public function testEmphasisDelimitersInCodeAreEncoded(): void
     {
         $this->assertHtmlGivesMarkdown('<p><b><code>a*&lt;b&gt;</code></b></p>', '**<code>a&#42;&#60;b&#62;</code>**');
-        $this->assertHtmlGivesMarkdown('<p><i>a <a href="u"><code>*</code></a> <code>&lt;b&gt;</code></i> <code>*</code></p>', '*a [<code>&#42;</code>](u) `<b>`* `*`');
+        $this->assertHtmlGivesMarkdown('<p><i>a <a href="u"><code>*</code></a> <code>&lt;b&gt;</code></i> <code>*</code></p>', '*a [<code>&#42;</code>](u) `<b>`* <code>&#42;</code>');
         $this->assertHtmlGivesMarkdown('<p><strong><code>a_b</code> <code>*</code></strong></p>', '__<code>a&#95;b</code> `*`__', ['bold_style' => '__', 'italic_style' => '_']);
         $this->assertHtmlGivesMarkdown('<p><em><code>a_b</code></em></p>', '*`a_b`*');
-        $this->assertHtmlGivesMarkdown('<p>~~a <code>b~~</code> <code>~</code></p>', '~~a <code>b&#126;&#126;</code> `~`');
+        $this->assertHtmlGivesMarkdown('<p>~~a <code>b~~</code> <code>~</code></p>', '~~a <code>b&#126;&#126;</code> <code>&#126;</code>');
+    }
+
+    public function testCodeIsKeptApartFromEarlierDelimiters(): void
+    {
+        // Some parsers end these in the middle of the code
+        $this->assertHtmlGivesMarkdown('<p>a ~<code>&lt;b&gt;</code></p>', 'a ~<code>&#60;b&#62;</code>');
+        $this->assertHtmlGivesMarkdown('<p>~a <code>~&lt;b&gt;</code></p>', '~a <code>&#126;&#60;b&#62;</code>');
+        $this->assertHtmlGivesMarkdown('<p>\\~a <code>~</code></p>', '\\\\~a <code>&#126;</code>');
+        $this->assertHtmlGivesMarkdown('<p><code>a`</code> <em>b</em> <code>*&lt;b&gt;</code></p>', '`` a` `` *b* <code>&#42;&#60;b&#62;</code>');
+        $this->assertHtmlGivesMarkdown('<p><em>b</em> <code>_</code></p>', '_b_ <code>&#95;</code>', ['italic_style' => '_']);
+        $this->assertHtmlGivesMarkdown('<p><a href="_a"><code>`</code></a> <code>_</code></p>', '[`` ` ``](_a) <code>&#95;</code>');
+        $this->assertHtmlGivesMarkdown('<p><a href="_a"><code>]</code></a> <code>_</code></p>', '[`]`](_a) <code>&#95;</code>');
+        $this->assertHtmlGivesMarkdown('<p>~.<img src="https://a.b/c~" alt="~"><code>d</code></p>', '~.![~](https://a.b/c~)<code>d</code>');
+        $this->assertHtmlGivesMarkdown('<p><a href="_a">b<br>c</a> <code>_</code></p>', "[b  \nc](_a) <code>&#95;</code>");
+        $this->assertHtmlGivesMarkdown('<ol><li></li><li>~a</li><li><code>~</code></li></ol>', "1. \n2. ~a\n3. <code>&#126;</code>");
+        $this->assertHtmlGivesMarkdown('<ul><li>~a<ul><li><code>~</code></li><li></li></ul></li></ul>', "- ~a\n    - <code>&#126;</code>\n    -");
+        $this->assertStringContainsString('<code>&#126;</code>', (new HtmlConverter())->convert('<ul><li><p>~a</p><p><code>~</code></p><h1>b</h1></li></ul>'));
+        $this->assertHtmlGivesMarkdown('<p>https://a.b/_<u>c</u> <code>_</code></p>', 'https://a.b/\_<u>c</u> <code>&#95;</code>');
+        $this->assertHtmlGivesMarkdown('<p>https:<!-- -->//a.b/*<u>c</u> <code>*</code></p>', 'https://a.b/\*<u>c</u> <code>&#42;</code>');
+        $this->assertHtmlGivesMarkdown('<p><a href="_a">b <span><a href="u">c</a></span></a> <code>_</code></p>', '[b <span>[c](u)</span>](_a) <code>&#95;</code>');
+        $this->assertHtmlGivesMarkdown('<p>https://a.b/<a href="_a">b c</a> <code>_</code></p>', 'https://a.b/[b c](_a) <code>&#95;</code>');
+        $this->assertHtmlGivesMarkdown('<div><p>~a</p><section><code>~</code></section></div>', "~a\n\n<code>&#126;</code>", ['strip_tags' => true]);
+    }
+
+    public function testCodeDoesNotEndTheTextOfALink(): void
+    {
+        $this->assertHtmlGivesMarkdown('<a href="u"><code>`](&lt;b&gt;</code></a>', '[<code>&#96;&#93;&#40;&#60;b&#62;</code>](u)');
+        $this->assertHtmlGivesMarkdown('<a href="u"><code>a</code></a> <code>](</code>', '[`a`](u) `](`');
+        $this->assertHtmlGivesMarkdown('<a href="u"><code>`</code></a> <code>](</code>', '[`` ` ``](u) <code>&#93;&#40;</code>');
+    }
+
+    public function testCodeWithoutEarlierDelimitersIsStillMarkdown(): void
+    {
+        $this->assertHtmlGivesMarkdown('<p><code>~/.a</code> <code>~/.b</code> ~c</p>', '`~/.a` `~/.b` ~c');
+        $this->assertHtmlGivesMarkdown('<p>~a <b>b</b></p><p><code>~*</code></p>', "~a **b**\n\n`~*`");
+        $this->assertHtmlGivesMarkdown('<ul><li><b>a</b>: <code>b</code></li><li><code>*</code></li></ul>', "- **a**: `b`\n- `*`");
+        $this->assertHtmlGivesMarkdown('<ol><li></li></ol><p>~a</p><ul><li>b</li><li><code>~</code></li></ul>', "1. \n\n~a\n\n- b\n- `~`");
+        $this->assertHtmlGivesMarkdown('<p>a_b https://a.b/ <code>_</code></p>', 'a\_b https://a.b/ `_`');
+        $this->assertHtmlGivesMarkdown('<p><a href="c_d"><img src="a" alt="b"></a> <code>_</code></p>', '[![b](a)](c_d) `_`');
+        $this->assertHtmlGivesMarkdown('<h2>~a</h2><h3><code>~</code></h3>', "~a\n--\n\n### `~`");
+        $this->assertHtmlGivesMarkdown('<p>a_b * <code>a_b*</code></p>', 'a\_b \* `a_b*`');
+        $this->assertHtmlGivesMarkdown('<p><a href="https://a.b/c_d"><code>c</code></a> <code>_</code></p>', '[`c`](https://a.b/c_d) `_`');
+        $this->assertHtmlGivesMarkdown('<p><a href="https://a.b/">c</a><code>d</code></p>', '[c](https://a.b/)`d`');
+
+        $converter = new HtmlConverter();
+        $this->assertSame('~a', $converter->convert('<p>~a</p>'));
+        $this->assertSame('`~`', $converter->convert('<code>~</code>'));
     }
 
     public function testLinksAreNotFootnotes(): void
