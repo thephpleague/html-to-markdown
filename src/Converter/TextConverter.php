@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace League\HTMLToMarkdown\Converter;
 
 use League\HTMLToMarkdown\Backticks;
+use League\HTMLToMarkdown\Coerce;
 use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\ElementInterface;
@@ -54,7 +55,9 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
             \assert(\is_string($markdown));
         }
 
-        if (\preg_match('~^[-+] ~', $markdown) === 1 && $this->isAfterBreakInListItem($element)) {
+        // The space can be in the next text where emphasis was merged or unwrapped
+        $next = $element->getNextSibling();
+        if (\preg_match($next !== null && $next->isText() ? '~^[-+](?: |\z)~' : '~^[-+] ~', $markdown) === 1 && $this->isAfterBreakInListItem($element)) {
             // Any `*` is already escaped
             $markdown = '\\' . $markdown;
         }
@@ -76,6 +79,8 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
             $markdown = \preg_replace('~^#~u', '&#35;', $markdown);
             \assert(\is_string($markdown));
         }
+
+        $markdown = $this->withoutNestedLinks($element, $markdown);
 
         // Right after the `[` of a link, or before one, this would make a footnote out of it with parsers which support them.
         // Some of those would end it at a `]` in code, taking in the backtick before that.
@@ -115,6 +120,39 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
     public function getSupportedTags(): array
     {
         return ['#text'];
+    }
+
+    /**
+     * Some parsers ignore the backslashes before brackets in the text of a link, which can also reach past the end of one
+     * that they don't recognize
+     */
+    private function withoutNestedLinks(ElementInterface $element, string $markdown): string
+    {
+        if (\strpos($markdown, '\\[') === false && \strpos($markdown, '\\]') === false) {
+            return $markdown;
+        }
+
+        // One without a destination isn't output as a link
+        $isLast = true;
+        for ($link = $element; $link !== null && ($link->getTagName() !== 'a' || $link->getAttribute('href') === ''); $link = $link->getParent()) {
+            $isLast = $isLast && $link->getNextSibling() === null;
+        }
+
+        $delimiters = $this->config !== null ? Coerce::toString($this->config->getOption(PrecedingMarkdown::DELIMITERS) ?? '') : '';
+        if ($link === null && \strpos($delimiters, ']') === false) {
+            return $markdown;
+        }
+
+        if (\strpos($markdown, '\\[') === 0 && PrecedingMarkdown::getEndOfInlineContent($element) === '!') {
+            $markdown = '&#91;' . \substr($markdown, 2);
+        }
+
+        // What comes next could start with a `(`, unless that's the end of the link
+        if (\substr($markdown, -2) === '\\]' && ($link === null || ! $isLast)) {
+            $markdown = \substr($markdown, 0, -2) . '&#93;';
+        }
+
+        return \str_replace(['!\\[', '\\]('], ['!&#91;', '&#93;('], $markdown);
     }
 
     private function needsWordSeparator(ElementInterface $element): bool
@@ -234,12 +272,18 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
     private function isOwnLineAfterBreak(ElementInterface $element): bool
     {
         $previous = $element->getPreviousSibling();
-        if ($previous === null || $previous->getTagName() !== 'br') {
+        if ($previous === null) {
+            return false;
+        }
+
+        // Only whitespace might be between the two where emphasis was merged or unwrapped
+        if ($previous->getTagName() !== 'br' && ! ($previous->isText() && \substr(\rtrim(PrecedingMarkdown::getEndOfSiblings($element), ' '), -1) === "\n")) {
             return false;
         }
 
         $next = $element->getNextSibling();
 
-        return $next === null || $next->isBlock() || \in_array($next->getTagName(), ['br', 'pre', 'table'], true);
+        // The rest of the line can be in other text where emphasis was merged or unwrapped
+        return $next === null || $next->isBlock() || \in_array($next->getTagName(), ['#text', 'br', 'pre', 'table'], true);
     }
 }
