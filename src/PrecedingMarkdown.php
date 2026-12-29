@@ -14,6 +14,13 @@ namespace League\HTMLToMarkdown;
 final class PrecedingMarkdown
 {
     /**
+     * Set on the configuration during a conversion: which of `~`, `*` and `_` have been output, other than in code or
+     * a link's URL, since the start of the paragraph, heading or list item, `]` after a link which might not be one, and
+     * `[` after one at the start of a line. A backtick is one in a <script> or <style>, in a list with an empty item.
+     */
+    public const DELIMITERS = '__INTERNAL_preceding_delimiters';
+
+    /**
      * How many siblings are looked at before giving up, which has to be counted across every level when looking further
      * up, as each of many nested elements could otherwise have a long run of its own
      */
@@ -170,6 +177,14 @@ final class PrecedingMarkdown
     }
 
     /**
+     * Whether a code span output next would have its delimiter taken for text along with a `~`, as some parsers do
+     */
+    public static function endsInTilde(ElementInterface $element): bool
+    {
+        return self::getEnd($element) === [0, '~'];
+    }
+
+    /**
      * Whether whatever is output next would be escaped by a backslash
      */
     public static function endsInEscape(ElementInterface $element): bool
@@ -192,6 +207,21 @@ final class PrecedingMarkdown
         $mightBeEmail = $word !== null && \trim($word, '"\'([*_~') !== '' && \preg_match('/^[^\s<@]*+@[A-Za-z0-9_-]++\./', $span) === 1;
 
         return $word === null || $mightBeEmail || \preg_match('~://|www\.~i', $word) === 1;
+    }
+
+    /**
+     * Whether the text about to be output has the delimiter anywhere after the start of a URL, which could be in the text
+     * before it. Some parsers take the backslash which escapes the delimiter for part of the URL, but not the delimiter.
+     */
+    public static function hasDelimiterAfterUrl(ElementInterface $element, string $markdown, string $delimiter): bool
+    {
+        $word = self::getEndOfWord($element);
+        if ($word === null) {
+            return true;
+        }
+
+        return \preg_match('~://|www\.~i', $word . $markdown, $matches, PREG_OFFSET_CAPTURE) === 1
+            && \strpos($markdown, $delimiter, \max(0, $matches[0][1] - \strlen($word))) !== false;
     }
 
     /**
@@ -233,12 +263,13 @@ final class PrecedingMarkdown
      *
      * A URL before one could take in its `[`, which makes its own URL part of the text, so its text can't end the word.
      * Any which might not be parsed as a link are kept, such as those with a line break, other brackets or a footnote, a URL
-     * in their text which could take in the rest, or a scheme such as `javascript:` which some parsers don't allow.
+     * in their text which could take in the rest, a `~` which could be the end of a strikethrough, or a scheme such as
+     * `javascript:` which some parsers don't allow.
      */
     private static function withoutLinks(string $markdown): string
     {
-        $text        = '(?!\^)(?![^\[\]]*?(?:://|www\.))[^\[\]\\\\`<>\r\n]*+';
-        $destination = '(?:(?=(?:https?|ftp|mailto|tel):)|(?![^/?#:()\s]*+:))[^\s()`<>]*+(?:\([^\s()`<>]*+\)[^\s()`<>]*+)*+';
+        $text        = '(?!\^)(?![^\[\]]*?(?:://|www\.))[^\[\]\\\\`<>\x7E\r\n]*+';
+        $destination = '(?:(?=(?:https?|ftp|mailto|tel):)|(?![^/?#:()\s]*+:))[^\s()`<>\x7E]*+(?:\([^\s()`<>\x7E]*+\)[^\s()`<>\x7E]*+)*+';
 
         return \preg_replace('~(?<!\\\\)\[' . $text . '\]\(' . $destination . '\)~i', '[]', $markdown) ?? $markdown;
     }

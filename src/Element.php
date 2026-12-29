@@ -314,6 +314,36 @@ class Element implements ElementInterface
         $element->detach();
     }
 
+    /**
+     * Replaces any elements with the given names inside of this one with their contents, other than those in a block or code
+     *
+     * @internal
+     *
+     * @param string[] $tagNames
+     */
+    public function unwrapDescendants(array $tagNames): void
+    {
+        $child = $this->node->firstChild;
+        while ($child !== null) {
+            if (\in_array($child->nodeName, $tagNames, true)) {
+                $next = $child->firstChild ?? $child->nextSibling;
+                while ($child->firstChild !== null) {
+                    $this->node->insertBefore($child->firstChild, $child);
+                }
+
+                (new self($child))->detach();
+                $child = $next;
+                continue;
+            }
+
+            if ($child->nodeName !== 'code' && ! RawHtml::isBlockTag($child->nodeName)) {
+                (new self($child))->unwrapDescendants($tagNames);
+            }
+
+            $child = $child->nextSibling;
+        }
+    }
+
     public function hasChildren(): bool
     {
         return $this->node->hasChildNodes();
