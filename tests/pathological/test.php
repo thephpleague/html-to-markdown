@@ -305,7 +305,7 @@ $cases = [
             return str_repeat('<ul><li>', 120) . str_repeat('a<br>', $n) . 'b' . str_repeat('</li></ul>', 120);
         },
         'expected' => static function (int $n): string {
-            return str_repeat('- ', 32) . str_repeat("a  \n" . str_repeat(' ', 128), $n) . 'b';
+            return str_repeat('-   ', 31) . '- ' . str_repeat("a  \n" . str_repeat(' ', 128), $n) . 'b';
         },
     ],
     'Lines in nested lists with long markers' => [
