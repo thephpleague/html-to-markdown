@@ -2470,6 +2470,23 @@ EOT;
         $this->assertHtmlGivesMarkdown('<ul><li>a<br><b>- b</b></li></ul>', "- a  \n    **\\- b**");
         $this->assertHtmlGivesMarkdown('<ul><li>a<br>- <b>b</b></li></ul>', "- a  \n    \\- **b**");
 
+        $this->assertHtmlGivesMarkdown('<ul><li>Steps:<br>1. a<br>2) b</li></ul>', "- Steps:  \n    1\\. a  \n    2\\) b");
+        $this->assertHtmlGivesMarkdown('<ol><li><b>a</b><br>10. <i>b</i></li></ol>', "1. **a**  \n    10\\. *b*");
+        $this->assertHtmlGivesMarkdown('<ul><li>a<br>1.5 b<br>2.</li></ul>', "- a  \n    1.5 b  \n    2.");
+        $this->assertHtmlGivesMarkdown('<blockquote>a<br>- b<br>+ c<br>1. d</blockquote>', "> a  \n> \\- b  \n> \\+ c  \n> 1\\. d");
+        $this->assertHtmlGivesMarkdown('<blockquote><ul><li>a<br>1. b</li></ul></blockquote>', "> - a  \n>     1\\. b");
+        $this->assertHtmlGivesMarkdown("<ul><li>a<br>\n  1. b<br>\n  - c</li></ul>", "- a  \n     1\\. b  \n     \\- c");
+        $this->assertHtmlGivesMarkdown('<blockquote>a<br> - b<br><br> 2. c</blockquote>', "> a  \n>  \\- b  \n>   \n>  2\\. c");
+        // This is too long to be a list marker
+        $this->assertHtmlGivesMarkdown('<ul><li>a<br>1234567890. b</li></ul>', "- a  \n    1234567890. b");
+        // The text of a kept block isn't parsed as Markdown
+        $this->assertHtmlGivesMarkdown('<blockquote><div>a<br>- b<br>1. c</div></blockquote>', "> <div>a  \n> - b  \n> 1. c</div>");
+        // Nor is what comes after one, up to the next blank line
+        $this->assertHtmlGivesMarkdown('<blockquote><div>a</div>b<br>1. c<br>- d</blockquote>', "> <div>a</div>b  \n> 1&#46; c  \n> &#45; d");
+        $this->assertHtmlGivesMarkdown('<ul><li><div>a</div><br> 2) b</li></ul>', "- <div>a</div>  \n     2&#41; b");
+        $this->assertHtmlGivesMarkdown('<blockquote>a<div>b</div>c<br>1. d</blockquote>', "> a<div>b</div>c  \n> 1&#46; d");
+        $this->assertHtmlGivesMarkdown('<div>a</div><blockquote>b<br>1. c</blockquote>', "<div>a</div>\n\n> b  \n> 1\\. c");
+
         // Something which isn't output can come before the text
         $this->assertHtmlGivesMarkdown('<ul><li>a<br><!--- -->[x<br><!--- -->](y)</li></ul>', "- a  \n    \\[x  \n    \\](y)");
         $this->assertHtmlGivesMarkdown('<ul><li>a<br><script>- x</script>*b*</li></ul>', "- a  \n    \\*b\\*", ['remove_nodes' => 'script']);
