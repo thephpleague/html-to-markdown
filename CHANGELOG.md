@@ -9,6 +9,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 - Fixed code becoming live HTML with some Markdown parsers (GHSA-pgg8-xfc5-wqqr):
   - Code right after a `~`, or with a `~`, `*` or `_` in it which could end strikethrough or emphasis from earlier in the same paragraph
   - Code with `](` in it inside of a link
+- Fixed text in a link which looks like another link, such as `[a](javascript:b)`, becoming one with some Markdown parsers (GHSA-pgg8-xfc5-wqqr)
 
 ### Changed
 

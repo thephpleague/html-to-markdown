@@ -67,7 +67,7 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<div><p>a</p>[x](y)</div>', "<div>a\n\n&#91;x&#93;(y)</div>");
         $this->assertHtmlGivesMarkdown('<b><div>[x](y)</div></b>', '**<div>&#91;x&#93;(y)</div>**');
         $this->assertHtmlGivesMarkdown('<a href="u"><div>x](y)</div></a>', '[<div>x&#93;(y)</div>](u)');
-        $this->assertHtmlGivesMarkdown('<a href="u"><div>x](y)</div></a>', '[x\\](y)](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<a href="u"><div>x](y)</div></a>', '[x&#93;(y)](u)', ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<table><tr><td><div>[x](y)|</div></td></tr></table>', "| <div>&#91;x&#93;(y)&#124;</div> |\n|---|", [], [new TableConverter()]);
 
         $this->assertHtmlGivesMarkdown('<p>\ ` * _ { } [ ] ( ) &gt; > # + - . !</p>', '\\\\ &#96; \* \_ { } \[ \] ( ) &gt; &gt; # + - . !');
@@ -1817,6 +1817,29 @@ EOT;
         $this->assertHtmlGivesMarkdown('<a href="u"><code>`](&lt;b&gt;</code></a>', '[<code>&#96;&#93;&#40;&#60;b&#62;</code>](u)');
         $this->assertHtmlGivesMarkdown('<a href="u"><code>a</code></a> <code>](</code>', '[`a`](u) `](`');
         $this->assertHtmlGivesMarkdown('<a href="u"><code>`</code></a> <code>](</code>', '[`` ` ``](u) <code>&#93;&#40;</code>');
+    }
+
+    public function testTextInALinkIsNotAnotherLink(): void
+    {
+        // Some parsers ignore these backslashes
+        $this->assertHtmlGivesMarkdown('<a href="u">[a](javascript:b)</a>', '[\[a&#93;(javascript:b)](u)');
+        $this->assertHtmlGivesMarkdown('<a href="u">[a]<b></b>(javascript:b)</a>', '[\[a&#93;(javascript:b)](u)');
+        $this->assertHtmlGivesMarkdown('<a href="u">![](<code>)&lt;b&gt;</code></a>', '[!&#91;&#93;(`)<b>`](u)');
+        $this->assertHtmlGivesMarkdown('<a href="u"><u>!</u>[a</a>', '[!&#91;a](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<p><a href="u"><code>`</code></a> [a](b) <a href="u"><code>`</code></a></p>', '[`` ` ``](u) \[a&#93;(b) [`` ` ``](u)');
+        $this->assertHtmlGivesMarkdown('<p><a href="u"><i>\<a href="_a">b</a><code>_</code></i></a></p>', '[*\\\\[b](_a)<code>&#95;</code>*](u)');
+
+        $this->assertHtmlGivesMarkdown('<p><a href="u">[1]</a><a href="v">[<i>2]</i></a></p><p>[a](b)</p>', "[\\[1\\]](u)[\\[*2\\]*](v)\n\n\\[a\\](b)");
+        $this->assertHtmlGivesMarkdown('<a href="https://a.b/[c](d)">https://a.b/[c](d)</a>', '<https://a.b/%5Bc%5D(d)>');
+    }
+
+    public function testCodeAndTextInALinkInsideOfNestedEmphasis(): void
+    {
+        $this->assertHtmlGivesMarkdown('<p><i>a <i>b</i></i> <code>*&lt;b&gt;</code></p>', '*a b* <code>&#42;&#60;b&#62;</code>');
+        $this->assertHtmlGivesMarkdown('<p><b><b>~</b><b><code>&lt;b&gt;</code></b></b></p>', '**&#126;`<b>`**');
+        $this->assertHtmlGivesMarkdown('<a href="u"><b>x]<b>(javascript:b)</b></b></a>', '[**x&#93;(javascript:b)**](u)');
+        $this->assertHtmlGivesMarkdown('<a href="u"><i>!<i>[a</i></i></a>', '[*!&#91;a*](u)');
+        $this->assertHtmlGivesMarkdown('<a href="u"><b>a<b><code>](&lt;b&gt;</code></b></b></a>', '[**a<code>&#93;&#40;&#60;b&#62;</code>**](u)');
     }
 
     public function testCodeWithoutEarlierDelimitersIsStillMarkdown(): void

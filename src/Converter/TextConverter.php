@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace League\HTMLToMarkdown\Converter;
 
 use League\HTMLToMarkdown\Backticks;
+use League\HTMLToMarkdown\Coerce;
 use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\ElementInterface;
@@ -79,6 +80,8 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
             \assert(\is_string($markdown));
         }
 
+        $markdown = $this->withoutNestedLinks($element, $markdown);
+
         // Right after the `[` of a link, or before one, this would make a footnote out of it with parsers which support them.
         // Some of those would end it at a `]` in code, taking in the backtick before that.
         if (\strpos($markdown, '^') !== false) {
@@ -117,6 +120,39 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
     public function getSupportedTags(): array
     {
         return ['#text'];
+    }
+
+    /**
+     * Some parsers ignore the backslashes before brackets in the text of a link, which can also reach past the end of one
+     * that they don't recognize
+     */
+    private function withoutNestedLinks(ElementInterface $element, string $markdown): string
+    {
+        if (\strpos($markdown, '\\[') === false && \strpos($markdown, '\\]') === false) {
+            return $markdown;
+        }
+
+        // One without a destination isn't output as a link
+        $isLast = true;
+        for ($link = $element; $link !== null && ($link->getTagName() !== 'a' || $link->getAttribute('href') === ''); $link = $link->getParent()) {
+            $isLast = $isLast && $link->getNextSibling() === null;
+        }
+
+        $delimiters = $this->config !== null ? Coerce::toString($this->config->getOption(PrecedingMarkdown::DELIMITERS) ?? '') : '';
+        if ($link === null && \strpos($delimiters, ']') === false) {
+            return $markdown;
+        }
+
+        if (\strpos($markdown, '\\[') === 0 && PrecedingMarkdown::getEndOfInlineContent($element) === '!') {
+            $markdown = '&#91;' . \substr($markdown, 2);
+        }
+
+        // What comes next could start with a `(`, unless that's the end of the link
+        if (\substr($markdown, -2) === '\\]' && ($link === null || ! $isLast)) {
+            $markdown = \substr($markdown, 0, -2) . '&#93;';
+        }
+
+        return \str_replace(['!\\[', '\\]('], ['!&#91;', '&#93;('], $markdown);
     }
 
     private function needsWordSeparator(ElementInterface $element): bool

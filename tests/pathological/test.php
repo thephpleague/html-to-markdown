@@ -121,6 +121,12 @@ $cases = [
             return '<p>' . str_repeat('a_<!---->', $n) . '</p><p>_' . str_repeat('www.', $n) . '</p>';
         },
     ],
+    'Brackets in the text of a link' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<p><a href="u">' . str_repeat('[a](b)![<b>]</b>', $n) . str_repeat('[', $n) . '</a></p>';
+        },
+    ],
     'Links after a URL' => [
         'sizes' => [2500, 10000, 40000],
         'input' => static function (int $n): string {

@@ -1335,7 +1335,15 @@ class HtmlConverter implements HtmlConverterInterface
         if ($tag !== '#text' && ! \in_array($tag, self::EMPHASIS, true) && $this->isBundled($converter)) {
             // Those in a URL only matter where a parser might not recognize the link, for what's in its text
             $isLink = $converter instanceof LinkConverter || $converter instanceof ImageConverter;
-            if (! $isLink || (\preg_match(self::UNRELIABLE_LINK, $markdown) !== 1 && ! PrecedingMarkdown::endsInUrl($element, ''))) {
+            if (! $isLink) {
+                return;
+            }
+
+            // Inside of another link, some parsers would take a backslash before it for one which escapes its bracket
+            $isUnreliable = \preg_match(self::UNRELIABLE_LINK, $markdown) === 1
+                || PrecedingMarkdown::getEndOfInlineContent($element) === '\\'
+                || PrecedingMarkdown::endsInUrl($element, '');
+            if (! $isUnreliable) {
                 return;
             }
 
