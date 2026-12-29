@@ -7,6 +7,7 @@ namespace League\HTMLToMarkdown\Converter;
 use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\ElementInterface;
+use League\HTMLToMarkdown\LineStart;
 use League\HTMLToMarkdown\RawHtml;
 
 class DefaultConverter implements ConverterInterface, ConfigurationAwareInterface
@@ -80,10 +81,10 @@ class DefaultConverter implements ConverterInterface, ConfigurationAwareInterfac
 
             // The text of a block would otherwise run into the text which follows it.
             // Scripts and styles only start an HTML block, but don't break up the text around them.
-            $tag = $element->getTagName();
             if (RawHtml::isBlockTag($tag) && ! \in_array($tag, ['script', 'style'], true) && \trim($markdown) !== '') {
                 $trimmed = \rtrim($markdown);
-                if ($this->config->getOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN)) {
+                // Without a blank line after dashes, they could make a table along with the line before them
+                if ($this->config->getOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN) && ! LineStart::endsInDashes($markdown)) {
                     // Whitespace at its end can also separate it from what follows an element around it
                     return $trimmed . ($element->getNextSibling() === null && $trimmed === $markdown ? '' : ' ');
                 }

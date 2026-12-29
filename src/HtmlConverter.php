@@ -906,7 +906,7 @@ class HtmlConverter implements HtmlConverterInterface
 
         // Escape only literal text at a new paragraph, before it mixes with Markdown from other converters.
         // Spaces there would hide a marker from being escaped, or add up to the indentation of a code block.
-        if ($converter instanceof TextConverter && $this->getConfig()->getOption('strip_tags') && $this->followsBlankLine($element)) {
+        if ($converter instanceof TextConverter && $this->getConfig()->getOption('strip_tags') && $this->followsBlankLine($element, true)) {
             return LineStart::escape(\ltrim($markdown, ' '));
         }
 
@@ -1252,14 +1252,17 @@ class HtmlConverter implements HtmlConverterInterface
         return $element->getTagName() === 'table' || $this->isOutsideOfItsContainer($element, $converter);
     }
 
-    private function followsBlankLine(ElementInterface $element): bool
+    /**
+     * @param bool $allowSpaces Whether there can be spaces or line breaks after the blank line, such as from a <br>
+     */
+    private function followsBlankLine(ElementInterface $element, bool $allowSpaces = false): bool
     {
         $siblings = 0;
         $node     = $element;
         while (true) {
             $end = PrecedingMarkdown::getEndOfSiblings($node, $siblings);
             if ($end !== '') {
-                return $end === "\n\n";
+                return $end === "\n\n" || ($allowSpaces && PrecedingMarkdown::endsInBlankLine($node));
             }
 
             $parent = $node->getParent();

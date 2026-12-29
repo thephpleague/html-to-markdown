@@ -2373,6 +2373,14 @@ EOT;
         $this->assertHtmlGivesMarkdown('<div><b><h2>x|</h2></b><br><code>&lt;c&gt;|</code></div>', "x\\|\n---\n\n  \n`<c>|`", ['bold_style' => '', 'strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<h3><a><blockquote>x|<br><hr></blockquote></a><br>y</h3>', "### > x\\|  \n> ---\n\n  \ny", $options);
 
+        // Stripped blocks inside of inline Markdown don't take it away
+        $code = '<br><code>&lt;c&gt;|</code>';
+        $this->assertHtmlGivesMarkdown('<h1><section><h2>x|</h2></section>' . $code . '</h1>', "x\\|\n---\n\n  \n`<c>|`\n==================", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<a href="u"><section><h2>x|</h2></section>' . $code . '</a>', "[x\\|\n---\n\n  \n`<c>|`](u)", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<b><section>x|<br><hr></section>' . $code . '</b>', "**x\\|  \n---\n\n<br>`<c>|`**", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div><a><section><h2>x|</h2></section></a>' . $code . '</div>', "x\\|\n---\n\n  \n`<c>|`", $options + ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div><b><section><h2>x|</h2></section></b>' . $code . '</div>', "x\\|\n---\n\n  \n`<c>|`", ['bold_style' => '', 'strip_tags' => true]);
+
         // Only where there was one
         $this->assertHtmlGivesMarkdown('<div><a><p>x</p></a><br>y</div>', "x  \ny", $options + ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<p>1 <a name="n">-</a> 5</p>', '1 - 5', $options);
@@ -2704,6 +2712,11 @@ EOT;
         $this->assertHtmlGivesMarkdown('<section>Hello</section> 1. item', "Hello\n\n1\\. item", $options);
         $this->assertHtmlGivesMarkdown('<section>Hello</section> - item', "Hello\n\n\\- item", $options);
         $this->assertHtmlGivesMarkdown('<table><tr><td>Name</td><td> <span>- item</span></td></tr></table>', "Name\n\n\\- item", $options);
+
+        // There can be a line break in between
+        $this->assertHtmlGivesMarkdown("<header>Hi</header>\n<br>\n2. two", "Hi\n\n  \n2\\. two", $options);
+        $this->assertHtmlGivesMarkdown('<section>Hello</section><b> </b>2. item', "Hello\n\n 2\\. item", $options);
+        $this->assertHtmlGivesMarkdown('<section>Hello</section><br><section><section> - item</section></section>', "Hello\n\n  \n\\- item", $options);
 
         // The whitespace between nested blocks would otherwise add up to an indented code block
         $html = "<div>Hello</div>\n<div>\n  <section>\n    <article>\n      <div>\n        World\n      </div>\n    </article>\n  </section>\n</div>";
