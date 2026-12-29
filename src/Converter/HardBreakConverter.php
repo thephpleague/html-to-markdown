@@ -128,8 +128,13 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
         }
 
         $tag = $element->getTagName();
-        if ($tag === 'br' || $element->isWhitespace() || \in_array($tag, $tagsToRemove, true)) {
+        if ($tag === 'br' || \in_array($tag, $tagsToRemove, true)) {
             return true;
+        }
+
+        // No-break spaces are left out at the end of a block as well
+        if ($tag === '#text') {
+            return \preg_match('~^\s*+\z~u', $element->getValue()) === 1;
         }
 
         if ($tag === '#comment') {
@@ -186,12 +191,12 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
     }
 
     /**
-     * How what has been output before the break inside of the emphasis ends, ignoring whitespace on the same line:
-     * in a line break, in a break kept as HTML, or with anything else including nothing at all. Everything before it
-     * has already been converted, apart from what it's inside of. Past a long run of empty siblings, it's taken to
-     * end in a line break, as a break kept as HTML never ends the paragraph.
+     * How what has been output before the break inside of the emphasis or heading ends, ignoring whitespace on the
+     * same line: in a line break, in a break kept as HTML, or with anything else including nothing at all. Everything
+     * before it has already been converted, apart from what it's inside of. Past a long run of empty siblings, it's
+     * taken to end in a line break, as a break kept as HTML never ends the paragraph.
      *
-     * @param int $levels How many levels up the emphasis is
+     * @param int $levels How many levels up the emphasis or heading is
      */
     private function getEndOfPrecedingOutput(Element $element, int $levels): string
     {
@@ -225,11 +230,11 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
     }
 
     /**
-     * What comes next inside of the emphasis with any output: a break, a comment which is kept, a block or anything
-     * else including nothing at all. It goes on after whatever the break is the last thing inside of, but doesn't
-     * look far, or into what follows.
+     * What comes next inside of the emphasis or heading with any output: a break, a comment which is kept, a block
+     * or anything else including nothing at all. It goes on after whatever the break is the last thing inside of, but
+     * doesn't look far, or into what follows.
      *
-     * @param int      $levels       How many levels up the emphasis is
+     * @param int      $levels       How many levels up the emphasis or heading is
      * @param string[] $tagsToRemove
      */
     private function getNextOutput(Element $element, int $levels, array $tagsToRemove): string

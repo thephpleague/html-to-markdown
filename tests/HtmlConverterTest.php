@@ -181,6 +181,10 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<h2>Foo<br><!--x--></h2>', "Foo  \n-----");
         $this->assertHtmlGivesMarkdown('<h2>Foo<br><b><!--x--></b></h2>', "Foo  \n-----");
         $this->assertHtmlGivesMarkdown('<h2>Foo<br><span></span></h2>', "Foo  \n-----", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br>&nbsp;</h2>', "Foo  \n-----");
+        $this->assertHtmlGivesMarkdown('<h2>Foo<br><b>&nbsp;</b></h2>', "Foo  \n-----");
+        $this->assertHtmlGivesMarkdown('<h3>Foo<br>&nbsp;</h3>', '### Foo  ');
+        $this->assertHtmlGivesMarkdown('<h3>Foo<br>&nbsp;Bar</h3>', "### Foo<br>\u{A0}Bar");
     }
 
     public function testLongHeaders(): void
