@@ -1426,14 +1426,110 @@ EOT;
         $this->assertHtmlGivesMarkdown("<p>x <code>a` `\n```\n**b**</code> y</p>", 'x ``a` ````**b**`` y');
     }
 
-    public function testCodeBlockContainingFences(): void
+    /**
+     * @dataProvider provideFenceLines
+     */
+    #[DataProvider('provideFenceLines')]
+    public function testCodeBlockWithAFenceOnALineIsKeptAsHtml(string $line): void
     {
-        $script = '&lt;script&gt;alert(1)&lt;/script&gt;';
+        $encoded = \str_replace(['`', "\t"], ['&#96;', '&#9;'], $line);
 
-        $this->assertHtmlGivesMarkdown("<pre>a\n```\n" . $script . '</pre>', "````\na\n```\n<script>alert(1)</script>\n````");
-        $this->assertHtmlGivesMarkdown("<pre>a\n   `````\n" . $script . '</pre>', "``````\na\n   `````\n<script>alert(1)</script>\n``````");
-        $this->assertHtmlGivesMarkdown("<pre><code>a\n```\n" . $script . '</code></pre>', "````\na\n```\n<script>alert(1)</script>\n````");
-        $this->assertHtmlGivesMarkdown("<pre><code class=\"language-php\">a\n```\n" . $script . '</code></pre>', "````php\na\n```\n<script>alert(1)</script>\n````");
+        $html = '<pre><code>' . $encoded . '&#10;&#60;b&#62;&#10;</code></pre>';
+        $this->assertHtmlGivesMarkdown('<pre>' . $line . "\n&lt;b&gt;</pre>", $html);
+        $this->assertHtmlGivesMarkdown('<pre><code>' . $line . "\n&lt;b&gt;</code></pre>", $html);
+
+        $html = '<pre><code class="language-php">a&#10;' . $encoded . '&#10;&#60;b&#62;&#10;</code></pre>';
+        $this->assertHtmlGivesMarkdown("<pre><code class=\"language-php\">a\n" . $line . "\n&lt;b&gt;\n</code></pre>", $html);
+        $this->assertHtmlGivesMarkdown("<ul><li>x<pre><code class=\"language-php\">a\n" . $line . "\n&lt;b&gt;</code></pre></li></ul>", "- x\n    \n    <wbr>" . $html);
+        $this->assertHtmlGivesMarkdown("<blockquote><pre><code class=\"language-php\">a\n" . $line . "\n&lt;b&gt;</code></pre></blockquote>", '> ' . $html);
+    }
+
+    /**
+     * @return iterable<string[]>
+     */
+    public static function provideFenceLines(): iterable
+    {
+        yield ['```'];
+        yield ['`````'];
+        yield ['   ```'];
+        yield ['        ```'];
+        yield ["\t```"];
+        yield ["``` \t"];
+    }
+
+    /**
+     * @dataProvider provideLinesWhichAreNotFences
+     */
+    #[DataProvider('provideLinesWhichAreNotFences')]
+    public function testCodeBlockWithBackticksAndOtherTextOnALineIsFenced(string $line, string $fence): void
+    {
+        $this->assertHtmlGivesMarkdown("<pre><code class=\"language-php\">a\n" . $line . "\n&lt;b&gt;</code></pre>", $fence . "php\na\n" . $line . "\n<b>\n" . $fence);
+    }
+
+    /**
+     * @return iterable<string[]>
+     */
+    public static function provideLinesWhichAreNotFences(): iterable
+    {
+        yield ['``', '```'];
+        yield ['~~~', '```'];
+        yield ['```php', '````'];
+        yield ['``` x', '````'];
+        yield ['x ```', '````'];
+        yield ['- ```', '````'];
+        yield ['``` `', '````'];
+    }
+
+    public function testCodeBlockKeptAsHtmlForAFenceInIt(): void
+    {
+        $this->assertHtmlGivesMarkdown("<pre>a\n```</pre><p><code>&lt;b&gt;</code></p>", "<pre><code>a&#10;&#96;&#96;&#96;&#10;</code></pre>\n\n`<b>`");
+        $this->assertHtmlGivesMarkdown("x<pre>\n\n```</pre>y", "x\n\n<pre><code>&#10;&#96;&#96;&#96;&#10;</code></pre>\n\ny");
+        $this->assertHtmlGivesMarkdown("<pre><code class=\"language-c++\">```\na\n```</code></pre>", '<pre><code class="language-cpp">&#96;&#96;&#96;&#10;a&#10;&#96;&#96;&#96;&#10;</code></pre>');
+
+        $this->assertHtmlGivesMarkdown("<pre>```\na\n```\n&lt;b&gt;\n```\nb\n```</pre>", '<pre><code>&#96;&#96;&#96;&#10;a&#10;&#96;&#96;&#96;&#10;&#60;b&#62;&#10;&#96;&#96;&#96;&#10;b&#10;&#96;&#96;&#96;&#10;</code></pre>');
+        $this->assertHtmlGivesMarkdown("<pre>a\n\tb\n```</pre>", '<pre><code>a&#10;&#9;b&#10;&#96;&#96;&#96;&#10;</code></pre>');
+
+        $html = '<pre><code>&#96;&#96;&#96;&#10;</code></pre>';
+        $this->assertHtmlGivesMarkdown('<ul><li><pre>```</pre></li><li><code>&lt;b&gt;</code></li></ul>', '- <wbr>' . $html . "\n- `<b>`");
+        $this->assertHtmlGivesMarkdown('<ul><li>a</li><li> <pre>```</pre></li></ul>', "- a\n- <wbr>" . $html);
+        $this->assertHtmlGivesMarkdown('<ul><li><blockquote><pre>```</pre></blockquote></li></ul>', '- > <wbr>' . $html);
+        $this->assertHtmlGivesMarkdown('<ul><li>x<pre>```</pre></li><li>a</li></ul>', "- x\n    \n    <wbr>" . $html . "\n- a");
+        $this->assertHtmlGivesMarkdown('<ul><li><blockquote><p>x</p><pre>```</pre></blockquote></li></ul>', "- > x\n    > \n    > <wbr>" . $html);
+
+        // One written out as text is taken for the fence of the code block
+        $this->assertHtmlGivesMarkdown("<pre>```php\na\n```</pre>", "```php\na\n```");
+        $this->assertHtmlGivesMarkdown("<pre>````php\n```\na\n````</pre>", '<pre><code class="language-php">&#96;&#96;&#96;&#10;a&#10;</code></pre>');
+
+        $code = new class extends CodeConverter {
+            public function convert(ElementInterface $element): string
+            {
+                return "````php {.b}\n" . $element->getValue() . "\n````";
+            }
+        };
+        $pre  = new class extends PreformattedConverter {
+        };
+        $this->assertHtmlGivesMarkdown("<pre><code>a\n```\nb</code></pre>", '<pre><code class="language-php">a&#10;&#96;&#96;&#96;&#10;b&#10;</code></pre>', [], [$code, $pre]);
+    }
+
+    public function testCodeAfterACodeBlockKeptAsHtmlWhenItsBlankLineIsTrimmed(): void
+    {
+        $trim = new class implements ConverterInterface {
+            public function convert(ElementInterface $element): string
+            {
+                return \trim($element->getValue());
+            }
+
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['details'];
+            }
+        };
+
+        $html = "q\n\n<pre><code>&#96;&#96;&#96;&#10;</code></pre>";
+        $this->assertHtmlGivesMarkdown('<details>q<pre>```</pre></details><code>&lt;b&gt;</code>', $html . '<code>&#60;b&#62;</code>', [], [$trim]);
     }
 
     public function testPreformatContainingBackticksIsAlwaysFenced(): void
@@ -1442,7 +1538,6 @@ EOT;
 
         $this->assertHtmlGivesMarkdown('<pre>`a` ' . $script . ' `b`</pre>', "```\n`a` <script>alert(1)</script> `b`\n```");
         $this->assertHtmlGivesMarkdown("<pre>`a`\n\n" . $script . "\n\n`b`</pre>", "```\n`a`\n\n<script>alert(1)</script>\n\n`b`\n```");
-        $this->assertHtmlGivesMarkdown("<pre>```\na\n```\n" . $script . "\n```\nb\n```</pre>", "````\n```\na\n```\n<script>alert(1)</script>\n```\nb\n```\n````");
         $this->assertHtmlGivesMarkdown('<pre><code>a</code>' . $script . '<code>b</code></pre>', "```\na<script>alert(1)</script>b\n```");
         $this->assertHtmlGivesMarkdown("<pre><code>a = 1</code>\n<code>b = 2</code></pre>", "```\na = 1\nb = 2\n```");
         $this->assertHtmlGivesMarkdown('<pre><span>1</span><code class="language-php">a</code></pre>', "```\n<span>1</span>a\n```");
@@ -2504,7 +2599,7 @@ EOT;
     public function testCodeBlockIsNotTakenForATable(): void
     {
         $this->assertHtmlGivesMarkdown("<pre><code class=\"language-a|b\">-|-\n&lt;c&gt;</code></pre>", "```\n-|-\n<c>\n```");
-        $this->assertHtmlGivesMarkdown("<pre>```a|b\n-|-\n&lt;c&gt;\n```</pre>", "````\n```a|b\n-|-\n<c>\n```\n````");
+        $this->assertHtmlGivesMarkdown("<pre>```a|b\n-|-\n&lt;c&gt;</pre>", "````\n```a|b\n-|-\n<c>\n````");
     }
 
     public function testListMarkerAfterLineBreakIsEscapedOnItsOwn(): void
@@ -2650,16 +2745,16 @@ EOT;
         $this->assertHtmlGivesMarkdown('<code>' . $runs(30) . '&lt;b&gt;</code>', \str_repeat('`', 31) . ' ' . $runs(30) . '<b> ' . \str_repeat('`', 31));
         $this->assertHtmlGivesMarkdown('<code>' . $runs(31) . '&lt;b&gt;</code>', '<code>' . \str_replace('`', '&#96;', $runs(31)) . '&#60;b&#62;</code>');
 
-        $line = \str_repeat('`', 254) . "\n";
-        $this->assertHtmlGivesMarkdown('<pre>' . $line . '&lt;b&gt;</pre>', '`' . $line . $line . "<b>\n`" . \rtrim($line));
+        $line = \str_repeat('`', 254) . "x\n";
+        $this->assertHtmlGivesMarkdown('<pre>' . $line . '&lt;b&gt;</pre>', \str_repeat('`', 255) . "\n" . $line . "<b>\n" . \str_repeat('`', 255));
 
-        $line     = \str_repeat('`', 255) . "\n";
-        $expected = '<pre>' . \str_repeat('&#96;', 255) . '&#10;&#60;b&#62;</pre>';
+        $line     = \str_repeat('`', 255) . "x\n";
+        $expected = '<pre><code>' . \str_repeat('&#96;', 255) . 'x&#10;&#60;b&#62;&#10;</code></pre>';
         $this->assertHtmlGivesMarkdown('<pre>' . $line . '&lt;b&gt;</pre>', $expected);
         $this->assertHtmlGivesMarkdown('<pre><code>' . $line . '&lt;b&gt;</code></pre>', $expected);
 
-        $line = '`' . $line;
-        $this->assertHtmlGivesMarkdown('<pre>' . $line . '`' . "\n&lt;b&gt;\n" . $line . '</pre>', '<pre>' . \str_repeat('&#96;', 256) . '&#10;&#96;&#10;&#60;b&#62;&#10;' . \str_repeat('&#96;', 256) . '&#10;</pre>');
+        $line = \str_repeat('`', 256) . "\n";
+        $this->assertHtmlGivesMarkdown('<pre>' . $line . '`' . "\n&lt;b&gt;\n" . $line . '</pre>', '<pre><code>' . \str_repeat('&#96;', 256) . '&#10;&#96;&#10;&#60;b&#62;&#10;' . \str_repeat('&#96;', 256) . '&#10;</code></pre>');
     }
 
     public function testContentsOfTextOnlyTagsDoNotAffectTheLinkAroundThem(): void
@@ -2913,7 +3008,7 @@ EOT;
     public function testTextAfterTheLanguageOfACodeBlock(): void
     {
         $this->assertHtmlGivesMarkdown("<pre>```c++ {.b}\na\n```</pre>", "```cpp\na\n```");
-        $this->assertHtmlGivesMarkdown("<pre>\n<code class=\"language-c++\">```c# b\na\n```</code>\n</pre>", "````cpp\n```c# b\na\n```\n````");
+        $this->assertHtmlGivesMarkdown("<pre>\n<code class=\"language-c++\">```c# b\na</code>\n</pre>", "````cpp\n```c# b\na\n````");
 
         $subclass = new class extends PreformattedConverter {
         };

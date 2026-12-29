@@ -61,6 +61,27 @@ final class Backticks
     }
 
     /**
+     * Returns the code block as HTML if it could end early: some parsers end one at any line with nothing but a fence on
+     * it, even when its own fence is longer
+     */
+    public static function withReliableEnd(string $codeBlock): string
+    {
+        $length = \strspn($codeBlock, '`');
+        $start  = (int) \strpos($codeBlock, "\n") + 1;
+        $code   = (string) \substr($codeBlock, $start, -$length);
+        if ($length <= self::MAX_FENCE_LENGTH && \preg_match('/^[^\S\n]*+`{3,}+[^\S\n]*+$/m', $code) !== 1) {
+            return $codeBlock;
+        }
+
+        $language   = \preg_match('/^`++[ \t]*+([^`\s]++)/', $codeBlock, $matches) === 1 ? self::fenceLanguage($matches[1]) : '';
+        $attributes = $language === '' ? '' : ' class="language-' . $language . '"';
+        $html       = (string) \substr(RawHtml::fromCode($code, 'pre'), \strlen('<pre>'), -\strlen('</pre>'));
+
+        // With all of the code on one line, some parsers would replace tabs with the wrong number of spaces
+        return '<pre><code' . $attributes . '>' . \str_replace("\t", '&#9;', $html) . '</code></pre>';
+    }
+
+    /**
      * Wraps the content in a code span which cannot be closed by anything inside of the given content
      */
     public static function wrapSpan(string $content): string

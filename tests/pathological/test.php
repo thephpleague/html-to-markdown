@@ -362,6 +362,12 @@ $cases = [
             return $prefix . "```\n" . $prefix . 'a' . str_repeat("\n" . $prefix, $n) . "b\n" . $prefix . '```';
         },
     ],
+    'Lines which almost have nothing but a fence on them in a code block' => [
+        'sizes' => [40000, 160000, 640000],
+        'input' => static function (int $n): string {
+            return '<pre>' . str_repeat("  ```  x\n", (int) ($n / 8)) . str_repeat(' ', $n) . '```' . str_repeat(' ', $n) . 'x</pre>';
+        },
+    ],
     'Lines in nested blockquotes, without the PCRE JIT' => [
         'ini' => ['pcre.jit' => '0'],
         'sizes' => [5000, 20000, 80000],

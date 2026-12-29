@@ -966,7 +966,9 @@ class HtmlConverter implements HtmlConverterInterface
             $this->isAfterRawHtml = \strpos($markdown, "\n\n", $start) === false;
         }
 
-        $this->hasOutputRawHtml = $hadOutputRawHtml || $containsRawHtml || $endsHtmlBlock || $this->isAfterRawHtml;
+        // A code block output as HTML has its own blank line after it, which could get trimmed as well
+        $isHtmlCodeBlock        = $tag === 'pre' && RawHtml::startsBlock(\ltrim($markdown));
+        $this->hasOutputRawHtml = $hadOutputRawHtml || $containsRawHtml || $endsHtmlBlock || $isHtmlCodeBlock || $this->isAfterRawHtml;
 
         $containsUnknownTag = $this->hasOutputUnknownTag;
         if ($markdown === '') {

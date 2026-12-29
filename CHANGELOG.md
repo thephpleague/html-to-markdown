@@ -14,6 +14,7 @@ Some Markdown parsers don't comply with the CommonMark spec, and could turn code
 - Code with a `|` in the first row of a table
 - Code right after a backslash
 - Code blocks with a language such as `c++` or `c#`
+- Code blocks with a line of only three or more backticks, which are now output as HTML
 - Links with a blank line in their text
 
 It also fixes code in a `<pre>` becoming live HTML with any parser, when it's inside of or after an element with a custom converter which extends `EmphasisConverter`.

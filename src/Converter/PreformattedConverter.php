@@ -22,9 +22,19 @@ class PreformattedConverter implements ConverterInterface, ConfigurationAwareInt
 
     public function convert(ElementInterface $element): string
     {
-        $codeBlock = RawHtml::cannotBeFenced($element, $this->config) ? null : $this->convertToFencedCodeBlock($element);
+        if (RawHtml::cannotBeFenced($element, $this->config)) {
+            return RawHtml::fromCode($this->getContent($element), 'pre');
+        }
 
-        return $codeBlock === null ? RawHtml::fromCode($this->getContent($element), 'pre') : $codeBlock . "\n\n";
+        $codeBlock = $this->convertToFencedCodeBlock($element);
+        $markdown  = Backticks::withReliableEnd($codeBlock);
+
+        // Some parsers would take the items after this one for part of an HTML block, or the marker for an underline
+        if ($markdown !== $codeBlock && $element->isDescendantOf('li')) {
+            $markdown = '<wbr>' . $markdown;
+        }
+
+        return $markdown . "\n\n";
     }
 
     private function getContent(ElementInterface $element): string
@@ -32,7 +42,7 @@ class PreformattedConverter implements ConverterInterface, ConfigurationAwareInt
         return RawHtml::getContentWithoutTags($element, ['pre']);
     }
 
-    private function convertToFencedCodeBlock(ElementInterface $element): ?string
+    private function convertToFencedCodeBlock(ElementInterface $element): string
     {
         // Markdown ends a line at any of these, but whatever is around this only indents or prefixes lines ending in `\n`
         $preContent = \str_replace(["\r\n", "\r"], "\n", $this->getContent($element));
@@ -63,9 +73,6 @@ class PreformattedConverter implements ConverterInterface, ConfigurationAwareInt
         }
 
         $fence = Backticks::fenceFor($preContent);
-        if (\strlen($fence) > Backticks::MAX_FENCE_LENGTH) {
-            return null;
-        }
 
         return $fence . "\n" . $preContent . $fence;
     }
