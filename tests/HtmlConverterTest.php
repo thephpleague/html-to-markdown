@@ -2503,7 +2503,7 @@ EOT;
 
     public function testCodeBlockIsNotTakenForATable(): void
     {
-        $this->assertHtmlGivesMarkdown("<pre><code class=\"language-a|b\">-|-\n&lt;c&gt;</code></pre>", "```a&#124;b\n-|-\n<c>\n```");
+        $this->assertHtmlGivesMarkdown("<pre><code class=\"language-a|b\">-|-\n&lt;c&gt;</code></pre>", "```\n-|-\n<c>\n```");
         $this->assertHtmlGivesMarkdown("<pre>```a|b\n-|-\n&lt;c&gt;\n```</pre>", "````\n```a|b\n-|-\n<c>\n```\n````");
     }
 
@@ -2872,7 +2872,65 @@ EOT;
     {
         $this->assertHtmlGivesMarkdown("<pre><code class=\"language-x\n```\n**b**\">a</code></pre>", "```x\na\n```");
         $this->assertHtmlGivesMarkdown("<pre><code class=\"foo\tlanguage-php\">a</code></pre>", "```php\na\n```");
-        $this->assertHtmlGivesMarkdown('<pre><code class="language-a`b">a</code></pre>', "```ab\na\n```");
+        $this->assertHtmlGivesMarkdown('<pre><code class="language-a`b">a</code></pre>', "```\na\n```");
+    }
+
+    /**
+     * @dataProvider provideCodeLanguages
+     */
+    #[DataProvider('provideCodeLanguages')]
+    public function testCodeLanguagesCanBeReadByEveryParser(string $language, string $expected): void
+    {
+        $this->assertHtmlGivesMarkdown('<pre><code class="language-' . $language . '">a</code></pre>', '```' . $expected . "\na\n```");
+        $this->assertHtmlGivesMarkdown('<pre>```' . $language . "\na\n```</pre>", '```' . $expected . "\na\n```");
+    }
+
+    /**
+     * @return iterable<array{string, string}>
+     */
+    public static function provideCodeLanguages(): iterable
+    {
+        yield ['c++', 'cpp'];
+        yield ['C++', 'cpp'];
+        yield ['c&#43;&#43;', 'cpp'];
+        yield ['c#', 'csharp'];
+        yield ['F#', 'fsharp'];
+        yield ['objective-c', 'objective-c'];
+        yield ['a_b', 'a_b'];
+        yield ['PHP', 'PHP'];
+        yield ['1c', '1c'];
+
+        // Only the whole name is replaced
+        yield ['obj-c++', ''];
+        yield ['c++17', ''];
+        yield ['asp.net', ''];
+        yield ['.env', ''];
+        yield ['a:b', ''];
+        yield ['{.php}', ''];
+        yield ['é', ''];
+    }
+
+    public function testTextAfterTheLanguageOfACodeBlock(): void
+    {
+        $this->assertHtmlGivesMarkdown("<pre>```c++ {.b}\na\n```</pre>", "```cpp\na\n```");
+        $this->assertHtmlGivesMarkdown("<pre>\n<code class=\"language-c++\">```c# b\na\n```</code>\n</pre>", "````cpp\n```c# b\na\n```\n````");
+
+        $subclass = new class extends PreformattedConverter {
+        };
+        $this->assertHtmlGivesMarkdown("<pre>```c++\na\n```</pre>", "```cpp\na\n```", [], [$subclass]);
+
+        // A custom converter can use it for something else
+        $converter = new class extends CodeConverter {
+            public function convert(ElementInterface $element): string
+            {
+                return "```php title=\"a.php\"\na\n```";
+            }
+        };
+        $this->assertHtmlGivesMarkdown('<pre><code>a</code></pre>', "```php title=\"a.php\"\na\n```", [], [$converter]);
+
+        $subclass = new class extends CodeConverter {
+        };
+        $this->assertHtmlGivesMarkdown("<pre><!-- b --><code>```c++\na\n```</code></pre>", "```cpp\na\n```", [], [$subclass]);
     }
 
     public function testBlockquotes(): void

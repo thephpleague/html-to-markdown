@@ -12,9 +12,11 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 - Fixed the second of two `<pre>` tags becoming live HTML inside of an element with a custom converter which extends `EmphasisConverter`
 - Fixed code after a blank line inside of a `<div>`, `<details>` or other block kept as HTML becoming live HTML with some Markdown parsers
 - Fixed most cases of code becoming live HTML with some Markdown parsers when it's anywhere after a block or comment kept as HTML. Code with a `|` in the first row of a table is now kept as HTML too.
+- Fixed code blocks becoming live HTML with some Markdown parsers when the name of their language has characters such as `+`, `#` or `.` in it
 
 ### Changed
 
+- The languages `c++`, `c#` and `f#` of fenced code blocks are now output as `cpp`, `csharp` and `fsharp`. Any other name with characters other than ASCII letters, digits, `-` and `_` is left out.
 - Code inside of a block kept as HTML, such as a `<div>`, is now always output as HTML instead of Markdown. Code blocks there keep their language.
 - Links with paragraphs, headings, lists or other blocks in their text now stay links, with line breaks or `<br>` instead of blank lines
 - There's now a blank line between a block kept as HTML and whatever follows it, so that Markdown there is parsed. Documents with code in them can also have a `<wbr>` before other tags at the start of a line.

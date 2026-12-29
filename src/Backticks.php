@@ -20,6 +20,11 @@ final class Backticks
      */
     public const MAX_FENCE_LENGTH = 255;
 
+    /**
+     * Set on the configuration while a <pre> is converted: whether a custom converter has output the fence for its code
+     */
+    public const HAS_CUSTOM_FENCE = '__INTERNAL_has_custom_fence';
+
     public static function longestRun(string $content): int
     {
         return \max(self::runLengths($content) ?: [0]);
@@ -31,6 +36,28 @@ final class Backticks
     public static function fenceFor(string $content): string
     {
         return \str_repeat('`', \max(3, self::longestRun($content) + 1));
+    }
+
+    /**
+     * Returns a name for the language which every parser can read, or nothing. Some take a fence with any other characters
+     * after it for text, and whatever is in the code block for HTML and Markdown.
+     */
+    public static function fenceLanguage(string $language): string
+    {
+        $names    = ['c++' => 'cpp', 'c#' => 'csharp', 'f#' => 'fsharp'];
+        $language = $names[\strtolower($language)] ?? $language;
+
+        return \preg_match('/^[A-Za-z0-9_-]++\z/', $language) === 1 ? $language : '';
+    }
+
+    /**
+     * Does the same for a code block which has already been fenced
+     */
+    public static function withFenceLanguage(string $codeBlock): string
+    {
+        return \preg_replace_callback('/^(`{3,}+)[ \t]*+([^`\s]*+)[^`\n]*+(?=\n)/', static function (array $matches): string {
+            return $matches[1] . self::fenceLanguage($matches[2]);
+        }, $codeBlock) ?? $codeBlock;
     }
 
     /**

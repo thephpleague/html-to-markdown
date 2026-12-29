@@ -45,7 +45,9 @@ class PreformattedConverter implements ConverterInterface, ConfigurationAwareInt
         // A nested code tag has already been converted into a fenced code block, so there's nothing more to convert
         $trimmedContent = \trim($preContent);
         if ($this->isFencedCodeBlock($trimmedContent)) {
-            return $trimmedContent;
+            $hasCustomFence = $this->config !== null && $this->config->getOption(Backticks::HAS_CUSTOM_FENCE) === true;
+
+            return $hasCustomFence ? $trimmedContent : Backticks::withFenceLanguage($trimmedContent);
         }
 
         // If the execution reaches this point it means it's just a pre tag, with no code tag nested

@@ -743,6 +743,7 @@ class HtmlConverter implements HtmlConverterInterface
 
         $mightStayOpen      = $this->mightStartUnclosedBlock($element, $converter);
         $isBlock            = $this->isBlock($element, $converter);
+        $hasCustomCode      = $tag === 'pre' && $this->hasCustomCode($element);
         $codeAttributes     = $tag === 'pre' && $this->isInsideKeptBlock ? $this->getLanguageAttribute($element) : '';
         $wasAfterUnknownTag = $this->isAfterUnknownTag;
         $isAlwaysRaw        = false;
@@ -839,9 +840,13 @@ class HtmlConverter implements HtmlConverterInterface
                 $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, true);
             }
 
+            $hadCustomFence = $this->getConfig()->getOption(Backticks::HAS_CUSTOM_FENCE);
+            $this->getConfig()->setOption(Backticks::HAS_CUSTOM_FENCE, $hasCustomCode);
+
             try {
                 $markdown = $this->convertToMarkdown($element);
             } finally {
+                $this->getConfig()->setOption(Backticks::HAS_CUSTOM_FENCE, $hadCustomFence);
                 $this->getConfig()->setOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN, null);
                 $this->getConfig()->setOption(RawHtml::MIGHT_NOT_BE_PARSED, $mightNotBeParsed);
                 if ($isLeftAsItIs) {
@@ -1627,14 +1632,26 @@ class HtmlConverter implements HtmlConverterInterface
      */
     private function getLanguageAttribute(ElementInterface $element): string
     {
+        $code = $this->getOnlyCode($element);
+
+        return $code !== null && \preg_match('/(?:^|\s)(language-[\w+#.-]++)(?:\s|\z)/', $code->getAttribute('class'), $matches) === 1 ? ' class="' . $matches[1] . '"' : '';
+    }
+
+    /**
+     * Whether a custom converter outputs the fence of a code block, which could have more than a language after it
+     */
+    private function hasCustomCode(ElementInterface $element): bool
+    {
+        return $this->getOnlyCode($element) !== null && ! $this->isBundled($this->environment->getConverterByTag('code'));
+    }
+
+    private function getOnlyCode(ElementInterface $element): ?ElementInterface
+    {
         $children = \array_values(\array_filter($element->getChildren(), static function (ElementInterface $child): bool {
             return ! $child->isWhitespace();
         }));
-        if (\count($children) !== 1 || $children[0]->getTagName() !== 'code') {
-            return '';
-        }
 
-        return \preg_match('/(?:^|\s)(language-[\w+#.-]++)(?:\s|\z)/', $children[0]->getAttribute('class'), $matches) === 1 ? ' class="' . $matches[1] . '"' : '';
+        return \count($children) === 1 && $children[0]->getTagName() === 'code' ? $children[0] : null;
     }
 
     /**
