@@ -1252,6 +1252,15 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<table><tr><th align="right">A</th></tr></table>', "| A |\n|--:|", $opt, $conv);
         $this->assertHtmlGivesMarkdown('<table><tr><th align="center">A</th></tr></table>', "| A |\n|:-:|", $opt, $conv);
         $this->assertHtmlGivesMarkdown('<table><tr><th align="wrong">A</th></tr></table>', "| A |\n|---|", $opt, $conv);
+        $this->assertHtmlGivesMarkdown('<table><tr><th align="RIGHT">A</th></tr></table>', "| A |\n|--:|", $opt, $conv);
+        $this->assertHtmlGivesMarkdown('<table><tr><th style="text-align:left">A</th></tr></table>', "| A |\n|:--|", $opt, $conv);
+        $this->assertHtmlGivesMarkdown('<table><tr><th style="text-align: right;">A</th></tr></table>', "| A |\n|--:|", $opt, $conv);
+        $this->assertHtmlGivesMarkdown('<table><tr><th style="color: red; TEXT-ALIGN : Center !important; width: 5em">A</th></tr></table>', "| A |\n|:-:|", $opt, $conv);
+        $this->assertHtmlGivesMarkdown('<table><tr><th style="text-align: left; text-align: right">A</th></tr></table>', "| A |\n|--:|", $opt, $conv);
+        $this->assertHtmlGivesMarkdown('<table><tr><th align="left" style="text-align: right">A</th></tr></table>', "| A |\n|--:|", $opt, $conv);
+        $this->assertHtmlGivesMarkdown('<table><tr><th align="right" style="text-align: justify">A</th></tr></table>', "| A |\n|--:|", $opt, $conv);
+        $this->assertHtmlGivesMarkdown('<table><tr><th style="text-align: justify">A</th></tr></table>', "| A |\n|---|", $opt, $conv);
+        $this->assertHtmlGivesMarkdown('<table><tr><th style="vertical-align: center; --text-align: right">A</th></tr></table>', "| A |\n|---|", $opt, $conv);
         $html = <<<'EOT'
 <table>
     <colgroup>
