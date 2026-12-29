@@ -160,10 +160,10 @@ $cases = [
     'Breaks in a heading' => [
         'sizes' => [5000, 20000, 80000],
         'input' => static function (int $n): string {
-            return '<h3>' . str_repeat('a<br><br>', $n) . 'b</h3>';
+            return '<h3>' . str_repeat('<br>', $n) . 'b</h3>';
         },
         'expected' => static function (int $n): string {
-            return '### ' . str_repeat('a<br><br>', $n) . 'b';
+            return '### ' . str_repeat('<br>', $n) . 'b';
         },
     ],
     'Breaks in emphasis, each inside of a stripped tag' => [
