@@ -516,6 +516,17 @@ $cases = [
             return str_repeat('> ', 32) . 'a';
         },
     ],
+    'Text after a long run of breaks following a stripped block' => [
+        'options' => ['strip_tags' => true],
+        // Both the breaks and the elements after them have to grow, as each of those could look at all of the breaks
+        'sizes' => [225, 900, 3600],
+        'input' => static function (int $n): string {
+            $breaks = str_repeat('<span>' . str_repeat('<br>', (int) ($n / 6)) . '</span>', 90);
+            $texts  = str_repeat('<u>' . str_repeat('<u> </u>', 30) . '</u>', (int) ($n / 120));
+
+            return '<section>a</section>' . $breaks . '<section>' . str_repeat('<u>' . $texts . '</u>', 16) . '</section>';
+        },
+    ],
 ];
 
 $isCi = isset($_ENV['CI']) || isset($_SERVER['CI']);

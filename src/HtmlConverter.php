@@ -17,6 +17,7 @@ use League\HTMLToMarkdown\Converter\ImageConverter;
 use League\HTMLToMarkdown\Converter\LinkConverter;
 use League\HTMLToMarkdown\Converter\PreformattedConverter;
 use League\HTMLToMarkdown\Converter\TableConverter;
+use League\HTMLToMarkdown\Converter\TextConverter;
 
 /**
  * A helper class to convert HTML to Markdown.
@@ -776,6 +777,16 @@ class HtmlConverter implements HtmlConverterInterface
             $this->isInsideCleanTable = true;
         }
 
+        // One inside of another can't use or change what's kept for the one around it
+        $isNestedTable   = $converter instanceof TableConverter && $tag === 'table' && $element->isDescendantOf('table');
+        $isInFlatCell    = $isNestedTable && $this->isInsideFlatCell($element);
+        $outerTableState = $converter instanceof TableConverter && $isNestedTable ? $converter->swapState([$isInFlatCell ? null : [], null]) : null;
+        $isAmongRows     = $isNestedTable && ! $isInFlatCell && $this->isDirectlyInsideTable($element);
+        if ($converter instanceof TableConverter && $outerTableState !== null && $isAmongRows) {
+            // Its rows continue the ones before it, so only the caption is kept apart
+            $converter->swapState([$outerTableState[0], null]);
+        }
+
         // If the node has children, convert those to Markdown first
         $wasInsideKeptBlock            = $this->isInsideKeptBlock;
         $isInsideInlineMarkdown        = $this->isInsideInlineMarkdown;
@@ -884,6 +895,13 @@ class HtmlConverter implements HtmlConverterInterface
                 if ($isLeftAsItIs) {
                     $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, null);
                 }
+            }
+        }
+
+        if ($converter instanceof TableConverter && $outerTableState !== null) {
+            [$alignments] = $converter->swapState($outerTableState);
+            if ($isAmongRows) {
+                $converter->swapState([$alignments, $outerTableState[1]]);
             }
         }
 
@@ -1141,8 +1159,15 @@ class HtmlConverter implements HtmlConverterInterface
         }
 
         $converter = $this->environment->getConverterByTag($tag);
+        $markdown  = $converter->convert($element);
 
-        return $converter->convert($element);
+        // Escape only literal text at a new paragraph, before it mixes with Markdown from other converters.
+        // Spaces there would hide a marker from being escaped, or add up to the indentation of a code block.
+        if ($converter instanceof TextConverter && $this->getConfig()->getOption('strip_tags') && $this->followsBlankLine($element, true)) {
+            return LineStart::escape(\ltrim($markdown, ' '));
+        }
+
+        return $markdown;
     }
 
     /**
@@ -1638,6 +1663,39 @@ class HtmlConverter implements HtmlConverterInterface
         return $isKept && ! $this->isInsideFlatTable($element) && $this->mightStartLine($element);
     }
 
+    /**
+     * Whether the closest table around the element has it somewhere other than in a cell or caption
+     */
+    private function isDirectlyInsideTable(ElementInterface $element): bool
+    {
+        for ($parent = $element->getParent(); $parent !== null; $parent = $parent->getParent()) {
+            if (\in_array($parent->getTagName(), ['table', 'td', 'th', 'caption'], true)) {
+                return $parent->getTagName() === 'table';
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether the element is in a cell which puts everything on one line, so a table in it can't have a delimiter row
+     */
+    private function isInsideFlatCell(ElementInterface $element): bool
+    {
+        $isInCaption = false;
+        for ($parent = $element->getParent(); $parent !== null; $parent = $parent->getParent()) {
+            $tag = $parent->getTagName();
+            if ($tag === 'caption' || $tag === 'table') {
+                // A caption is output with its table, even when it's misplaced in one of the cells
+                $isInCaption = $tag === 'caption';
+            } elseif (($tag === 'td' || $tag === 'th') && ! $isInCaption && \get_class($this->environment->getConverterByTag($tag)) === TableConverter::class) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private function isInsideFlatTable(ElementInterface $element): bool
     {
         return $this->getConfig()->getOption(RawHtml::FLATTENS_TABLE_CELLS) === true && RawHtml::isInsideTable($element);
@@ -1828,17 +1886,25 @@ class HtmlConverter implements HtmlConverterInterface
         $end = PrecedingMarkdown::getEndOfInlineContent($element);
 
         return $end === '' || $end === "\n"
-            || ($end === ' ' && (! PrecedingMarkdown::hasContent($element) || PrecedingMarkdown::getEndOfSiblings($element) === "\n "));
+            || ($end === ' ' && (! PrecedingMarkdown::hasContent($element) || PrecedingMarkdown::endsInNewline($element, [])));
     }
 
-    private function followsBlankLine(ElementInterface $element): bool
+    /**
+     * @param bool $allowSpaces Whether there can be spaces or line breaks after the blank line, such as from a <br>
+     */
+    private function followsBlankLine(ElementInterface $element, bool $allowSpaces = false): bool
     {
         $siblings = 0;
         $node     = $element;
         while (true) {
             $end = PrecedingMarkdown::getEndOfSiblings($node, $siblings);
-            if ($end !== '') {
-                return $end === "\n\n";
+            if ($end === "\n\n") {
+                return true;
+            }
+
+            // The blank line can also be before whitespace at the start of an element around it
+            if ($end !== '' && (! $allowSpaces || PrecedingMarkdown::hasContent($node, $siblings) || $siblings > PrecedingMarkdown::MAX_SIBLINGS)) {
+                return $allowSpaces && PrecedingMarkdown::endsInBlankLine($node);
             }
 
             $parent = $node->getParent();
