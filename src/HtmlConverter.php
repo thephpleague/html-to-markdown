@@ -17,6 +17,7 @@ use League\HTMLToMarkdown\Converter\ImageConverter;
 use League\HTMLToMarkdown\Converter\LinkConverter;
 use League\HTMLToMarkdown\Converter\PreformattedConverter;
 use League\HTMLToMarkdown\Converter\TableConverter;
+use League\HTMLToMarkdown\Converter\TextConverter;
 
 /**
  * A helper class to convert HTML to Markdown.
@@ -1141,8 +1142,15 @@ class HtmlConverter implements HtmlConverterInterface
         }
 
         $converter = $this->environment->getConverterByTag($tag);
+        $markdown  = $converter->convert($element);
 
-        return $converter->convert($element);
+        // Escape only literal text at a new paragraph, before it mixes with Markdown from other converters.
+        // Spaces there would hide a marker from being escaped, or add up to the indentation of a code block.
+        if ($converter instanceof TextConverter && $this->getConfig()->getOption('strip_tags') && $this->followsBlankLine($element, true)) {
+            return LineStart::escape(\ltrim($markdown, ' '));
+        }
+
+        return $markdown;
     }
 
     /**
@@ -1828,17 +1836,25 @@ class HtmlConverter implements HtmlConverterInterface
         $end = PrecedingMarkdown::getEndOfInlineContent($element);
 
         return $end === '' || $end === "\n"
-            || ($end === ' ' && (! PrecedingMarkdown::hasContent($element) || PrecedingMarkdown::getEndOfSiblings($element) === "\n "));
+            || ($end === ' ' && (! PrecedingMarkdown::hasContent($element) || PrecedingMarkdown::endsInNewline($element, [])));
     }
 
-    private function followsBlankLine(ElementInterface $element): bool
+    /**
+     * @param bool $allowSpaces Whether there can be spaces or line breaks after the blank line, such as from a <br>
+     */
+    private function followsBlankLine(ElementInterface $element, bool $allowSpaces = false): bool
     {
         $siblings = 0;
         $node     = $element;
         while (true) {
             $end = PrecedingMarkdown::getEndOfSiblings($node, $siblings);
-            if ($end !== '') {
-                return $end === "\n\n";
+            if ($end === "\n\n") {
+                return true;
+            }
+
+            // The blank line can also be before whitespace at the start of an element around it
+            if ($end !== '' && (! $allowSpaces || PrecedingMarkdown::hasContent($node, $siblings) || $siblings > PrecedingMarkdown::MAX_SIBLINGS)) {
+                return $allowSpaces && PrecedingMarkdown::endsInBlankLine($node);
             }
 
             $parent = $node->getParent();

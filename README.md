@@ -228,6 +228,7 @@ $markdown = $converter->convert($html);
 ### Limitations
 
 - Markdown Extra, MultiMarkdown and other variants aren't supported – just Markdown.
+- The output is meant for parsers which follow the [CommonMark spec](https://spec.commonmark.org/), such as [league/commonmark](https://github.com/thephpleague/commonmark). Other parsers might show some of it differently, and we usually don't add workarounds for them. If the HTML is untrusted, always sanitize the final HTML after rendering the Markdown, whichever parser you use.
 
 ### Style notes
 
@@ -263,7 +264,10 @@ HTML To Markdown creates a DOMDocument from the supplied HTML, walks through the
 
 Use one of these great libraries:
 
- - [league/commonmark](https://github.com/thephpleague/commonmark) (recommended)
+ - [league/commonmark](https://github.com/thephpleague/commonmark) (recommended, follows the CommonMark spec)
+
+These don't fully follow the spec, so results aren't guaranteed:
+
  - [cebe/markdown](https://github.com/cebe/markdown)
  - [PHP Markdown](https://michelf.ca/projects/php-markdown/)
  - [Parsedown](https://github.com/erusev/parsedown) - Turn on its [safe mode](https://github.com/erusev/parsedown#security) for untrusted content. Any HTML tags will then be shown as text.

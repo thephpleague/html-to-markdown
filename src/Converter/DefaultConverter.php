@@ -76,7 +76,28 @@ class DefaultConverter implements ConverterInterface, ConfigurationAwareInterfac
                 return $this->convertWith(new TextConverter(), $element);
             }
 
-            return $element->getValue();
+            $markdown = $element->getValue();
+
+            // The text of a block would otherwise run into the text which follows it.
+            // Scripts and styles only start an HTML block, but don't break up the text around them.
+            if (RawHtml::isBlockTag($tag) && ! \in_array($tag, ['script', 'style'], true) && \trim($markdown) !== '') {
+                $trimmed = \rtrim($markdown);
+                if ($this->config->getOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN)) {
+                    $newlines = \substr_count($markdown, "\n", \strlen($trimmed));
+                    if ($newlines === 0) {
+                        return $trimmed . ($trimmed !== $markdown || $this->isFollowedInline($element) ? ' ' : '');
+                    }
+
+                    // What comes next might need a line of its own, such as after code kept as HTML
+                    if ($newlines === 1) {
+                        return $markdown;
+                    }
+                }
+
+                return $trimmed . "\n\n";
+            }
+
+            return $markdown;
         }
 
         $markdown = RawHtml::fromElement($element, (bool) $this->config->getOption('preserve_comments', false));
@@ -143,6 +164,23 @@ class DefaultConverter implements ConverterInterface, ConfigurationAwareInterfac
         \assert($text !== null);
 
         return $text;
+    }
+
+    /**
+     * Whether anything comes after a block on its line, which can also be after other stripped tags around it
+     */
+    private function isFollowedInline(ElementInterface $element): bool
+    {
+        for ($node = $element; $node->getNextSibling() === null; $node = $parent) {
+            $parent = $node->getParent();
+
+            // Another block takes care of what follows it
+            if ($parent === null || RawHtml::isBlockTag($parent->getTagName()) || \in_array($parent->getTagName(), RawHtml::INLINE_CONTENT_TAGS, true)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

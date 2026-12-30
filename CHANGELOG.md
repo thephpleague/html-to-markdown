@@ -9,6 +9,11 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 - The converter now reads the text inside `<pre>` and `<code>` without the highlighting tags, regardless of `strip_tags`. Line breaks from `<br>` and block elements become newlines in preformatted code and spaces in inline code. The contents of `<script>`, `<style>` and `<template>` are omitted (#245, #311)
 - `remove_nodes` now also applies inside `<pre>` and `<code>`. Syntax highlighters often wrap code in `<span>` or `<div>`, so removing those can leave out some or all of the code (#311)
 
+### Fixed
+
+- Fixed text running together after block elements removed by `strip_tags`, such as adjacent table cells without `TableConverter`. Stripped blocks now separate their text from what follows with a blank line, or a space inside links and other inline Markdown (#297)
+- Fixed text after a blank line not being escaped with `strip_tags` where it looks like a list marker, blockquote or thematic break, such as `<div>Hello</div>- item`, and being indented by the whitespace between nested blocks, which could make a code block of it (#297)
+
 ## [5.2.11] - 2026-12-29
 
 ### Security
