@@ -93,7 +93,7 @@ final class PrecedingMarkdown
         $siblings = 0;
         for ($node = $element; $node !== null && ! RawHtml::isBlockTag($node->getTagName()); $node = $node->getParent()) {
             foreach (self::getSiblingValues($node) as $value) {
-                $markdown = \substr($value, -$length) . $markdown;
+                $markdown = (string) \substr($value, -$length) . $markdown;
                 if (\strlen($markdown) >= $length || ++$siblings > self::MAX_SIBLINGS) {
                     return (string) \substr($markdown, -$length);
                 }
