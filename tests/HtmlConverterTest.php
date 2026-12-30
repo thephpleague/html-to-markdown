@@ -1917,7 +1917,7 @@ EOT;
         $code = "<pre><code>a\n---\n&lt;b&gt;</code></pre>";
         $this->assertHtmlGivesMarkdown('<hr>' . $code, "***\n\n```\na\n---\n<b>\n```");
         $this->assertHtmlGivesMarkdown('<h6></h6><hr><p>a: b</p><hr>', "***\n\na: b\n\n---");
-        $this->assertHtmlGivesMarkdown('<div>---</div>' . $code, "***\n\n```\na\n---\n<b>\n```", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div>---</div>' . $code, "\\---\n\n```\na\n---\n<b>\n```", ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<hr><p>Å---</p>', "***\n\nÅ---");
         $this->assertHtmlGivesMarkdown('<p>&#65279;---</p>' . $code, "\u{FEFF}***\n\n```\na\n---\n<b>\n```");
         $this->assertHtmlGivesMarkdown('<hr><p>a</p>', "---\n\na");
@@ -2718,7 +2718,7 @@ EOT;
 
         $environment = new Environment(['strip_tags' => true]);
         $environment->addConverter(new HeaderConverter());
-        $this->assertSame("### a\n\n&lt;b&gt; &#91;x&#93;(y)&lt;c&#124;d&gt;&lt;e&gt;\n&lt;f&gt;", (new HtmlConverter($environment))->convert($html));
+        $this->assertSame("### a\n\n&lt;b&gt; &#91;x&#93;(y)\n\n&lt;c&#124;d&gt;\n\n&lt;e&gt;\n&lt;f&gt;", (new HtmlConverter($environment))->convert($html));
     }
 
     public function testEntitiesInUrlsAreNotDecoded(): void
@@ -2915,6 +2915,14 @@ EOT;
         $this->assertHtmlGivesMarkdown('<div><a><h2>x|</h2></a><br><code>&lt;c&gt;|</code></div>', "x\\|\n---\n\n  \n`<c>|`", $options + ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<div><b><h2>x|</h2></b><br><code>&lt;c&gt;|</code></div>', "x\\|\n---\n\n  \n`<c>|`", ['bold_style' => '', 'strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<h3><a><blockquote>x|<br><hr></blockquote></a><br>y</h3>', "### > x\\|  \n> ---\n\n  \ny", $options);
+
+        // Stripped blocks inside of inline Markdown don't take it away
+        $code = '<br><code>&lt;c&gt;|</code>';
+        $this->assertHtmlGivesMarkdown('<h1><section><h2>x|</h2></section>' . $code . '</h1>', "x\\|\n---\n\n<br>`<c>|`\n===================", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<a href="u"><section><h2>x|</h2></section>' . $code . '</a>', "[## x\\|  \n`<c>|`](u)", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<b><section>x|<br><hr></section>' . $code . '</b>', "**x\\|  \n---\n\n<br>`<c>|`**", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div><a><section><h2>x|</h2></section></a>' . $code . '</div>', "x\\|\n---\n\n  \n`<c>|`", $options + ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div><b><section><h2>x|</h2></section></b>' . $code . '</div>', "x\\|\n---\n\n  \n`<c>|`", ['bold_style' => '', 'strip_tags' => true]);
 
         // Only where there was one
         $this->assertHtmlGivesMarkdown('<div><a><p>x</p></a><br>y</div>', "x  \ny", $options + ['strip_tags' => true]);
@@ -3413,6 +3421,102 @@ EOT;
         $this->assertHtmlGivesMarkdown('<div>Hello</div><div>World</div>', "Hello\n\nWorld", ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown("<div>Hello</div>\n<div>World</div>", "Hello\n\nWorld", ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<p>Paragraph</p><div>Hello</div><div>World</div>', "Paragraph\n\nHello\n\nWorld", ['strip_tags' => true]);
+    }
+
+    public function testStrippedBlocksKeepTheirTextApart(): void
+    {
+        $this->assertHtmlGivesMarkdown('<section>Hello</section><section>World</section>', "Hello\n\nWorld", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<article>Hello</article>World', "Hello\n\nWorld", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<section><p>Hello</p></section><section><section>World</section></section>!', "Hello\n\nWorld\n\n!", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<dl><dt>Term</dt><dd>Description</dd></dl>', "Term\n\nDescription", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<table><tr><th>Name</th><th>Level</th></tr><tr><td>Alice</td><td>120</td></tr></table>Total', "Name\n\nLevel\n\nAlice\n\n120\n\nTotal", ['strip_tags' => true]);
+
+        // Blocks without text add nothing
+        $this->assertHtmlGivesMarkdown('Hello <section></section>World', 'Hello World', ['strip_tags' => true]);
+
+        // Inline elements still run on
+        $this->assertHtmlGivesMarkdown('<span>Hello</span><span>World</span>', 'HelloWorld', ['strip_tags' => true]);
+    }
+
+    public function testStrippedTableCellsKeepBlockMarkersLiteral(): void
+    {
+        $html = '<table><tr><td>Name</td><td>---</td><td>- item</td><td><span>1. item</span></td><td><hr></td></tr></table>';
+
+        $this->assertHtmlGivesMarkdown($html, "Name\n\n&#45;--\n\n\\- item\n\n1\\. item\n\n---", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<section>Hello</section>+ item', "Hello\n\n\\+ item", ['strip_tags' => true]);
+    }
+
+    public function testStrippedBlocksInsideLinks(): void
+    {
+        $this->assertHtmlGivesMarkdown('<a href="u"><section>Hello</section>World</a>', '[Hello World](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<a href="u"><section>Hello</section></a>', '[Hello](u)', ['strip_tags' => true]);
+
+        // What follows can be outside of an element around the block
+        $this->assertHtmlGivesMarkdown('<a href="u"><ins><section>Hello</section></ins>World</a>', '[Hello World](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<a href="u"><ins><section>Hello</section></ins></a>World', '[Hello](u)World', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<a href="u"><ins><section>Hello </section></ins>World</a>', '[Hello World](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<a href="u"><section>Hello </section>World</a>', '[Hello World](u)', ['strip_tags' => true]);
+    }
+
+    public function testBlankLinesInsideStrippedBlocksAreKept(): void
+    {
+        $options = ['strip_tags' => true];
+        $this->assertHtmlGivesMarkdown('<p><header><h3>Title</h3></header>text</p>', "### Title\n\ntext", $options);
+        $this->assertHtmlGivesMarkdown('<p><section><h1>Title</h1> </section>text</p>', "Title\n=====\n\ntext", $options);
+        $this->assertHtmlGivesMarkdown('<p><section><p>a</p></section>b</p>', "a\n\nb", $options);
+
+        // Even inside of links and emphasis
+        $this->assertHtmlGivesMarkdown('<a href="u"><section><p>a</p></section>b</a>', "[a  \nb](u)", $options);
+        $this->assertHtmlGivesMarkdown('<a href="http://a.b/"><section><p>http://a.b/</p></section></a>', '<http://a.b/>', $options);
+        $this->assertHtmlGivesMarkdown('<b><header><h1>a</h1></header><section><p>b</p></section><ul><li>c</li></ul></b>', "**a\n=\n\nb\n\n- c**", $options);
+        $this->assertHtmlGivesMarkdown('<b><section>a<br><div><pre>b</pre></div></section>c</b><pre>d</pre>', "**a  \n<pre>b</pre>\n\nc**\n\n```\nd\n```", $options);
+
+        // Neither is a single line break lost, which can end HTML or start a heading
+        $this->assertHtmlGivesMarkdown("<p><section><pre>a\n```\nb</pre></section><em>c</em></p>", "<pre>a&#10;&#96;&#96;&#96;&#10;b</pre>\n*c*", $options);
+        $this->assertHtmlGivesMarkdown('<p><section>a<br></section><section><h3>b</h3></section></p>', "a  \n### b", $options);
+
+        // Anchors aren't output as links
+        $this->assertHtmlGivesMarkdown('<a name="top"><header><h2>Title</h2></header>text</a>', "Title\n-----\n\ntext", $options + ['strip_placeholder_links' => true]);
+        $this->assertHtmlGivesMarkdown('<a name="top"><section><p>a</p></section><section><p>b</p></section></a>', "a\n\nb", $options + ['strip_placeholder_links' => true]);
+
+        // Text would otherwise be another cell, which isn't shown
+        $table = '<table><tr><td>x</td></tr><tr><td>y</td></tr></table>';
+        $this->assertHtmlGivesMarkdown('<p><figure>' . $table . '</figure>text</p>', "| x |\n|---|\n| y |\n\ntext", $options, [new TableConverter()]);
+        $this->assertHtmlGivesMarkdown('<a href="u"><figure>' . $table . '</figure>text</a>', "[| x |<br>|---|<br>| y |  \ntext](u)", $options, [new TableConverter()]);
+        $this->assertHtmlGivesMarkdown('<p><section>x|</section>text</p>', 'x\\| text', $options);
+    }
+
+    public function testSpacesFromStrippedBlocksDoNotMakeLinkDefinitions(): void
+    {
+        $options = ['strip_tags' => true];
+        $this->assertHtmlGivesMarkdown('<p><a href="u">a</a> <section>b]</section>: c</p>', '[a](u) b\\] &#58; c', $options);
+        $this->assertHtmlGivesMarkdown('<a href="u"><section>[a]</section>: c</a>', '[\\[a\\] &#58; c](u)', $options);
+        $this->assertHtmlGivesMarkdown('<a href="u"><span>[a] </span>: c</a>', '[\\[a\\] &#58; c](u)', $options);
+        $this->assertHtmlGivesMarkdown('<section>x</section><b> </b><i> </i><a href="u">a</a> b]: c', "x\n\n  [a](u) b\\]&#58; c", $options);
+        $this->assertHtmlGivesMarkdown('<section>x</section>y <a href="u">a</a> b]: c', "x\n\ny [a](u) b\\]: c", $options);
+    }
+
+    public function testSpacesAfterStrippedBlocks(): void
+    {
+        $options = ['strip_tags' => true];
+        $this->assertHtmlGivesMarkdown('<section>Hello</section> 1. item', "Hello\n\n1\\. item", $options);
+        $this->assertHtmlGivesMarkdown('<section>Hello</section> - item', "Hello\n\n\\- item", $options);
+        $this->assertHtmlGivesMarkdown('<table><tr><td>Name</td><td> <span>- item</span></td></tr></table>', "Name\n\n\\- item", $options);
+
+        // There can be a line break in between
+        $this->assertHtmlGivesMarkdown("<header>Hi</header>\n<br>\n2. two", "Hi\n\n  \n2\\. two", $options);
+        $this->assertHtmlGivesMarkdown('<section>Hello</section><b> </b>2. item', "Hello\n\n 2\\. item", $options);
+        $this->assertHtmlGivesMarkdown('<section>Hello</section><br><section><section> - item</section></section>', "Hello\n\n  \n\\- item", $options);
+
+        // Which can also be at the start of an element around it
+        $this->assertHtmlGivesMarkdown('<section>Hello</section><span><b> </b>1. item</span>', "Hello\n\n 1\\. item", $options);
+        $this->assertHtmlGivesMarkdown('<section>Hello</section><section><br>2. two</section>', "Hello\n\n  \n2\\. two", $options);
+        $this->assertHtmlGivesMarkdown("<header>Hi</header>\n<main>\n <br>\n <section>\n  <div>\n   <nav>\n    <article>\n     World</article></nav></div></section></main>", "Hi\n\n  \nWorld", $options);
+        $this->assertHtmlGivesMarkdown('foo <span><b> </b>- a</span>', 'foo  - a', $options);
+
+        // The whitespace between nested blocks would otherwise add up to an indented code block
+        $html = "<div>Hello</div>\n<div>\n  <section>\n    <article>\n      <div>\n        World\n      </div>\n    </article>\n  </section>\n</div>";
+        $this->assertHtmlGivesMarkdown($html, "Hello\n\nWorld", $options);
     }
 
     public function testRemoveNodes(): void
