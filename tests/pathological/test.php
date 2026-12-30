@@ -331,6 +331,12 @@ $cases = [
             return '~~' . str_repeat('a', $n) . '~~';
         },
     ],
+    'Underscores in one long URL' => [
+        'sizes' => [40000, 160000, 640000],
+        'input' => static function (int $n): string {
+            return '<p>https://example.com/' . str_repeat('a_b_', $n) . str_repeat('a@', $n) . '</p>';
+        },
+    ],
     'URLs in a row without a tilde' => [
         'extension' => 'strikethrough',
         'sizes' => [10000, 40000, 160000],

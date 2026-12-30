@@ -2625,6 +2625,34 @@ EOT;
         $this->assertHtmlGivesMarkdown('<p>a <textarea>\\</textarea> c</p>', 'a <textarea>\\\\</textarea> c');
     }
 
+    public function testUnderscoresInUrlsAndEmailAddresses(): void
+    {
+        $this->assertHtmlGivesMarkdown('<p>https://example.com/report_final_v2.pdf</p>', 'https://example.com/report_final_v2.pdf');
+        $this->assertHtmlGivesMarkdown('<p>See (www.example.com/a__b?c_d=1&amp;e_f=2).</p>', 'See (www.example.com/a__b?c_d=1&amp;e_f=2).');
+        $this->assertHtmlGivesMarkdown('<p>HTTP://example.com/é_ü</p>', 'HTTP://example.com/é_ü');
+        $this->assertHtmlGivesMarkdown('<p>ftp://example.com/a_b</p>', 'ftp://example.com/a_b');
+        $this->assertHtmlGivesMarkdown('<p>john_doe@example.com or a_b@my_host.example.com</p>', 'john_doe@example.com or a_b@my_host.example.com');
+        $this->assertHtmlGivesMarkdown('<p>https://example.com/a_b</p>', 'https://example.com/a_b', ['strip_tags' => true, 'italic_style' => '_', 'bold_style' => '__']);
+        $this->assertHtmlGivesMarkdown('<p><i>https://example.com/a_b</i></p>', '_https://example.com/a_b_', ['italic_style' => '_']);
+
+        // These could still make emphasis
+        $this->assertHtmlGivesMarkdown('<p>https://example.com/_a_b_/c_</p>', 'https://example.com/\_a_b\_/c\_');
+        $this->assertHtmlGivesMarkdown('<p>https://example.com/__a__</p>', 'https://example.com/\_\_a\_\_');
+        $this->assertHtmlGivesMarkdown('<p>https://example.com/a_<u>b</u></p>', 'https://example.com/a\_<u>b</u>');
+        $this->assertHtmlGivesMarkdown('<p>_john_doe@example.com_</p>', '\_john_doe@example.com\_');
+        $this->assertHtmlGivesMarkdown('<p>https://example.com/a*b_c|d[e]\\</p>', 'https://example.com/a\*b_c\|d\[e\]\\\\');
+
+        // Not URLs or email addresses
+        $this->assertHtmlGivesMarkdown('<p>a_b https://example.com/ c_d e_f@g h_i@</p>', 'a\_b https://example.com/ c\_d e\_f@g h\_i@');
+        $this->assertHtmlGivesMarkdown('<p><a href="/a">https://example.com/a_b</a></p>', '[https://example.com/a\_b](/a)');
+        $this->assertHtmlGivesMarkdown('<p><a href="https://example.com/a_b">https://example.com/a_b</a></p>', '<https://example.com/a_b>');
+
+        // Some parsers would start emphasis there, which code could then end
+        $this->assertHtmlGivesMarkdown('<p>https://example.com/a_b <code>_</code></p>', 'https://example.com/a_b <code>&#95;</code>');
+        $this->assertHtmlGivesMarkdown('<p>a_b@example.com <code>_</code></p>', 'a_b@example.com <code>&#95;</code>');
+        $this->assertHtmlGivesMarkdown('<p>https://example.com/a_b <code>c</code></p>', 'https://example.com/a_b `c`');
+    }
+
     public function testCodeAfterUrlIsNotPartOfIt(): void
     {
         $this->assertHtmlGivesMarkdown('<p>https://a.b/<code>&lt;b&gt;</code></p>', 'https://a.b/<code>&#60;b&#62;</code>');
