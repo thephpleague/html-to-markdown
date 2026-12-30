@@ -26,32 +26,38 @@ class PreformattedConverter implements ConverterInterface, ConfigurationAwareInt
     {
         // A custom converter can replace a code child with a text node. A leading break
         // in that output isn't the newline HTML ignores immediately after a <pre>.
-        $original       = PreformattedCode::getContext($this->config);
-        $startsWithCode = $original !== null && $original->startsWithCode;
+        $original = PreformattedCode::getContext($this->config);
 
-        $codeBlock = RawHtml::cannotBeFenced($element, $this->config) ? null : $this->convertToFencedCodeBlock($element, $original);
-        if ($codeBlock !== null) {
-            return $codeBlock . "\n\n";
+        if (RawHtml::cannotBeFenced($element, $this->config)) {
+            $text = CodeText::preformatted($element, $this->config, $original !== null && $original->startsWithCode);
+
+            // The HTML parser will discard the first newline immediately after <pre>.
+            return RawHtml::fromCode((\substr($text, 0, 1) === "\n" ? "\n" : '') . $text, 'pre');
         }
 
-        $text = CodeText::preformatted($element, $this->config, $startsWithCode);
-        // The HTML parser will discard the first newline immediately after <pre>.
-        if (\substr($text, 0, 1) === "\n") {
-            $text = "\n" . $text;
+        $codeBlock = $this->convertToFencedCodeBlock($element, $original);
+        $markdown  = Backticks::withReliableEnd($codeBlock);
+
+        // Some parsers would take the items after this one for part of an HTML block, or the marker for an underline
+        if ($markdown !== $codeBlock && $element->isDescendantOf('li')) {
+            $markdown = '<wbr>' . $markdown;
         }
 
-        return RawHtml::fromCode($text, 'pre');
+        return $markdown . "\n\n";
     }
 
-    private function convertToFencedCodeBlock(ElementInterface $element, ?PreformattedCode $original): ?string
+    private function convertToFencedCodeBlock(ElementInterface $element, ?PreformattedCode $original): string
     {
         $pre    = $original ?? new PreformattedCode($element->getChildren(), $this->config);
         $source = $original === null && $pre->code !== null ? $pre->code : $element;
         $text   = CodeText::preformatted($source, $this->config, $original !== null && $original->startsWithCode);
-        // Without a configuration, there's no way to tell whether the code was already converted
-        $mayBeConverted = $this->config === null || ($original !== null && $pre->code !== null);
-        if ($mayBeConverted && $this->isFencedCodeBlock(\trim($text))) {
-            return \trim($text);
+        // One written out in the <pre> is taken for its own fence as well. In a <code> which hasn't been converted yet, it's
+        // part of the code, but there's no way to tell without a configuration.
+        $mayBeFenced = $this->config === null || $original !== null || $pre->code === null;
+        if ($mayBeFenced && $this->isFencedCodeBlock(\trim($text))) {
+            $hasCustomFence = $this->config !== null && $this->config->getOption(Backticks::HAS_CUSTOM_FENCE) === true;
+
+            return $hasCustomFence ? \trim($text) : Backticks::withFenceLanguage(\trim($text));
         }
 
         return $pre->fence($text);

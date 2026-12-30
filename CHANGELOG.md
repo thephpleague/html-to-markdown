@@ -8,7 +8,36 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 - The converter now reads the text inside `<pre>` and `<code>` without the highlighting tags, regardless of `strip_tags`. Line breaks from `<br>` and block elements become newlines in preformatted code and spaces in inline code. The contents of `<script>`, `<style>` and `<template>` are omitted (#245, #311)
 - `remove_nodes` now also applies inside `<pre>` and `<code>`. Syntax highlighters often wrap code in `<span>` or `<div>`, so removing those can leave out some or all of the code (#311)
-- Text inside a `<pre>` which looks like a fenced code block is now output as code, fences included, rather than used as the code block itself (#311)
+
+## [5.2.11] - 2026-12-29
+
+### Security
+
+Some Markdown parsers don't comply with the CommonMark spec, and could turn code or the text of a link in this library's output into live HTML or a `javascript:` link. Parsers which follow the spec aren't affected. This release works around that for:
+
+- Code after or inside of a tag such as `<label>`, `<button>` or a custom element at the start of a line
+- Code after a blank line inside of a `<div>`, `<details>` or other block kept as HTML
+- Most cases of code anywhere after a block or comment kept as HTML
+- Code with a `|` in the first row of a table
+- Code right after a backslash
+- Code blocks with a language such as `c++` or `c#`
+- Code blocks with a line of only three or more backticks, which are now output as HTML
+- Links with a blank line in their text
+
+Code in a `<pre>` could also become live HTML with any Markdown parser, inside of or after an element with a custom converter which extends `EmphasisConverter`. This is fixed as well.
+
+### Changed
+
+- The languages `c++`, `c#` and `f#` of fenced code blocks are now output as `cpp`, `csharp` and `fsharp`. Any other name with characters other than ASCII letters, digits, `-` and `_` is left out, as is anything after the name in a fence written out in a `<pre>`.
+- Code inside of a block kept as HTML, such as a `<div>`, is now always output as HTML instead of Markdown. Code blocks there keep their language.
+- Links with paragraphs, headings, lists or other blocks in their text now stay links, with line breaks or `<br>` instead of blank lines
+- There's now a blank line between a block kept as HTML and whatever follows it, so that Markdown there is parsed. Documents with code in them can also have a `<wbr>` before other tags at the start of a line.
+
+### Fixed
+
+- Fixed text such as `1. foo` after a line break in a list item or blockquote becoming a list, such as in `<ul><li>Steps:<br>1. foo</li></ul>`. The same goes for `- foo` and `+ foo` in a blockquote, or with a space or new line before them in a list item. (#322)
+- Fixed the alignment of columns being lost in tables converted with `TableConverter` when it's set with `text-align` in a `style` attribute or with an `align` attribute in upper case (#321)
+- Fixed lines which start with a link being left out by some Markdown parsers when code in them has a `]`, a space and a `:`, such as `<a href="u"><code>a[0] : b</code></a>`
 
 ## [5.2.10] - 2026-12-29
 
@@ -567,7 +596,8 @@ not ideally set, so this releases fixes that. Moving forwards this should reduce
 ### Added
  - Initial release
 
-[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.2.10...master
+[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.2.11...master
+[5.2.11]: https://github.com/thephpleague/html-to-markdown/compare/5.2.10...5.2.11
 [5.2.10]: https://github.com/thephpleague/html-to-markdown/compare/5.2.9...5.2.10
 [5.2.9]: https://github.com/thephpleague/html-to-markdown/compare/5.2.8...5.2.9
 [5.2.8]: https://github.com/thephpleague/html-to-markdown/compare/5.2.7...5.2.8
