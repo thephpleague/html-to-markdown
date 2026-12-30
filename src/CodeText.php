@@ -52,20 +52,20 @@ final class CodeText
     public static function inline(ElementInterface $element, ?Configuration $config): string
     {
         $code = new self($config);
-        $code->read($element, true);
+        $code->read($element);
 
-        return \str_replace("\n", ' ', $code->text);
+        return RawHtml::joinLines($code->text);
     }
 
     public static function preformatted(ElementInterface $element, ?Configuration $config, bool $startsWithCode = false): string
     {
         $code = new self($config);
-        $code->read($element, false, ! $startsWithCode && $element->getTagName() === 'pre');
+        $code->read($element, ! $startsWithCode && $element->getTagName() === 'pre');
 
         return $code->text;
     }
 
-    private function read(ElementInterface $element, bool $inline, bool $stripFirstNewline = false): void
+    private function read(ElementInterface $element, bool $stripFirstNewline = false): void
     {
         foreach ($element->getChildren() as $index => $child) {
             $instruction = $child instanceof Element ? $child->getProcessingInstruction() : null;
@@ -76,10 +76,7 @@ final class CodeText
 
             if ($child->isText() || $tag === '#cdata-section' || $instruction !== null) {
                 $text = \str_replace(["\r\n", "\r"], "\n", $instruction ?? $child->getValue());
-                if ($inline) {
-                    // Literal newlines in inline code have always been removed.
-                    $text = \str_replace("\n", '', $text);
-                } elseif ($stripFirstNewline && $index === 0 && \substr($text, 0, 1) === "\n") {
+                if ($stripFirstNewline && $index === 0 && \substr($text, 0, 1) === "\n") {
                     // HTML ignores one newline immediately after <pre>, but not a break from a child.
                     $text = (string) \substr($text, 1);
                 }
@@ -100,7 +97,7 @@ final class CodeText
                 }
 
                 if ($child->hasChildren()) {
-                    $this->read($child, $inline, $tag === 'pre');
+                    $this->read($child, $tag === 'pre');
                 }
 
                 if ($block) {

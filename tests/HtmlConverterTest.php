@@ -658,7 +658,7 @@ class HtmlConverterTest extends TestCase
         yield 'escaped punctuation' => ['<p>*<em>a*</em>.</p>', '\\**a\\**.'];
         yield 'underscores' => ['<p><em>foo</em>, <b>"bar"</b></p>', '_foo_, __"bar"__', ['italic_style' => '_', 'bold_style' => '__']];
         yield 'highlighted code after' => ['<p><b>Note:</b><code><i>x</i></code>text</p>', '**Note:**`x`text'];
-        yield 'code with only a break after' => ['<p><b>Note:</b><code><br></code>text</p>', '**Note:**<code> </code>text'];
+        yield 'code with only a break after' => ['<p><b>Note:</b><code><br></code>text</p>', '<b>Note:</b>text'];
         yield 'emphasis of the other kind after' => ['<p><b>Note:</b><em>text</em></p>', '**Note:**_text_', ['italic_style' => '_']];
         yield 'whitespace in emphasis of the other kind after' => ['<p><b>Note:</b><em> text</em></p>', '**Note:** _text_', ['italic_style' => '_']];
         yield 'preserved comment after' => ['<p><b>Note:</b><!-- keep -->text</p>', '**Note:**<!-- keep -->text', ['preserve_comments' => ['keep']]];
@@ -1401,14 +1401,14 @@ EOT;
     public function testCodeSamples(): void
     {
         $this->assertHtmlGivesMarkdown('<code>&lt;p&gt;Some sample HTML&lt;/p&gt;</code>', '`<p>Some sample HTML</p>`');
-        $this->assertHtmlGivesMarkdown("<code>\n&lt;p&gt;Some sample HTML&lt;/p&gt;\n&lt;p&gt;And another line&lt;/p&gt;\n</code>", '`<p>Some sample HTML</p><p>And another line</p>`');
+        $this->assertHtmlGivesMarkdown("<code>\n&lt;p&gt;Some sample HTML&lt;/p&gt;\n&lt;p&gt;And another line&lt;/p&gt;\n</code>", '`<p>Some sample HTML</p> <p>And another line</p>`');
         $this->assertHtmlGivesMarkdown('<code>`</code>', '`` ` ``');
         $this->assertHtmlGivesMarkdown('<code>test</code>', '`test`');
         $this->assertHtmlGivesMarkdown('<code>test `` test</code>', '`test `` test`');
         $this->assertHtmlGivesMarkdown('<code>test` `test</code>', '``test` `test``');
-        $this->assertHtmlGivesMarkdown("<p><code>\n&lt;p&gt;Some sample HTML&lt;/p&gt;\n&lt;p&gt;And another line&lt;/p&gt;\n</code></p><p>Paragraph after code.</p>", "`<p>Some sample HTML</p><p>And another line</p>`\n\nParagraph after code.");
-        $this->assertHtmlGivesMarkdown("<p><code>\n#sidebar h1 {\n    font-size: 1.5em;\n    font-weight: bold;\n}\n</code></p>", '`#sidebar h1 {    font-size: 1.5em;    font-weight: bold;}`');
-        $this->assertHtmlGivesMarkdown("<p><code>#sidebar h1 {\n    font-size: 1.5em;\n    font-weight: bold;\n}\n</code></p>", '`#sidebar h1 {    font-size: 1.5em;    font-weight: bold;}`');
+        $this->assertHtmlGivesMarkdown("<p><code>\n&lt;p&gt;Some sample HTML&lt;/p&gt;\n&lt;p&gt;And another line&lt;/p&gt;\n</code></p><p>Paragraph after code.</p>", "`<p>Some sample HTML</p> <p>And another line</p>`\n\nParagraph after code.");
+        $this->assertHtmlGivesMarkdown("<p><code>\n#sidebar h1 {\n    font-size: 1.5em;\n    font-weight: bold;\n}\n</code></p>", '`#sidebar h1 {    font-size: 1.5em;    font-weight: bold; }`');
+        $this->assertHtmlGivesMarkdown("<p><code>#sidebar h1 {\n    font-size: 1.5em;\n    font-weight: bold;\n}\n</code></p>", '`#sidebar h1 {    font-size: 1.5em;    font-weight: bold; }`');
         $this->assertHtmlGivesMarkdown('<pre><code>&lt;p&gt;Some sample HTML&lt;/p&gt;</code></pre>', "```\n<p>Some sample HTML</p>\n```");
         $this->assertHtmlGivesMarkdown('<pre><code class="language-php">&lt;?php //Some php code ?&gt;</code></pre>', "```php\n<?php //Some php code ?>\n```");
         $this->assertHtmlGivesMarkdown("<pre><code class=\"language-php\">&lt;?php //Some multiline php code\n\$myVar = 2; ?&gt;</code></pre>", "```php\n<?php //Some multiline php code\n\$myVar = 2; ?>\n```");
@@ -1504,7 +1504,7 @@ EOT;
     public function testBreakAfterHighlightedBlockStartsAnotherLine(): void
     {
         $this->assertHtmlGivesMarkdown('<pre><div>a</div><br>b</pre>', "```\na\n\nb\n```");
-        $this->assertHtmlGivesMarkdown('<code><div>a</div><br>b</code>', '`a  b`');
+        $this->assertHtmlGivesMarkdown('<code><div>a</div><br>b</code>', '`a b`');
     }
 
     public function testRemovedSiblingsDoNotHideTheCodeLanguage(): void
@@ -1686,7 +1686,34 @@ EOT;
         $this->assertHtmlGivesMarkdown('<code>  </code>', '<code>  </code>');
         $this->assertHtmlGivesMarkdown('<code>a<code>`b`</code></code>', '`` a`b` ``');
         $this->assertHtmlGivesMarkdown('<code>a<code>b</code></code>', '`ab`');
-        $this->assertHtmlGivesMarkdown("<p>x <code>a` `\n```\n**b**</code> y</p>", 'x ``a` ````**b**`` y');
+        $this->assertHtmlGivesMarkdown("<p>x <code>a` `\n```\n**b**</code> y</p>", 'x ``a` ` ``` **b**`` y');
+    }
+
+    public function testLineBreaksInsideInlineCode(): void
+    {
+        $this->assertHtmlGivesMarkdown("<p>Run <code>git commit\n--amend</code> now</p>", 'Run `git commit --amend` now');
+        $this->assertHtmlGivesMarkdown("<p><code>a\r\nb\rc</code></p>", '`a b c`');
+        $this->assertHtmlGivesMarkdown("<p><code>a\n\nb</code></p>", '`a b`');
+        $this->assertHtmlGivesMarkdown("<p><code>a\n`b</code></p>", '``a `b``');
+        $this->assertHtmlGivesMarkdown("<h3><code>a\nb</code></h3>", '### `a b`');
+        $this->assertHtmlGivesMarkdown("<p><code><span>a</span>\n<span>b\n</span>c<br>\nd</code></p>", '`a b c d`');
+
+        // Kept as HTML
+        $this->assertHtmlGivesMarkdown("<div>x <code>a\nb</code></div>", '<div>x <code>a b</code></div>');
+        $this->assertHtmlGivesMarkdown("<div>x <code>\na\n</code></div>", '<div>x <code>a</code></div>');
+        $withoutCodeConverter = new Environment();
+        $withoutCodeConverter->addConverter(new ParagraphConverter());
+        $this->assertSame('<code>a b c</code>', (new HtmlConverter($withoutCodeConverter))->convert("<p><code>a\nb&#13;c</code></p>"));
+
+        // Browsers don't merge a line break with a no-break space
+        $this->assertHtmlGivesMarkdown("<p><code>a&nbsp;\nb</code></p>", "`a\u{A0} b`");
+
+        // There's already something to keep these apart, or nothing to keep apart
+        $this->assertHtmlGivesMarkdown("<p><code>a\n    b</code></p>", '`a    b`');
+        $this->assertHtmlGivesMarkdown("<p><code>a \nb</code></p>", '`a b`');
+        $this->assertHtmlGivesMarkdown("<p><code>a\n \nb</code></p>", '`a b`');
+        $this->assertHtmlGivesMarkdown("<p>x<code>\na\n</code>y</p>", 'x`a`y');
+        $this->assertHtmlGivesMarkdown("<p>x<code>\n</code>y</p>", 'xy');
     }
 
     /**
@@ -3605,7 +3632,7 @@ EOT;
      */
     public static function provideCodeAfterTagsWhichMightStartAnHtmlBlock(): iterable
     {
-        yield 'email address after a line break in the code' => ["<p><label>x<code>a\n@b.cc &lt;b&gt;</code></label></p>", '<label>x<code>a&#64;b&#46;cc &#60;b&#62;</code></label>'];
+        yield 'email address after a line break in the code' => ["<p><label>x<code>a\n@b.cc &lt;b&gt;</code></label></p>", '<label>x<code>a &#64;b&#46;cc &#60;b&#62;</code></label>'];
         yield 'inside of it' => ['<p><label>CODE</label></p>', '<label>CODE</label>'];
         yield 'custom element' => ['<p><x-y>CODE</x-y></p>', '<x-y>CODE</x-y>'];
         yield 'after it' => ['<p><label>a</label> b CODE</p>', '<wbr><label>a</label> b CODE'];
