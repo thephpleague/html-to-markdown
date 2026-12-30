@@ -1811,11 +1811,6 @@ class HtmlConverter implements HtmlConverterInterface
                 if (\trim(Coerce::toString($style)) !== '') {
                     return false;
                 }
-            } elseif (\get_class($converter) === StrikethroughConverter::class) {
-                // Inside of another, whether there are any delimiters is up to that one
-                if (StrikethroughConverter::getLevelsInside($parent, $this->getConfig()) === 0) {
-                    return false;
-                }
             } elseif (\get_class($converter) === HeaderConverter::class) {
                 return HeaderConverter::isSetext($parent, $this->getConfig());
             } elseif (RawHtml::isBlockTag($tag) && $tag !== 'html' && $tag !== 'body') {

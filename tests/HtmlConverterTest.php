@@ -782,7 +782,8 @@ class HtmlConverterTest extends TestCase
         yield 'block kept as HTML after a break' => ['<del>x<br><details>a</details>b</del>', "<del>x  \n<details>a</details>\nb</del>"];
         yield 'code block which can\'t be fenced' => ["<p><del><pre>```\na</pre><b>b</b></del></p>", "<pre>&#96;&#96;&#96;&#10;a</pre>\n**b**", $stripTags];
         yield 'inside of a block kept as HTML' => ['<div>a <del><code>b</code></del></div><del>c</del>', "<div>a ~~<code>b</code>~~</div>\n\n~~c~~"];
-        yield 'tag at the start of one, with code' => ['<strike><label>a</label></strike> <code>b</code>', '~~<label>a</label>~~ `b`'];
+        yield 'tag at the start of one, with code' => ['<strike><label>a</label></strike> <code>b</code>', '~~<wbr><label>a</label>~~ <code>b</code>'];
+        yield 'strike kept as HTML' => ['<p><strike>(a)</strike>b <code>c</code></p>', '<s>(a)</s>b `c`'];
         yield 'in a paragraph inside of a link' => ['<a href="u"><p>a</p><p><del>b</del></p></a>', "[a  \n~~b~~](u)"];
         yield 'one inside of a paragraph inside of one' => ['<del><p>A <s>B</s></p></del>', "<del>A ~~B~~\n\n</del>"];
         yield 'one next to one around a block' => ['<del>A</del><del cite="u"><p>B</p></del>', "~~A~~<del cite=\"u\">B\n\n</del>"];

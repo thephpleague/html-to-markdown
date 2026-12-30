@@ -124,7 +124,10 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
                 return $prefix . $suffix;
             }
 
-            return $prefix . '<' . $element->getTagName() . '>' . $content . '</' . $element->getTagName() . '>' . $suffix;
+            // Some parsers don't know of <strike>, and would start an HTML block at it
+            $tagName = $element->getTagName() === 'strike' ? 's' : $element->getTagName();
+
+            return $prefix . '<' . $tagName . '>' . $content . '</' . $tagName . '>' . $suffix;
         }
 
         if (\trim($style) === '' && LineStart::endsInDashes($content . $trailing)) {
