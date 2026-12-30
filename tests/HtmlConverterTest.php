@@ -1342,6 +1342,20 @@ EOT;
         $this->assertHtmlGivesMarkdown($html, "a\n\n| b |\n|---|\n| c |", [], [$converter]);
     }
 
+    public function testCaptionOfATableWhichACustomConverterUnwraps(): void
+    {
+        $converter = new class extends TableConverter {
+            public function convert(ElementInterface $element): string
+            {
+                return $element->getAttribute('class') === 'layout' ? $element->getValue() : parent::convert($element);
+            }
+        };
+
+        $html = '<table>%s<tr><td>a</td><td><table class="layout"><caption>Inner</caption><tr><td>x</td></tr></table></td></tr></table>';
+        $this->assertHtmlGivesMarkdown(\sprintf($html, ''), "Inner\n\n| a | \\| x \\| \\|---\\| |\n|---|---|", [], [$converter]);
+        $this->assertHtmlGivesMarkdown(\sprintf($html, '<caption>Outer</caption>'), "Outer\n\nInner\n\n| a | \\| x \\| \\|---\\| |\n|---|---|", [], [$converter]);
+    }
+
     public function testTableInACellWithoutAConverter(): void
     {
         $converter = new class extends TableConverter {

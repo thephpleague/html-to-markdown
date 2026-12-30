@@ -867,10 +867,17 @@ class HtmlConverter implements HtmlConverterInterface
         }
 
         if ($converter instanceof TableConverter && $outerTableState !== null) {
-            [$alignments] = $converter->swapState($outerTableState);
+            [$alignments, $caption] = $converter->swapState();
             if ($isAmongRows) {
-                $converter->swapState([$alignments, $outerTableState[1]]);
+                $outerTableState[0] = $alignments;
             }
+
+            // A custom converter which unwraps the table might not have output its caption
+            if ($caption !== null && $caption !== '') {
+                $outerTableState[1] .= ($outerTableState[1] === null || $outerTableState[1] === '' ? '' : "\n\n") . $caption;
+            }
+
+            $converter->swapState($outerTableState);
         }
 
         $endsHtmlBlock = false;
