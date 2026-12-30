@@ -7,6 +7,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 ### Fixed
 
 - Fixed tables converted with `TableConverter` being broken by another table inside of them, which added a second delimiter row, left columns out of the first one, or replaced or took the caption (#324)
+- Fixed the delimiter row of a table in a cell of another table being output as text in that cell with `TableConverter`, such as `\|---\|` (#324)
 
 ## [5.2.11] - 2026-12-29
 

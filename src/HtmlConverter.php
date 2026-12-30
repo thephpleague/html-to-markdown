@@ -767,8 +767,10 @@ class HtmlConverter implements HtmlConverterInterface
         }
 
         // One inside of another can't use or change what's kept for the one around it
-        $outerTableState = $converter instanceof TableConverter && $tag === 'table' && $element->isDescendantOf('table') ? $converter->swapState() : null;
-        $isAmongRows     = $outerTableState !== null && $this->isDirectlyInsideTable($element);
+        $isNestedTable   = $converter instanceof TableConverter && $tag === 'table' && $element->isDescendantOf('table');
+        $isInFlatCell    = $isNestedTable && $this->isInsideFlatCell($element);
+        $outerTableState = $converter instanceof TableConverter && $isNestedTable ? $converter->swapState([$isInFlatCell ? null : [], null]) : null;
+        $isAmongRows     = $isNestedTable && ! $isInFlatCell && $this->isDirectlyInsideTable($element);
         if ($converter instanceof TableConverter && $outerTableState !== null && $isAmongRows) {
             // Its rows continue the ones before it, so only the caption is kept apart
             $converter->swapState([$outerTableState[0], null]);
@@ -1615,6 +1617,25 @@ class HtmlConverter implements HtmlConverterInterface
         for ($parent = $element->getParent(); $parent !== null; $parent = $parent->getParent()) {
             if (\in_array($parent->getTagName(), ['table', 'td', 'th', 'caption'], true)) {
                 return $parent->getTagName() === 'table';
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether the element is in a cell which puts everything on one line, so a table in it can't have a delimiter row
+     */
+    private function isInsideFlatCell(ElementInterface $element): bool
+    {
+        $isInCaption = false;
+        for ($parent = $element->getParent(); $parent !== null; $parent = $parent->getParent()) {
+            $tag = $parent->getTagName();
+            if ($tag === 'caption' || $tag === 'table') {
+                // A caption is output with its table, even when it's misplaced in one of the cells
+                $isInCaption = $tag === 'caption';
+            } elseif (($tag === 'td' || $tag === 'th') && ! $isInCaption && \get_class($this->environment->getConverterByTag($tag)) === TableConverter::class) {
+                return true;
             }
         }
 
