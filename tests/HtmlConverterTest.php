@@ -1316,6 +1316,19 @@ EOT;
         $this->assertHtmlGivesMarkdown($html, $expected, $options, [new TableConverter()]);
     }
 
+    public function testTableBetweenRowsWithACustomConverter(): void
+    {
+        $converter = new class extends TableConverter {
+            public function convert(ElementInterface $element): string
+            {
+                return $element->getAttribute('class') === 'layout' ? $element->getValue() : parent::convert($element);
+            }
+        };
+
+        $html = '<table><tr><td>a</td><td>b</td></tr><table class="layout"><tr><td>x</td></tr></table><tr><td>c</td><td>d</td></tr></table>';
+        $this->assertHtmlGivesMarkdown($html, "| a | b |\n|---|---|\n| x |\n| c | d |", [], [$converter]);
+    }
+
     /**
      * @return iterable<string, array{0: string, 1: string, 2?: array<string, mixed>}>
      */
@@ -1327,6 +1340,13 @@ EOT;
         yield 'in the header' => ['<table><tr><th>A</th><th>' . $table . '</th><th align="right">C</th></tr><tr><td>a</td><td>b</td><td>c</td></tr></table>', "| A | \\| x \\| \\|---\\| | C |\n|---|---|--:|\n| a | b | c |"];
         yield 'two levels deep' => ['<table><tr><th>A</th></tr><tr><td><table><tr><td>' . $table . '</td></tr></table></td></tr><tr><td>b</td></tr></table>', "| A |\n|---|\n| \\| \\| x \\| \\|---\\| \\| \\|---\\| |\n| b |"];
         yield 'below a caption' => ['<table><caption>Cap</caption><tr><td>' . $table . '</td></tr></table>', "Cap\n\n| \\| x \\| \\|---\\| |\n|---|", ['table_caption_side' => 'top']];
+        yield 'both with a caption' => ['<table><caption>Outer</caption><tr><td>a</td><td><table><caption>Inner</caption><tr><td>x</td></tr></table></td></tr></table>', "Outer\n\n| a | Inner  \\| x \\| \\|---\\| |\n|---|---|"];
+        yield 'both with a caption at the bottom' => ['<table><caption>Outer</caption><tr><td><table><caption>Inner</caption><tr><td>x</td></tr></table></td></tr></table>', "| \\| x \\| \\|---\\|  Inner |\n|---|\n\nOuter", ['table_caption_side' => 'bottom']];
+        yield 'both with a caption, outside of a cell' => ['<table><caption>Outer</caption><tr><table><caption>Inner</caption><tr><td>x</td></tr></table></tr></table>', "Outer\n\nInner\n\n| x |\n|---|\n\n|\n||"];
+        yield 'between rows' => ['<table><tr><td>a</td><td>b</td></tr>' . $table . '<tr><td>c</td><td>d</td></tr></table>', "| a | b |\n|---|---|\n| x |\n\n| c | d |\n|---|---|"];
+        yield 'between cells' => ['<table><tr><td>a</td>' . $table . '<td>b</td></tr></table>', "| a | x |\n|---|---|\n\n| b |\n|---|"];
+        yield 'several in one cell' => ['<table><tr><td>a</td><td align="right">' . $table . $table . '</td><td>b</td></tr></table>', "| a | \\| x \\| \\|---\\|  \\| x \\| \\|---\\| | b |\n|---|--:|---|"];
+        yield 'after a caption outside of any table' => ['<caption>Cap</caption>' . $table, "Cap\n\n| x |\n|---|"];
     }
 
     public function testCodeSamples(): void

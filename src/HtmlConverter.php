@@ -766,8 +766,13 @@ class HtmlConverter implements HtmlConverterInterface
             $this->isInsideCleanTable = true;
         }
 
-        // One inside of another starts with a state of its own, so that what's left of the one around it isn't changed
+        // One inside of another can't use or change what's kept for the one around it
         $outerTableState = $converter instanceof TableConverter && $tag === 'table' && $element->isDescendantOf('table') ? $converter->swapState() : null;
+        $isAmongRows     = $outerTableState !== null && $this->isDirectlyInsideTable($element);
+        if ($converter instanceof TableConverter && $outerTableState !== null && $isAmongRows) {
+            // Its rows continue the ones before it, so only the caption is kept apart
+            $converter->swapState([$outerTableState[0], null]);
+        }
 
         // If the node has children, convert those to Markdown first
         $wasInsideKeptBlock            = $this->isInsideKeptBlock;
@@ -858,6 +863,13 @@ class HtmlConverter implements HtmlConverterInterface
             }
         }
 
+        if ($converter instanceof TableConverter && $outerTableState !== null) {
+            [$alignments] = $converter->swapState($outerTableState);
+            if ($isAmongRows) {
+                $converter->swapState([$alignments, $outerTableState[1]]);
+            }
+        }
+
         $endsHtmlBlock = false;
         // Any code block which can't be fenced is output as HTML as well
         $mightStayOpen = $mightStayOpen || ($tag === 'pre' && \substr($markdown, 0, 5) === '<pre>' && \substr($markdown, -1) !== "\n" && ! $this->isInsideFlatTable($element) && $this->mightStartLine($element));
@@ -889,10 +901,6 @@ class HtmlConverter implements HtmlConverterInterface
 
         if ($tag === 'head' && $this->hasCode && \strpos($markdown, '<head><') === 0 && ! $this->isRemovedHead($element)) {
             $markdown = "<head>\n" . (string) \substr($markdown, \strlen('<head>'));
-        }
-
-        if ($converter instanceof TableConverter && $outerTableState !== null) {
-            $converter->swapState($outerTableState);
         }
 
         $this->addDelimiters($element, $converter, $markdown);
@@ -1597,6 +1605,20 @@ class HtmlConverter implements HtmlConverterInterface
             : RawHtml::mightStartBlock($tag) && ! RawHtml::isVoidTag($tag) && $this->isKeptAsHtml($element, $converter) && ! $this->isRemovedHead($element);
 
         return $isKept && ! $this->isInsideFlatTable($element) && $this->mightStartLine($element);
+    }
+
+    /**
+     * Whether the closest table around the element has it somewhere other than in a cell or caption
+     */
+    private function isDirectlyInsideTable(ElementInterface $element): bool
+    {
+        for ($parent = $element->getParent(); $parent !== null; $parent = $parent->getParent()) {
+            if (\in_array($parent->getTagName(), ['table', 'td', 'th', 'caption'], true)) {
+                return $parent->getTagName() === 'table';
+            }
+        }
+
+        return false;
     }
 
     private function isInsideFlatTable(ElementInterface $element): bool

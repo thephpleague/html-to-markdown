@@ -6,7 +6,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ### Fixed
 
-- Fixed tables converted with `TableConverter` being broken by another table in one of their cells, which added a second delimiter row, lost columns or took the caption (#324)
+- Fixed tables converted with `TableConverter` being broken by another table inside of them, which added a second delimiter row, left columns out of the first one, or replaced or took the caption (#324)
 
 ## [5.2.11] - 2026-12-29
 
