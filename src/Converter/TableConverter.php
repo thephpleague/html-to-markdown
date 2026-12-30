@@ -123,7 +123,7 @@ class TableConverter implements ConverterInterface, PreConverterInterface, Confi
     }
 
     /**
-     * Replaces what is kept between the parts of a table, so none of it ends up in another document
+     * Replaces what is kept between the parts of a table, so none of it ends up in another table or document
      *
      * @internal
      *

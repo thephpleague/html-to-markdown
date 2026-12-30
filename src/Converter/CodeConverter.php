@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace League\HTMLToMarkdown\Converter;
 
 use League\HTMLToMarkdown\Backticks;
+use League\HTMLToMarkdown\CodeText;
 use League\HTMLToMarkdown\Coerce;
 use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\ElementInterface;
 use League\HTMLToMarkdown\LinkSyntax;
 use League\HTMLToMarkdown\PrecedingMarkdown;
+use League\HTMLToMarkdown\PreformattedCode;
 use League\HTMLToMarkdown\RawHtml;
 
 class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
@@ -25,50 +27,33 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
 
     public function convert(ElementInterface $element): string
     {
-        $language = '';
-
-        // Checking for language class on the code block
-        $classes = $element->getAttribute('class');
-
-        if ($classes) {
-            // Since tags can have more than one class, we need to find the one that starts with 'language-'
-            $classes = \preg_split('/\s+/', $classes, -1, PREG_SPLIT_NO_EMPTY) ?: [];
-            foreach ($classes as $class) {
-                if (\strpos($class, 'language-') === 0) {
-                    // Found one, save it as the selected language and stop looping over the classes.
-                    $language = Backticks::fenceLanguage((string) \substr($class, \strlen('language-')));
-                    break;
-                }
-            }
-        }
-
-        $code = RawHtml::getCode($element);
-
-        if ($this->isInsidePre($element)) {
+        if ($element->isDescendantOf('pre')) {
+            $text   = CodeText::preformatted($element, $this->config);
+            $parent = $element->getParent();
             // Alongside anything else, or where a fence won't work, it's left to the parent to wrap all of it
-            if (! $this->isOnlyChild($element) || RawHtml::cannotBeFenced($element, $this->config)) {
-                return $code;
+            if ($parent === null || $parent->getTagName() !== 'pre' || RawHtml::cannotBeFenced($element, $this->config)) {
+                return $text;
             }
 
-            $fence = Backticks::fenceFor($code);
-            if (\strlen($fence) > Backticks::MAX_FENCE_LENGTH) {
-                return $code;
+            $context = PreformattedCode::getContext($this->config);
+            if ($context === null) {
+                if (PreformattedCode::hasContentAfter($element, $this->config)) {
+                    return $text;
+                }
+
+                $context = new PreformattedCode($parent->getChildren(), $this->config);
             }
 
-            // Code block detected, newlines will be added in parent
-
-            // The last line of code already ends in a newline when the HTML has one before </code>, as Markdown
-            // renderers output, and adding another would leave an extra blank line at the end of the code block
-            if ($code !== '' && \substr($code, -1) !== "\n") {
-                $code .= "\n";
+            if ($context->code === null) {
+                return $text;
             }
 
-            return $fence . $language . "\n" . $code . $fence;
+            $codeBlock = $context->fence($text);
+
+            return \strspn($codeBlock, '`') > Backticks::MAX_FENCE_LENGTH ? $text : $codeBlock;
         }
 
-        // One line of code, removing new lines
-        $code = \preg_replace('/\r\n|\r|\n/', '', $code);
-        \assert($code !== null);
+        $code = CodeText::inline($element, $this->config);
         if ($code === '') {
             return '';
         }
@@ -157,34 +142,5 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
         }
 
         return false;
-    }
-
-    private function isInsidePre(ElementInterface $element): bool
-    {
-        $parent = $element->getParent();
-
-        return $parent !== null && $parent->getTagName() === 'pre';
-    }
-
-    private function isOnlyChild(ElementInterface $element): bool
-    {
-        for ($sibling = $element->getNextSibling(); $sibling !== null; $sibling = $sibling->getNextSibling()) {
-            if (! $sibling->isWhitespace()) {
-                return false;
-            }
-        }
-
-        // The rest only needs checking for the last one, which matters when there are many of them
-        $parent = $element->getParent();
-        \assert($parent !== null);
-
-        $count = 0;
-        foreach ($parent->getChildren() as $child) {
-            if (! $child->isWhitespace() && ++$count > 1) {
-                return false;
-            }
-        }
-
-        return true;
     }
 }

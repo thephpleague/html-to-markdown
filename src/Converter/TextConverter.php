@@ -182,7 +182,12 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
             return $markdown;
         }
 
-        $pattern = PrecedingMarkdown::getEndOfInlineContent($element) === ']' ? '~(?:^|\\\\\]) ?\K:~' : '~\\\\\] ?\K:~';
+        $end = PrecedingMarkdown::getEndOfInlineContent($element, 2);
+        if (\substr($end, -1) === ']') {
+            $pattern = '~(?:^|\\\\\]) ?\K:~';
+        } else {
+            $pattern = $end === '] ' ? '~(?:^|\\\\\] ?)\K:~' : '~\\\\\] ?\K:~';
+        }
 
         return \preg_replace($pattern, '&#58;', $markdown) ?? $markdown;
     }

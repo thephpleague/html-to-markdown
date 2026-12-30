@@ -85,6 +85,12 @@ $markdown = $converter->convert($html); // $markdown now contains "Turnips!"
 
 Note that only the tags themselves are stripped, not the content they hold.
 
+Inside `<pre>` and `<code>`, the converter reads the text regardless of `strip_tags`.
+Syntax highlighting such as `<span>`, `<a>` and `<b>` contributes only its text.
+The contents of `<script>`, `<style>` and `<template>` are omitted.
+In preformatted code, `<br>` becomes a line break and block elements such as `<div>` start on their own lines.
+In inline code, these breaks become a space where they're all that separates the text around them, and are removed otherwise. Escape literal tags as HTML entities, e.g. `&lt;br&gt;` for `<br>`.
+
 To strip tags and their content, pass a space-separated list of tags in `remove_nodes`, like this:
 
 ```php
@@ -241,6 +247,7 @@ Code right after the delimiters of a deletion, such as in `<del><code>a</code></
 ### Limitations
 
 - Markdown Extra, MultiMarkdown and other variants aren't supported – just Markdown.
+- The output is meant for parsers which follow the [CommonMark spec](https://spec.commonmark.org/), such as [league/commonmark](https://github.com/thephpleague/commonmark). Other parsers might show some of it differently, and we usually don't add workarounds for them. If the HTML is untrusted, always sanitize the final HTML after rendering the Markdown, whichever parser you use.
 
 ### Style notes
 
@@ -276,7 +283,10 @@ HTML To Markdown creates a DOMDocument from the supplied HTML, walks through the
 
 Use one of these great libraries:
 
- - [league/commonmark](https://github.com/thephpleague/commonmark) (recommended)
+ - [league/commonmark](https://github.com/thephpleague/commonmark) (recommended, follows the CommonMark spec)
+
+These don't fully follow the spec, so results aren't guaranteed:
+
  - [cebe/markdown](https://github.com/cebe/markdown)
  - [PHP Markdown](https://michelf.ca/projects/php-markdown/)
  - [Parsedown](https://github.com/erusev/parsedown) - Turn on its [safe mode](https://github.com/erusev/parsedown#security) for untrusted content. Any HTML tags will then be shown as text.

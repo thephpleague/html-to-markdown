@@ -333,36 +333,6 @@ final class RawHtml
         return \preg_match('/<[A-Za-z\/!?]|\]\(|' . $isFence . '|' . $isDefinition . '|' . $endsDefinition . '|' . $isDelimiterRow . '/iu', $text) !== 0;
     }
 
-    public static function getCode(ElementInterface $element): string
-    {
-        // Inside a <pre>, the code ends up as part of its content, which leaves out any nested <pre> tags as well
-        $code = self::getContentWithoutTags($element, $element->isDescendantOf('pre') ? ['code', 'pre'] : ['code']);
-
-        // A carriage return alone also ends a line, and would be left out of any indentation added later
-        $code = \preg_replace('/\r\n?/', "\n", $code);
-        \assert($code !== null);
-
-        return $code;
-    }
-
-    /**
-     * Returns the element's contents as text, without the tags of any elements with the given names, its own included
-     *
-     * @param string[] $tagNames
-     */
-    public static function getContentWithoutTags(ElementInterface $element, array $tagNames): string
-    {
-        // Text is still escaped here, so only actual tags match, whose attributes are always written as name="value"
-        $html = \preg_replace(
-            '~</?(?:' . \implode('|', $tagNames) . ')(?:\s++[^\s=>]++="[^"]*+")*+\s*+>~',
-            '',
-            $element->getChildrenAsString()
-        );
-        \assert($html !== null);
-
-        return \html_entity_decode($html);
-    }
-
     /**
      * Returns the attributes which the element's tag can be kept with, each after a space
      */
@@ -391,6 +361,17 @@ final class RawHtml
     }
 
     /**
+     * Puts inline code on one line, with a space where only the line break kept the text on either side of it apart
+     */
+    public static function joinLines(string $code): string
+    {
+        $code = \preg_replace(['/(?<=\S)[\r\n]++(?=\S)/', '/[\r\n]++/'], [' ', ''], $code);
+        \assert($code !== null);
+
+        return $code;
+    }
+
+    /**
      * Returns an element holding the code which is safe both as raw HTML and as inline HTML surrounded by Markdown
      */
     public static function fromCode(string $code, string $tag = 'code', string $attributes = ''): string
@@ -401,7 +382,7 @@ final class RawHtml
         \assert($code !== null);
 
         // An actual line break could end the HTML block which this is in
-        $code = \preg_replace('/\r\n|\r|\n/', $tag === 'pre' ? '&#10;' : '', $code);
+        $code = $tag === 'pre' ? \preg_replace('/\r\n|\r|\n/', '&#10;', $code) : self::joinLines($code);
         \assert($code !== null);
 
         return $code === '' ? '' : '<' . $tag . $attributes . '>' . $code . '</' . $tag . '>';

@@ -489,6 +489,16 @@ $cases = [
             return 'a`' . str_repeat('a', $n - 1) . 'b`';
         },
     ],
+    'Code elements in a pre with a custom converter for them' => [
+        'extension' => 'wrapped-code',
+        'sizes' => [4000, 16000, 64000],
+        'input' => static function (int $n): string {
+            return '<pre>' . str_repeat('<code>a</code>', $n) . '</pre>';
+        },
+        'expected' => static function (int $n): string {
+            return "```\n" . str_repeat('a', $n) . "\n```";
+        },
+    ],
     'Runs of backticks of many different lengths in code' => [
         'sizes' => [250000, 1000000, 4000000],
         'input' => static function (int $n): string {
@@ -532,6 +542,17 @@ $cases = [
         },
         'expected' => static function (int $n): string {
             return str_repeat('> ', 32) . 'a';
+        },
+    ],
+    'Text after a long run of breaks following a stripped block' => [
+        'options' => ['strip_tags' => true],
+        // Both the breaks and the elements after them have to grow, as each of those could look at all of the breaks
+        'sizes' => [225, 900, 3600],
+        'input' => static function (int $n): string {
+            $breaks = str_repeat('<span>' . str_repeat('<br>', (int) ($n / 6)) . '</span>', 90);
+            $texts  = str_repeat('<u>' . str_repeat('<u> </u>', 30) . '</u>', (int) ($n / 120));
+
+            return '<section>a</section>' . $breaks . '<section>' . str_repeat('<u>' . $texts . '</u>', 16) . '</section>';
         },
     ],
 ];

@@ -84,23 +84,23 @@ final class PrecedingMarkdown
     /**
      * Returns the last byte output before the given element, which can be outside of the inline elements it's in
      * but never in a preceding block. It's empty where nothing was output, or after a long run of empty siblings.
+     *
+     * @param int $length How many bytes to return at most
      */
-    public static function getEndOfInlineContent(ElementInterface $element): string
+    public static function getEndOfInlineContent(ElementInterface $element, int $length = 1): string
     {
+        $markdown = '';
         $siblings = 0;
         for ($node = $element; $node !== null && ! RawHtml::isBlockTag($node->getTagName()); $node = $node->getParent()) {
             foreach (self::getSiblingValues($node) as $value) {
-                if ($value !== '') {
-                    return (string) \substr($value, -1);
-                }
-
-                if (++$siblings > self::MAX_SIBLINGS) {
-                    return '';
+                $markdown = (string) \substr($value, -$length) . $markdown;
+                if (\strlen($markdown) >= $length || ++$siblings > self::MAX_SIBLINGS) {
+                    return (string) \substr($markdown, -$length);
                 }
             }
         }
 
-        return '';
+        return $markdown;
     }
 
     /**
@@ -132,12 +132,13 @@ final class PrecedingMarkdown
         $siblings = 0;
         foreach (self::getSiblingValues($element) as $value) {
             $markdown = $value . $markdown;
-            if (\trim($markdown) !== '' || ++$siblings > self::MAX_SIBLINGS) {
+            // Past a long run of whitespace, it's just taken to follow something, as many elements could look at the same one
+            if (\trim($value) !== '' || ++$siblings > self::MAX_SIBLINGS || \strlen($markdown) > self::MAX_RUN_LENGTH) {
                 break;
             }
         }
 
-        return \trim($markdown) !== '' && \preg_match('/\n[ \t]*\n[ \t]*$/', $markdown) === 1;
+        return (\strlen($markdown) > self::MAX_RUN_LENGTH || \trim($markdown) !== '') && \preg_match('/\n[ \t]*\n[ \t]*$/', $markdown) === 1;
     }
 
     /**

@@ -84,6 +84,20 @@ class Element implements ElementInterface
         return $this->node->nodeValue ?? '';
     }
 
+    /**
+     * @internal
+     *
+     * A processing instruction's value alone would lose the opening target, e.g. <?php.
+     */
+    public function getProcessingInstruction(): ?string
+    {
+        if ($this->node->nodeType !== XML_PI_NODE || $this->node->ownerDocument === null) {
+            return null;
+        }
+
+        return (string) $this->node->ownerDocument->saveHTML($this->node);
+    }
+
     public function hasParent(): bool
     {
         return $this->node->parentNode !== null;
@@ -390,7 +404,8 @@ class Element implements ElementInterface
     private static function hasBlockInside(\DOMNode $node): bool
     {
         for ($child = $node->firstChild; $child !== null; $child = $child->nextSibling) {
-            if ($child->nodeType === XML_ELEMENT_NODE && (RawHtml::isBlockTag($child->nodeName) || self::hasBlockInside($child))) {
+            // None of the tags inside of code are output
+            if ($child->nodeType === XML_ELEMENT_NODE && $child->nodeName !== 'code' && (RawHtml::isBlockTag($child->nodeName) || self::hasBlockInside($child))) {
                 return true;
             }
         }
