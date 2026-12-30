@@ -84,6 +84,11 @@ class DefaultConverter implements ConverterInterface, ConfigurationAwareInterfac
             if (RawHtml::isBlockTag($tag) && ! \in_array($tag, ['script', 'style'], true) && \trim($markdown) !== '') {
                 $trimmed = \rtrim($markdown);
                 if ($this->config->getOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN) && ! $this->needsBlankLine($element, $markdown, $trimmed)) {
+                    // What comes next might need a line of its own, such as after code kept as HTML
+                    if (\substr_count($markdown, "\n", \strlen($trimmed)) === 1) {
+                        return $markdown;
+                    }
+
                     return $trimmed . ($trimmed !== $markdown || $this->isFollowedInline($element) ? ' ' : '');
                 }
 

@@ -3393,6 +3393,10 @@ EOT;
         $this->assertHtmlGivesMarkdown('<a href="u"><section><p>a</p></section>b</a>', '[a b](u)', $options);
         $this->assertHtmlGivesMarkdown('<b><section><p>a</p></section>b</b>', '**a b**', $options);
 
+        // Neither is a single line break lost, which can end HTML or start a heading
+        $this->assertHtmlGivesMarkdown("<p><section><pre>a\n```\nb</pre></section><em>c</em></p>", "<pre>a&#10;&#96;&#96;&#96;&#10;b</pre>\n*c*", $options);
+        $this->assertHtmlGivesMarkdown('<p><section>a<br></section><section><h3>b</h3></section></p>', "a  \n### b", $options);
+
         // Anchors aren't output as links
         $this->assertHtmlGivesMarkdown('<a name="top"><header><h2>Title</h2></header>text</a>', "Title\n-----\n\ntext", $options + ['strip_placeholder_links' => true]);
         $this->assertHtmlGivesMarkdown('<a name="top"><section><p>a</p></section><section><p>b</p></section></a>', "a\n\nb", $options + ['strip_placeholder_links' => true]);
