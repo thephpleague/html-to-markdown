@@ -930,7 +930,7 @@ class HtmlConverter implements HtmlConverterInterface
         }
 
         // A `~` from another converter could otherwise start a code block along with the delimiters of a deletion inside of it
-        if ($this->getConfig()->getOption(StrikethroughConverter::IS_ENABLED) === true && ! $this->isBundled($converter) && ! RawHtml::isBlockTag($tag) && \strpos(\ltrim($element->getValue()), '~') === 0) {
+        if ($this->getConfig()->getOption(StrikethroughConverter::IS_ENABLED) === true && ! $this->isBundled($converter) && ! RawHtml::isBlockTag($tag) && \strpos(\ltrim($element->getValue()), '~') === 0 && ! $element->isDescendantOf('pre')) {
             $markdown = \preg_replace('/^(\s*+)~(?=~~)/', '$1&#126;', $markdown) ?? $markdown;
         }
 

@@ -1113,6 +1113,32 @@ class HtmlConverterTest extends TestCase
         );
     }
 
+    public function testStrikethroughLeavesCodeBlocksOfCustomConvertersAlone(): void
+    {
+        $plain = new class implements ConverterInterface {
+            public function convert(ElementInterface $element): string
+            {
+                return $element->getValue();
+            }
+
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['code'];
+            }
+        };
+
+        $extended = new class extends CodeConverter {
+        };
+
+        $html = "<pre><code>~~~\nfoo\n~~~</code></pre>";
+        $this->assertHtmlGivesMarkdown($html, "```\n~~~\nfoo\n~~~\n```", [], [$plain, new StrikethroughConverter()]);
+        $this->assertHtmlGivesMarkdown($html, "```\n~~~\nfoo\n~~~\n```", [], [$extended, new StrikethroughConverter()]);
+        $this->assertHtmlGivesMarkdown('<b>' . $html . '</b>', '**<pre>&#126;&#126;&#126;&#10;foo&#10;&#126;&#126;&#126;</pre>**', [], [$extended, new StrikethroughConverter()]);
+    }
+
     public function testCodeAfterADeletionAroundABlockStaysAsHtml(): void
     {
         $html = '<del><p>A</p></del><code>&lt;b&gt;</code>';
