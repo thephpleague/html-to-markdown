@@ -8,6 +8,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 - Fixed text such as `1. foo` after a line break in a list item or blockquote becoming a list, such as in `<ul><li>Steps:<br>1. foo</li></ul>`. The same goes for `- foo` and `+ foo` in a blockquote, or with a space or new line before them in a list item. (#322)
 - Fixed the alignment of columns being lost in tables converted with `TableConverter` when it's set with `text-align` in a `style` attribute or with an `align` attribute in upper case (#321)
+- Fixed tables converted with `TableConverter` being broken by another table in one of their cells, which added a second delimiter row, lost columns or took the caption (#324)
 
 ## [5.2.10] - 2026-12-29
 

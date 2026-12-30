@@ -688,6 +688,9 @@ class HtmlConverter implements HtmlConverterInterface
             $this->isInsideCleanTable = true;
         }
 
+        // One inside of another starts with a state of its own, so that what's left of the one around it isn't changed
+        $outerTableState = $converter instanceof TableConverter && $tag === 'table' && $element->isDescendantOf('table') ? $converter->swapState() : null;
+
         // If the node has children, convert those to Markdown first
         $isInsideInlineMarkdown        = $this->isInsideInlineMarkdown;
         $childStartsWithLink           = null;
@@ -760,6 +763,10 @@ class HtmlConverter implements HtmlConverterInterface
                     $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, null);
                 }
             }
+        }
+
+        if ($converter instanceof TableConverter && $outerTableState !== null) {
+            $converter->swapState($outerTableState);
         }
 
         $this->addDelimiters($element, $converter, $markdown);

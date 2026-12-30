@@ -1289,6 +1289,30 @@ EOT;
         $this->assertHtmlGivesMarkdown($html, "|  | Batman | Robin | The Flash | Kid Flash |\n|---|---|---|---|---|\n| Skill | Smarts | Dex, acrobat | Super speed | Super speed |", $opt, $conv);
     }
 
+    /**
+     * @dataProvider provideTablesInsideOfTables
+     *
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('provideTablesInsideOfTables')]
+    public function testTableInsideOfATableDoesNotChangeTheOneAroundIt(string $html, string $expected, array $options = []): void
+    {
+        $this->assertHtmlGivesMarkdown($html, $expected, $options, [new TableConverter()]);
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: string, 2?: array<string, mixed>}>
+     */
+    public static function provideTablesInsideOfTables(): iterable
+    {
+        $table = '<table><tr><td>x</td></tr></table>';
+
+        yield 'in a row' => ['<table><tr><th>A</th><th>B</th></tr><tr><td>a</td><td>' . $table . '</td></tr><tr><td>c</td><td>d</td></tr></table>', "| A | B |\n|---|---|\n| a | \\| x \\| \\|---\\| |\n| c | d |"];
+        yield 'in the header' => ['<table><tr><th>A</th><th>' . $table . '</th><th align="right">C</th></tr><tr><td>a</td><td>b</td><td>c</td></tr></table>', "| A | \\| x \\| \\|---\\| | C |\n|---|---|--:|\n| a | b | c |"];
+        yield 'two levels deep' => ['<table><tr><th>A</th></tr><tr><td><table><tr><td>' . $table . '</td></tr></table></td></tr><tr><td>b</td></tr></table>', "| A |\n|---|\n| \\| \\| x \\| \\|---\\| \\| \\|---\\| |\n| b |"];
+        yield 'below a caption' => ['<table><caption>Cap</caption><tr><td>' . $table . '</td></tr></table>', "Cap\n\n| \\| x \\| \\|---\\| |\n|---|", ['table_caption_side' => 'top']];
+    }
+
     public function testCodeSamples(): void
     {
         $this->assertHtmlGivesMarkdown('<code>&lt;p&gt;Some sample HTML&lt;/p&gt;</code>', '`<p>Some sample HTML</p>`');
