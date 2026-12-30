@@ -52,10 +52,10 @@ final class PrecedingMarkdown
         }
 
         if (\strlen($run) > self::MAX_RUN_LENGTH) {
-            $run = \substr($run, -(self::MAX_RUN_LENGTH + \strlen($run) % 2));
+            $run = (string) \substr($run, -(self::MAX_RUN_LENGTH + \strlen($run) % 2));
         }
 
-        return \substr($before, -self::MAX_RUN_LENGTH) . $run;
+        return (string) \substr($before, -self::MAX_RUN_LENGTH) . $run;
     }
 
     /**
@@ -168,6 +168,45 @@ final class PrecedingMarkdown
     }
 
     /**
+     * Whether whatever is output next could be the first thing on its line other than the markers of lists and quotes, or
+     * null if that's up to what the element is in, as nothing else has been output for its earlier siblings
+     *
+     * @param int $siblings How many siblings have been looked at so far
+     */
+    public static function isFirstOnLine(ElementInterface $element, int &$siblings): ?bool
+    {
+        foreach (self::getSiblingValues($element) as $value) {
+            // Older versions of libxml leave most control characters out of the final output
+            $value = \rtrim($value, "\x00..\x09\x0B..\x20>*+-0..9.):\\");
+            if ($value !== '') {
+                // A break kept as HTML can still be turned back into a line break, or taken out
+                return \substr($value, -1) === "\n" || \substr($value, -4) === '<br>';
+            }
+
+            if (++$siblings > self::MAX_SIBLINGS) {
+                return true;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether nothing has been output yet for the rows of the table which the element is in, or it's in no table at all
+     */
+    public static function isInFirstRow(ElementInterface $element): bool
+    {
+        $siblings = 0;
+        for ($node = $element; $node !== null && $node->getTagName() !== 'table'; $node = $node->getParent()) {
+            if (\in_array($node->getTagName(), ['tr', 'thead', 'tbody', 'tfoot'], true) && self::hasContent($node, $siblings)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Whether a code span output next would have its delimiter merged with a backtick, or escaped by a backslash
      */
     public static function endsInDelimiterHazard(ElementInterface $element): bool
@@ -175,6 +214,17 @@ final class PrecedingMarkdown
         [$backslashes, $last] = self::getEnd($element);
 
         return $backslashes % 2 === 1 || ($backslashes === 0 && $last === '`');
+    }
+
+    /**
+     * Whether a code span output next would come right after a backslash which is escaped itself, as some parsers don't
+     * check for that, and take the delimiter for text
+     */
+    public static function endsInEscapedBackslash(ElementInterface $element): bool
+    {
+        $backslashes = self::getEnd($element)[0];
+
+        return $backslashes > 0 && $backslashes % 2 === 0;
     }
 
     /**
@@ -243,9 +293,9 @@ final class PrecedingMarkdown
 
                 $end    = self::withoutLinks((string) \substr($value, -self::MAX_WORD_LENGTH));
                 $length = \strcspn(\strrev($end), " \t\r\n\f\v`");
-                $word   = \substr($end, \strlen($end) - $length) . $word;
+                $word   = (string) \substr($end, \strlen($end) - $length) . $word;
                 // Links trim their contents, so whitespace at the start of one won't end the word
-                if ($length < \strlen($end) && ! ($isInsideLink && \trim(\substr($end, 0, \strlen($end) - $length)) === '')) {
+                if ($length < \strlen($end) && ! ($isInsideLink && \trim((string) \substr($end, 0, \strlen($end) - $length)) === '')) {
                     // Some parsers allow code in the middle of an email address
                     return \substr($end, -$length - 1, 1) === '`' ? '`' . $word : $word;
                 }
