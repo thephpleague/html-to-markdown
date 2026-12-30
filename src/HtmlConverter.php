@@ -120,6 +120,14 @@ class HtmlConverter implements HtmlConverterInterface
     private $isInsideCleanTable = false;
 
     /**
+     * The tag of the element being converted if that's a deletion which had a block in it, as its children don't tell
+     * anymore. A subclass could pass on another object for the same element, so that isn't compared.
+     *
+     * @var string|null
+     */
+    private $deletionAroundBlock;
+
+    /**
      * Whether the element being converted is inside of inline Markdown, which is worked out once for each element
      * since it can take time proportional to the size of what came before an ancestor
      *
@@ -894,9 +902,13 @@ class HtmlConverter implements HtmlConverterInterface
             $hadCustomFence = $this->getConfig()->getOption(Backticks::HAS_CUSTOM_FENCE);
             $this->getConfig()->setOption(Backticks::HAS_CUSTOM_FENCE, $hasCustomCode);
 
+            $deletionAroundBlock       = $this->deletionAroundBlock;
+            $this->deletionAroundBlock = $isAroundBlock ? $tag : null;
+
             try {
-                $markdown = $isAroundBlock ? $converter->convert($element) : $this->convertToMarkdown($element);
+                $markdown = $this->convertToMarkdown($element);
             } finally {
+                $this->deletionAroundBlock = $deletionAroundBlock;
                 if ($preContext !== null) {
                     $this->getConfig()->setOption(PreformattedCode::CONTEXT, null);
                 }
@@ -1210,7 +1222,7 @@ class HtmlConverter implements HtmlConverterInterface
             return '';
         }
 
-        $converter = $this->environment->getConverterByTag($tag);
+        $converter = $this->environment->getConverterByTag($tag === $this->deletionAroundBlock ? DefaultConverter::DEFAULT_CONVERTER : $tag);
         $markdown  = $converter->convert($element);
 
         // Escape only literal text at a new paragraph, before it mixes with Markdown from other converters.

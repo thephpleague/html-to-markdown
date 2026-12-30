@@ -530,7 +530,7 @@ class Element implements ElementInterface
         $document = new \DOMDocument();
         $document->appendChild($document->importNode($this->node, true));
 
-        return $document->C14N();
+        return self::canonicalize($document);
     }
 
     /**
@@ -542,6 +542,24 @@ class Element implements ElementInterface
     {
         $document = new \DOMDocument();
         $document->appendChild($document->importNode($this->node, ! $this->node instanceof \DOMElement));
+
+        return self::canonicalize($document);
+    }
+
+    /**
+     * Custom converters can use this on what's around the element they're converting, which could still be marked
+     */
+    private static function canonicalize(\DOMDocument $document): string
+    {
+        $html = $document->C14N();
+        if (\strpos($html, self::AROUND_BLOCK) === false) {
+            return $html;
+        }
+
+        foreach ((new \DOMXPath($document))->query('//*[@' . self::AROUND_BLOCK . ']') ?: [] as $element) {
+            \assert($element instanceof \DOMElement);
+            $element->removeAttribute(self::AROUND_BLOCK);
+        }
 
         return $document->C14N();
     }

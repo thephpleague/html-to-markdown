@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace League\HTMLToMarkdown\Test;
 
+use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\Converter\BlockquoteConverter;
 use League\HTMLToMarkdown\Converter\CodeConverter;
 use League\HTMLToMarkdown\Converter\ConverterInterface;
+use League\HTMLToMarkdown\Converter\DefaultConverter;
 use League\HTMLToMarkdown\Converter\DivConverter;
 use League\HTMLToMarkdown\Converter\EmphasisConverter;
 use League\HTMLToMarkdown\Converter\HardBreakConverter;
@@ -1142,6 +1144,68 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown($html, "```\n~~~\nfoo\n~~~\n```", [], [$plain, new StrikethroughConverter()]);
         $this->assertHtmlGivesMarkdown($html, "```\n~~~\nfoo\n~~~\n```", [], [$extended, new StrikethroughConverter()]);
         $this->assertHtmlGivesMarkdown('<b>' . $html . '</b>', '**<pre>&#126;&#126;&#126;&#10;foo&#10;&#126;&#126;&#126;</pre>**', [], [$extended, new StrikethroughConverter()]);
+    }
+
+    public function testSubclassCanConvertDeletionsAroundBlocks(): void
+    {
+        $converter = new class extends HtmlConverter {
+            /** @var string */
+            public $nested = '';
+
+            protected function convertToMarkdown(ElementInterface $element): string
+            {
+                if ($element->getTagName() !== 'del') {
+                    return parent::convertToMarkdown($element);
+                }
+
+                // Neither of these deletions may affect which converter the outer one gets
+                if ($element->getAttribute('title') !== '') {
+                    $this->nested = $this->convert('<del><p>x</p></del><del>y</del>');
+                }
+
+                // It could also pass on another object for the same element
+                return '(' . parent::convertToMarkdown(clone $element) . ')';
+            }
+        };
+        $converter->getEnvironment()->addConverter(new StrikethroughConverter());
+
+        $this->assertSame('(~~A~~)', $converter->convert('<del>A</del>'));
+        $this->assertSame("(<del>A\n\n</del>)", $converter->convert('<del><p>A</p></del>'));
+        $this->assertSame("(<del title=\"a\">A\n\n</del>)", $converter->convert('<del title="a"><p>A</p></del>'));
+        $this->assertSame("(<del>x\n\n</del>)(~~y~~)", $converter->nested);
+        $this->assertSame("(<del>A (~~B~~)\n\n</del>)", $converter->convert('<del><p>A <del>B</del></p></del>'));
+
+        $converter->getConfig()->setOption('remove_nodes', 'del');
+        $this->assertSame('()', $converter->convert('<del><p>A</p></del>'));
+    }
+
+    public function testDeletionsAroundBlocksAreNotMarkedForCustomConverters(): void
+    {
+        $converter = new class implements ConverterInterface {
+            public function convert(ElementInterface $element): string
+            {
+                $parent = $element->getParent();
+                if ($parent === null) {
+                    return '';
+                }
+
+                $converter = new DefaultConverter();
+                $converter->setConfig(new Configuration());
+
+                return $converter->convert($parent) . ($parent->getParent() ?? $parent)->getChildrenAsString();
+            }
+
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['p'];
+            }
+        };
+
+        $html = '<div><del cite="u"><p>aroundBlock=""</p></del></div>';
+        $this->assertHtmlGivesMarkdown($html, '<div><del cite="u"><del cite="u">aroundBlock=""</del>' . $html . '</del></div>', [], [$converter, new StrikethroughConverter()]);
     }
 
     public function testCodeAfterADeletionAroundABlockStaysAsHtml(): void
