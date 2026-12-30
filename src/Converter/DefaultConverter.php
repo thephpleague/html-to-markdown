@@ -65,7 +65,7 @@ class DefaultConverter implements ConverterInterface, ConfigurationAwareInterfac
             // Only a converter for <pre> would have been given a line of its own
             $markdown = $this->convertWith(new PreformattedConverter(), $element);
 
-            return (\strpos($markdown, '`') === 0 ? "\n\n" : '') . $markdown;
+            return (\substr($markdown, -2) === "\n\n" ? "\n\n" : '') . $markdown;
         }
 
         // If strip_tags is false (the default), preserve tags that don't have Markdown equivalents,

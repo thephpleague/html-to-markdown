@@ -63,16 +63,9 @@ final class PreformattedCode
         return false;
     }
 
-    /**
-     * Returns null if there are too many backticks in the text for a fence
-     */
-    public function fence(string $text): ?string
+    public function fence(string $text): string
     {
-        $fence = Backticks::fenceFor($text);
-        if (\strlen($fence) > Backticks::MAX_FENCE_LENGTH) {
-            return null;
-        }
-
+        $fence    = Backticks::fenceFor($text);
         $language = $this->code === null ? '' : self::getLanguage($this->code);
 
         if ($text !== '' && \substr($text, -1) !== "\n") {
@@ -97,8 +90,7 @@ final class PreformattedCode
         $classes = \preg_split('/\s+/', $code->getAttribute('class'), -1, PREG_SPLIT_NO_EMPTY) ?: [];
         foreach ($classes as $class) {
             if (\strpos($class, 'language-') === 0) {
-                // Some parsers would take a line with a `|` in it as the start of a table instead, depending on the code.
-                return \str_replace(['`', '|'], ['', '&#124;'], (string) \substr($class, \strlen('language-')));
+                return Backticks::fenceLanguage((string) \substr($class, \strlen('language-')));
             }
         }
 
