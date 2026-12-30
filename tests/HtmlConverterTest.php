@@ -1477,7 +1477,18 @@ EOT;
         yield 'script' => ['<script>x</script>'];
         yield 'style' => ['<style>x</style>'];
         yield 'template' => ['<template><b>x</b></template>'];
-        yield 'comment' => ['<!--x-->'];
+    }
+
+    public function testCustomConvertersCanReadCommentsNextToCode(): void
+    {
+        $converter = new class extends PreformattedConverter {
+            public function convert(ElementInterface $element): string
+            {
+                return '**' . \trim($element->getChildren()[0]->getValue()) . "**\n\n" . parent::convert($element);
+            }
+        };
+
+        $this->assertHtmlGivesMarkdown('<pre><!-- a.php --><code>x</code></pre>', "**a.php**\n\n```\nx\n```", [], [$converter]);
     }
 
     public function testTagsInsideOfCodeDoNotCountAsBlocks(): void

@@ -809,7 +809,7 @@ class HtmlConverter implements HtmlConverterInterface
 
             foreach ($children as $child) {
                 // A custom converter would otherwise find the text of what's left out right next to the fence of the code
-                if ($tag === 'pre' && $preContext !== null && $preContext->code !== null && ! $child->isWhitespace() && CodeText::getTagName($child) !== 'code') {
+                if ($tag === 'pre' && $preContext !== null && $preContext->code !== null && ! $child->isWhitespace() && ! \in_array(CodeText::getTagName($child), ['code', '#comment'], true)) {
                     $child->setFinalMarkdown('');
                     continue;
                 }
