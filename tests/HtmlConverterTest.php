@@ -780,6 +780,11 @@ class HtmlConverterTest extends TestCase
         // Blocks
         yield 'paragraphs' => ['<del><p>A</p><p>B</p></del>', "<del>A\n\nB\n\n</del>"];
         yield 'paragraphs, with strip_tags' => ['<del><p>A</p><p>B</p></del>', "A\n\nB", $stripTags];
+        yield 'stripped block before text' => ['<del><section>a</section></del>b', "a\n\nb", $stripTags];
+        yield 'stripped block between text' => ['<p>x<del><section>a</section></del>b</p>', 'xa b', $stripTags];
+        yield 'stripped block before text, inside of a link' => ['<a href="u"><del><section>a</section></del>b</a>', '[a b](u)', $stripTags];
+        yield 'stripped block before text, inside of emphasis' => ['<b><del><section>a</section></del></b>c', '**a** c', $stripTags];
+        yield 'stripped block in emphasis before one' => ['<b><section>a</section></b><del>b</del>', '**a** ~~b~~', $stripTags];
         yield 'paragraphs after another one' => ['<p>A</p><del><p>B</p></del><p>C</p>', "A\n\nB\n\nC", $stripTags];
         yield 'block at any depth' => ['<del><span><p>A</p></span></del>', "<del><span>A\n\n</span></del>"];
         yield 'block kept as HTML after a break' => ['<del>x<br><details>a</details>b</del>', "<del>x  \n<details>a</details>\nb</del>"];
@@ -4343,6 +4348,28 @@ EOT;
         $this->assertHtmlGivesMarkdown('<p><figure>' . $table . '</figure>text</p>', "| x |\n|---|\n| y |\n\ntext", $options, [new TableConverter()]);
         $this->assertHtmlGivesMarkdown('<a href="u"><figure>' . $table . '</figure>text</a>', "[| x |<br>|---|<br>| y |  \ntext](u)", $options, [new TableConverter()]);
         $this->assertHtmlGivesMarkdown('<p><section>x|</section>text</p>', 'x\\| text', $options);
+    }
+
+    public function testSpaceAfterStrippedBlocksInsideEmphasis(): void
+    {
+        $options = ['strip_tags' => true];
+        $this->assertHtmlGivesMarkdown('<b><section>Hello</section></b>World', '**Hello** World', $options);
+        $this->assertHtmlGivesMarkdown('<i><b><section>Hello</section></b></i>World', '***Hello*** World', $options);
+        $this->assertHtmlGivesMarkdown('<a href="u"><b><section>Hello</section></b>World</a>', '[**Hello** World](u)', $options);
+        $this->assertHtmlGivesMarkdown('<b><section>Hello</section></b>World', 'Hello World', $options + ['bold_style' => '']);
+
+        // Only where one is needed
+        $this->assertHtmlGivesMarkdown('<b><section>Hello</section></b> World', '**Hello** World', $options);
+        $this->assertHtmlGivesMarkdown('<p><section>Hello</section> World</p>', 'Hello World', $options);
+        $this->assertHtmlGivesMarkdown('<b><section>Hello</section></b>', '**Hello**', $options);
+        $this->assertHtmlGivesMarkdown('<a href="u"><b><section>Hello</section></b></a>World', '[**Hello**](u)World', $options);
+
+        // These spaces are left out before a block
+        $this->assertHtmlGivesMarkdown('<a href="u"><section>Hello</section> <p>World</p></a>', '[Hello World](u)', $options);
+        $this->assertHtmlGivesMarkdown('<a href="u"><b><section>Hello</section></b> <p>World</p></a>', '[**Hello** World](u)', $options);
+        $this->assertHtmlGivesMarkdown("<a href=\"u\"><section>Hello</section>\n&nbsp;\n<div>World</div></a>", '[Hello World](u)', $options);
+        $this->assertHtmlGivesMarkdown('<a href="u"><b><section>Hello</section></b> &nbsp;<div>World</div></a>', '[**Hello** World](u)', $options);
+        $this->assertHtmlGivesMarkdown('<b><section>Hello</section> &#x3000;<div>World</div></b>', '**Hello World**', $options);
     }
 
     public function testSpacesFromStrippedBlocksDoNotMakeLinkDefinitions(): void
