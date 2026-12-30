@@ -4,6 +4,8 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+## [5.2.11] - 2026-12-29
+
 ### Security
 
 Some Markdown parsers don't comply with the CommonMark spec, and could turn code or the text of a link in this library's output into live HTML or a `javascript:` link. Parsers which follow the spec aren't affected. This release works around that for:
@@ -17,7 +19,7 @@ Some Markdown parsers don't comply with the CommonMark spec, and could turn code
 - Code blocks with a line of only three or more backticks, which are now output as HTML
 - Links with a blank line in their text
 
-Code in a `<pre>` could also become live HTML with any Markdown parser, inside of an element with a custom converter which extends `EmphasisConverter`. This is fixed as well.
+Code in a `<pre>` could also become live HTML with any Markdown parser, inside of or after an element with a custom converter which extends `EmphasisConverter`. This is fixed as well.
 
 ### Changed
 
@@ -589,7 +591,8 @@ not ideally set, so this releases fixes that. Moving forwards this should reduce
 ### Added
  - Initial release
 
-[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.2.10...master
+[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.2.11...master
+[5.2.11]: https://github.com/thephpleague/html-to-markdown/compare/5.2.10...5.2.11
 [5.2.10]: https://github.com/thephpleague/html-to-markdown/compare/5.2.9...5.2.10
 [5.2.9]: https://github.com/thephpleague/html-to-markdown/compare/5.2.8...5.2.9
 [5.2.8]: https://github.com/thephpleague/html-to-markdown/compare/5.2.7...5.2.8
