@@ -461,6 +461,16 @@ $cases = [
             return 'a`' . str_repeat('a', $n - 1) . 'b`';
         },
     ],
+    'Code elements in a pre with a custom converter for them' => [
+        'extension' => 'wrapped-code',
+        'sizes' => [4000, 16000, 64000],
+        'input' => static function (int $n): string {
+            return '<pre>' . str_repeat('<code>a</code>', $n) . '</pre>';
+        },
+        'expected' => static function (int $n): string {
+            return "```\n" . str_repeat('a', $n) . "\n```";
+        },
+    ],
     'Runs of backticks of many different lengths in code' => [
         'sizes' => [250000, 1000000, 4000000],
         'input' => static function (int $n): string {
