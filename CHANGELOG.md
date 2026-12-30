@@ -4,6 +4,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+### Added
+
+- Added a `StrikethroughConverter` which converts `<del>`, `<s>` and `<strike>` to `~~text~~`. Like `TableConverter`, it isn't used unless you add it to the environment (#91, #185, #256)
+
 ### Changed
 
 - The converter now reads the text inside `<pre>` and `<code>` without the highlighting tags, regardless of `strip_tags`. Line breaks from `<br>` and block elements become newlines in preformatted code, and a space in inline code where nothing else separates the text. The contents of `<script>`, `<style>` and `<template>` are omitted (#245, #311)

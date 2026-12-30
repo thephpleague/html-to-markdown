@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace League\HTMLToMarkdown;
 
 use League\HTMLToMarkdown\Converter\CommentConverter;
+use League\HTMLToMarkdown\Converter\StrikethroughConverter;
 
 /**
  * Looks at what's output on either side of an emphasis, which decides whether its delimiters are recognized.
@@ -43,9 +44,18 @@ final class EmphasisNeighbors
      */
     public function allowDelimiters(ElementInterface $element, string $leading, string $content, string $trailing, string $style): bool
     {
-        $delimiter = (string) \substr($style, 0, 1);
-        if ($delimiter !== '*' && $delimiter !== '_') {
+        $delimiter       = (string) \substr($style, 0, 1);
+        $isStrikethrough = $delimiter === '~' && $this->config->getOption(StrikethroughConverter::IS_ENABLED) === true;
+        if ($delimiter !== '*' && $delimiter !== '_' && ! $isStrikethrough) {
             return true;
+        }
+
+        // Unlike those of emphasis, the delimiters of strikethrough aren't recognized in the same run as any others
+        if ($isStrikethrough) {
+            $delimiter = '';
+            if ($content[0] === '~' || ($leading === '' && $this->getCharacterBefore($element, $delimiter) === '~')) {
+                return false;
+            }
         }
 
         // Nested emphasis has its delimiters in the same run, while any in text are escaped
@@ -191,7 +201,7 @@ final class EmphasisNeighbors
             return null;
         }
 
-        $isEmphasis = \in_array($tag, self::EMPHASIS, true);
+        $isEmphasis = \in_array($tag, self::EMPHASIS, true) || StrikethroughConverter::isConverted($element, $this->config);
         $own        = $this->getDelimiterOf($element, $delimiter);
         if ($own !== null && ! $isEmphasis) {
             return $own;
@@ -203,7 +213,12 @@ final class EmphasisNeighbors
         }
 
         // Emphasis has no delimiters without any content, and they go after any whitespace it starts with
-        return $inner === null || $own === null || \preg_match('~^\s~u', $inner) === 1 ? $inner : $own;
+        if ($inner === null || $own === null || \preg_match('~^\s~u', $inner) === 1) {
+            return $inner;
+        }
+
+        // Some parsers don't take the delimiters of strikethrough for punctuation, so they're the same as text here
+        return StrikethroughConverter::isConverted($element, $this->config) ? 'a' : $own;
     }
 
     /**
@@ -217,6 +232,10 @@ final class EmphasisNeighbors
             $style = Coerce::toString($this->config->getOption($tag === 'b' || $tag === 'strong' ? 'bold_style' : 'italic_style'));
 
             return $style === '' || $style[0] === $delimiter ? null : $style[0];
+        }
+
+        if (StrikethroughConverter::isConverted($element, $this->config)) {
+            return StrikethroughConverter::getLevelsInside($element, $this->config) > 0 ? null : '~';
         }
 
         // A link without a destination is either kept as HTML or replaced by its contents

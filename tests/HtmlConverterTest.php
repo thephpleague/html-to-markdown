@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace League\HTMLToMarkdown\Test;
 
+use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\Converter\BlockquoteConverter;
 use League\HTMLToMarkdown\Converter\CodeConverter;
 use League\HTMLToMarkdown\Converter\ConverterInterface;
+use League\HTMLToMarkdown\Converter\DefaultConverter;
 use League\HTMLToMarkdown\Converter\DivConverter;
 use League\HTMLToMarkdown\Converter\EmphasisConverter;
 use League\HTMLToMarkdown\Converter\HardBreakConverter;
@@ -16,6 +18,7 @@ use League\HTMLToMarkdown\Converter\ListBlockConverter;
 use League\HTMLToMarkdown\Converter\ListItemConverter;
 use League\HTMLToMarkdown\Converter\ParagraphConverter;
 use League\HTMLToMarkdown\Converter\PreformattedConverter;
+use League\HTMLToMarkdown\Converter\StrikethroughConverter;
 use League\HTMLToMarkdown\Converter\TableConverter;
 use League\HTMLToMarkdown\Converter\TextConverter;
 use League\HTMLToMarkdown\ElementInterface;
@@ -348,6 +351,40 @@ class HtmlConverterTest extends TestCase
         $this->assertStringNotContainsString('<br>', (new HtmlConverter($environment))->convert('<b>A<br><br><u></u>B</b>'));
     }
 
+    public function testLoneBreaksInStrikethrough(): void
+    {
+        $converter = $this->createStub(ConverterInterface::class);
+        $converter->method('getSupportedTags')->willReturn(['u']);
+        $converter->method('convert')->willReturn("\n");
+
+        $this->assertHtmlGivesMarkdown('<del>A<u></u><br><u></u><br>B</del>', "~~A\n\n<br>B~~", [], [$converter, new StrikethroughConverter()]);
+
+        // Only once the outermost one is converted is it known whether there's anything else on the line
+        $this->assertHtmlGivesMarkdown('<del>A<u></u><s><br></s>B</del>', "~~A\n<br>B~~", [], [$converter, new StrikethroughConverter()]);
+    }
+
+    public function testConsecutiveBreaksInsideOfAnExtendedEmphasisConverter(): void
+    {
+        $converter = new class extends EmphasisConverter {
+            protected function getNormTag(?ElementInterface $element): string
+            {
+                return $element !== null && $element->getTagName() === 'mark' ? 'strong' : parent::getNormTag($element);
+            }
+
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['em', 'i', 'strong', 'b', 'mark'];
+            }
+        };
+
+        $html = '<p>c.<mark> b<em><br><br></em>c.</mark> b</p>';
+        $this->assertHtmlGivesMarkdown($html, 'c. **b<br><br>c.** b', [], [$converter]);
+        $this->assertHtmlGivesMarkdown($html, 'c. **b<br><br>c.** b', [], [$converter, new StrikethroughConverter()]);
+    }
+
     public function testLoneBreaksInEmphasisWithOtherConverters(): void
     {
         $html = '<ul><li><b><ul><li>A</li></ul><br><i></i><ul><li><code>&lt;b&gt;</code></li></ul></b></li></ul>';
@@ -672,6 +709,511 @@ class HtmlConverterTest extends TestCase
 
         yield 'nested in many levels' => ['<p>x' . $nested(9, '<b>.a.</b>') . '</p>', 'x<b>.a.</b>'];
         yield 'nested in too many levels' => ['<p>x' . $nested(10, '<b>.a.</b>') . '</p>', 'x**.a.**'];
+    }
+
+    /**
+     * @dataProvider provideStrikethrough
+     *
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('provideStrikethrough')]
+    public function testStrikethrough(string $html, string $expected, array $options = []): void
+    {
+        $this->assertHtmlGivesMarkdown($html, $expected, $options, [new StrikethroughConverter()]);
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: string, 2?: array<string, mixed>}>
+     */
+    public static function provideStrikethrough(): iterable
+    {
+        $stripTags = ['strip_tags' => true];
+
+        yield 'del' => ['<p>Was <del>$20</del></p>', 'Was ~~$20~~'];
+        yield 's' => ['<p>Was <s>$20</s></p>', 'Was ~~$20~~'];
+        yield 'strike' => ['<p>Was <strike>$20</strike></p>', 'Was ~~$20~~'];
+        yield 'only 0' => ['<del>0</del>', '~~0~~'];
+        yield 'other formatting' => ['<del>a <b>b</b> <a href="u">c</a> <code>d</code></del>', '~~a **b** [c](u) `d`~~'];
+        yield 'inside of other formatting' => ['<p><b><del>a</del> b</b></p>', '**~~a~~ b**'];
+        yield 'code after a tag around it' => ['<p><span><del>a</del></span><code>b</code></p>', '<span>~~a~~</span>`b`'];
+        yield 'list items' => ['<ul><li><s>a</s></li><li>b</li></ul>', "- ~~a~~\n- b"];
+
+        // Runs
+        yield 'empty one before' => ['<del></del><del>Text</del>', '~~Text~~'];
+        yield 'empty one after' => ['<del>Text</del><del></del>', '~~Text~~'];
+        yield 'run' => ['<del>foo</del><s>bar</s><strike> baz</strike>', '~~foobar baz~~'];
+        yield 'removed one after' => ['<del>foo</del><s>bar</s>', '~~foo~~', ['remove_nodes' => 's']];
+        yield 'removed one between' => ['<del>foo</del><s>x</s><del>bar</del>', '~~foobar~~', ['remove_nodes' => 's']];
+        yield 'run with a dropped comment in it' => ['<del>foo</del><!-- x --><del>bar</del>', '~~foo~~<del>bar</del>'];
+        yield 'separated by a space' => ['<del>foo</del> <del>bar</del>', '~~foo~~ ~~bar~~'];
+
+        // Whitespace
+        yield 'spaces at the edges' => ['a<del> b </del>c', 'a ~~b~~ c'];
+        yield 'no-break space at the end' => ['<del>a&nbsp;</del>b', "~~a~~\u{A0}b"];
+        yield 'only a space' => ['a<del> </del>b', 'a b'];
+        yield 'nothing' => ['a<del></del>b', 'ab'];
+
+        // Next to text
+        yield 'punctuation next to text' => ['<p><del>Old:</del>new</p>', '<del>Old:</del>new'];
+        yield 'punctuation next to a space' => ['<p><del>Old:</del> new</p>', '~~Old:~~ new'];
+        yield 'punctuation next to text, with strip_tags' => ['<p><del>Old:</del>new</p>', '~~Old:~~new', $stripTags];
+        yield 'emphasis next to an empty one' => ['<p><b>Note:</b><del></del>text</p>', '<b>Note:</b>text'];
+
+        // Nesting
+        yield 'nested' => ['<del><strike>Text</strike></del>', '~~Text~~'];
+        yield 'nested in part of it' => ['<del>a <s>b</s> c</del>', '~~a b c~~'];
+        yield 'nested next to emphasis' => ['<p><del><b>a:</b><s>b</s></del></p>', '~~<b>a:</b>b~~'];
+        yield 'nested in other formatting' => ['<del>a <b><s>b</s></b></del>', '~~a **b**~~'];
+        yield 'emphasis on both sides of the end of a nested one' => ['<del><s><b>a</b></s><b>b</b></del>', '~~**ab**~~'];
+        yield 'nested removed one' => ['<del>a<s>b</s></del>', '~~a~~', ['remove_nodes' => 's']];
+
+        // Breaks
+        yield 'break' => ['<del>a<br>b</del>', "~~a  \nb~~"];
+        yield 'consecutive breaks' => ['<del>a<br><br>b</del>', '~~a<br><br>b~~'];
+        yield 'consecutive breaks in emphasis' => ['<del>a<b><br><br></b>b</del>', '~~a<br><br>b~~'];
+        yield 'consecutive breaks in one inside of emphasis' => ['<b>a<del><br><br></del>b</b>', '**a<br><br>b**'];
+        yield 'consecutive breaks, one in a nested one' => ['<p><del>x<br><s><br>y</s></del></p>', '~~x<br><br>y~~'];
+        yield 'break at the end' => ['<del>a<br></del>b', '~~a~~ b'];
+        yield 'list marker after a break in a list item' => ['<ul><li>a<br><del>1. ~b</del></li></ul>', "- a  \n    ~~1\. \~b~~"];
+        yield 'list marker after a break and one' => ['<blockquote><del>a</del><br>- b ~2</blockquote>', "> ~~a~~  \n> \\- b \~2"];
+        yield 'break in a heading' => ['<h3><del>a<br>b</del></h3>', '### ~~a<br>b~~'];
+        yield 'break at the end of a heading' => ['<h3>a<br><del><br></del></h3>', '### a    '];
+
+        // Blocks
+        yield 'paragraphs' => ['<del><p>A</p><p>B</p></del>', "<del>A\n\nB\n\n</del>"];
+        yield 'paragraphs, with strip_tags' => ['<del><p>A</p><p>B</p></del>', "A\n\nB", $stripTags];
+        yield 'stripped block before text' => ['<del><section>a</section></del>b', "a\n\nb", $stripTags];
+        yield 'stripped block between text' => ['<p>x<del><section>a</section></del>b</p>', 'xa b', $stripTags];
+        yield 'stripped block before text, inside of a link' => ['<a href="u"><del><section>a</section></del>b</a>', '[a b](u)', $stripTags];
+        yield 'stripped block before text, inside of emphasis' => ['<b><del><section>a</section></del></b>c', '**a** c', $stripTags];
+        yield 'stripped block in emphasis before one' => ['<b><section>a</section></b><del>b</del>', '**a** ~~b~~', $stripTags];
+        yield 'paragraphs after another one' => ['<p>A</p><del><p>B</p></del><p>C</p>', "A\n\nB\n\nC", $stripTags];
+        yield 'block at any depth' => ['<del><span><p>A</p></span></del>', "<del><span>A\n\n</span></del>"];
+        yield 'block kept as HTML after a break' => ['<del>x<br><details>a</details>b</del>', "<del>x  \n<details>a</details>\nb</del>"];
+        yield 'code block which can\'t be fenced' => ["<p><del><pre>```\na</pre><b>b</b></del></p>", "<pre>&#96;&#96;&#96;&#10;a</pre>\n**b**", $stripTags];
+        yield 'inside of a block kept as HTML' => ['<div>a <del><code>b</code></del></div><del>c</del>', "<div>a ~~<code>b</code>~~</div>\n\n~~c~~"];
+        yield 'tag at the start of one, with code' => ['<strike><label>a</label></strike> <code>b</code>', '~~<wbr><label>a</label>~~ <code>b</code>'];
+        yield 'strike kept as HTML' => ['<p><strike>(a)</strike>b <code>c</code></p>', '<s>(a)</s>b `c`'];
+        yield 'in a paragraph inside of a link' => ['<a href="u"><p>a</p><p><del>b</del></p></a>', "[a  \n~~b~~](u)"];
+        yield 'block inside of code' => ['<del>a <code>b<div>c</div></code></del>', '~~a `b c`~~'];
+        yield 'inside of code' => ['<del>a <code><del>b</del>c</code></del>', '~~a `bc`~~'];
+        yield 'inside of a code block' => ["<pre><del>- a</del>\n<ins>+ b</ins></pre>", "```\n- a\n+ b\n```"];
+        yield 'text which looks like a list marker after a stripped block' => ['<div>a</div><del>- b</del>', "a\n\n~~- b~~", $stripTags];
+        yield 'text which looks like a list marker inside of one around a block' => ['<div>a</div><del>- b<p>c</p></del>', "a\n\n\\- b\n\nc", $stripTags];
+        yield 'one inside of a paragraph inside of one' => ['<del><p>A <s>B</s></p></del>', "<del>A ~~B~~\n\n</del>"];
+        yield 'one next to one around a block' => ['<del>A</del><del cite="u"><p>B</p></del>', "~~A~~<del cite=\"u\">B\n\n</del>"];
+        yield 'one directly inside of one around a block' => ['<del>A <s>B</s><p>C</p></del>', "A ~~B~~\n\nC", $stripTags];
+        yield 'run after one around a block' => ['<del><p>A</p></del><del>B</del><s>C</s>', "<del>A\n\n</del>~~BC~~"];
+        yield 'run after one around a block, with strip_tags' => ['<del><p>A</p></del><del>B</del><s>C</s>', "A\n\n~~BC~~", $stripTags];
+        yield 'runs on both sides of one around a block' => ['<del>A</del><s>B</s><del><p>C</p></del><del>D</del><s>E</s>', "~~AB~~\n\nC\n\n~~DE~~", $stripTags];
+        yield 'removed one around a block in a run' => ['<del>A</del><s><section>x</section></s><del>B</del>', '~~AB~~', ['remove_nodes' => 's']];
+        yield 'consecutive breaks before a block' => ['<del>a<br><br>b<p>c</p></del>', "<del>a  \n  \nbc\n\n</del>"];
+        yield 'consecutive breaks before a block, with strip_tags' => ['<del>a<br><br>b<p>c</p></del>', "a  \n  \nb\n\nc", $stripTags];
+        yield 'consecutive breaks after a block' => ['<del><p>a</p>b<br><br>c</del>', "a\n\nb  \n  \nc", $stripTags];
+        yield 'only breaks in emphasis in one around a block' => ['<del><section>a<b><br><br></b>b</section></del>', "a  \n  \nb", $stripTags];
+        yield 'consecutive breaks in one inside of one around a block' => ['<del><p>A</p><s>b<br><br>c</s></del>', "A\n\n~~b<br><br>c~~", $stripTags];
+        yield 'emphasis next to one around an empty block' => ['<p><b>Note:</b><del><section></section></del>text</p>', '**Note:**<del><section></section></del>text'];
+        yield 'break after a removed block in one' => ['<p><b>x<br><del><section></section><br>y</del></b></p>', "**x  \n<del>  \ny</del>**", ['remove_nodes' => 'section']];
+        yield 'removed one around a block' => ['<p>A</p><del><p>B</p></del>', 'A', ['remove_nodes' => 'del']];
+
+        // Tildes in text
+        yield 'tilde next to the delimiters' => ['<del>~2</del>', '~~\~2~~'];
+        yield 'tilde before the closing delimiter' => ['<del>2~</del>', '~~2&#126;~~'];
+        yield 'tildes in text' => ['<p>~~not struck~~ or ~this~</p>', '\~\~not struck\~\~ or \~this\~'];
+        yield 'tildes split across nodes' => ['<p>~<!-- x -->~a~~</p>', '\~\~a\~\~'];
+        yield 'fence' => ['<p>~~~</p>', '\~\~\~'];
+        yield 'backslash and tilde at the end' => ['<del>\\~</del>', '~~\\\\&#126;~~'];
+        yield 'backslash at the end' => ['<del>a\\</del>', '~~a\\\\~~'];
+        yield 'tilde in a URL' => ['<p>https://example.com/~user</p>', 'https://example.com/~user'];
+        yield 'tilde in a URL with others around it' => ['<p>~a (www.example.com/~user/~b/) ~c</p>', '\~a (www.example.com/~user/~b/) \~c'];
+        yield 'tilde after something which is not a URL' => ['<p>http://~user www./~user ~5</p>', 'http://\~user www./\~user \~5'];
+        yield 'tilde in a path' => ['<p>/~user ~5</p>', '/\~user \~5'];
+        yield 'tildes in the text of a link' => ['<a href="/a">https://example.com/~user ~5</a>', '[https://example.com/\~user \~5](/a)'];
+        yield 'punctuation in emphasis before one' => ['<p><b>a:</b><del>b</del> <i>c</i><del>d</del></p>', '<b>a:</b>~~b~~ *c*~~d~~'];
+        yield 'punctuation in emphasis before one after a space' => ['<p><b>a:</b> <del>b</del></p>', '**a:** ~~b~~'];
+        yield 'tilde in an autolink' => ['<a href="https://example.com/~user">https://example.com/~user</a>', '<https://example.com/~user>'];
+        yield 'tildes directly inside of a div' => ['<div>~~a~~</div>', '<div>&#126;&#126;a&#126;&#126;</div>'];
+        yield 'tildes directly inside of a stripped div' => ['<div>~~a~~</div>', '\~\~a\~\~', $stripTags];
+        yield 'tildes in the contents of a stripped tag' => ['<style>~~a~~</style>', '\~\~a\~\~', $stripTags];
+        yield 'tildes in the alternative text of an image' => ['<img src="u" alt="~~a~~ *b*">', '![&#126;&#126;a&#126;&#126; &#42;b&#42;](u)'];
+        yield 'tildes in titles' => ['<a href="u" title="~~a~~">b</a> <img src="u" alt="c" title="~d">', '[b](u "&#126;&#126;a&#126;&#126;") ![c](u "&#126;d")'];
+
+        // Code next to the delimiters
+        yield 'code after one' => ['<del>a</del><code>b</code>', '~~a~~<code>b</code>'];
+        yield 'code after one and a space' => ['<del>a</del> <code>b</code>', '~~a~~ `b`'];
+        yield 'code after one, inside of another tag' => ['<del>a</del><u><code>b</code></u>', '~~a~~<u><code>b</code></u>'];
+        yield 'code after one, inside of a stripped tag' => ['<del>a</del><u><code>b</code></u>', '~~a~~<code>b</code>', $stripTags];
+        yield 'code after one and many empty tags' => ['<del>a</del>' . \str_repeat('<u></u>', 101) . '<code>b</code>', '~~a~~ <code>b</code>', $stripTags];
+        yield 'code at the start' => ['<del><code>a</code> b</del>', '~~<code>a</code> b~~'];
+        yield 'code after spaces at the start' => ['<del> &nbsp;<br><code>a</code></del>', " \u{A0} ~~<code>a</code>~~"];
+        yield 'code after breaks at the start' => ['<del><br><br><code>a</code></del>', ' ~~<code>a</code>~~'];
+        yield 'code at the start of a nested tag' => ['<del><b><code>a</code></b></del>', '~~**<code>a</code>**~~'];
+        yield 'code at the start of one next to another' => ['<del>a</del><u></u><del><code>b</code></del>', '~~a~~~~<code>b</code>~~', $stripTags];
+        yield 'code at the start of one with a removed block after it' => ['<del><code>a</code>b</del><s><pre>c</pre></s>', '~~<code>a</code>b~~', ['remove_nodes' => 's']];
+        yield 'code after a link with one in it' => ['<a href="https://example.com"><del>a</del> b</a><code>c</code>', '[~~a~~ b](https://example.com)<code>c</code>'];
+        yield 'code further inside' => ['<del>a <code>b</code></del>', '~~a `b`~~'];
+        yield 'code inside of one around a block' => ['<del><code>a</code><p>b</p></del>', '`a`' . "\n\nb", $stripTags];
+        yield 'tilde in code' => ['<del>a <code>~b</code></del> <code>c~</code>', '~~a <code>&#126;b</code>~~ <code>c&#126;</code>'];
+        yield 'tilde in code before one' => ['<p><code>~a</code> <del>b</del></p><p><code>~c</code></p>', "`~a` ~~b~~\n\n`~c`"];
+
+        // Tildes in what's around the text
+        yield 'tildes in the destination of a link' => ['<del><a href="/~a/~~b">c</a></del>', '~~[c](/~a/%7E%7Eb)~~'];
+        yield 'tildes in the source of an image' => ['<del><img src="/~a/~~b"></del>', '~~![](/~a/%7E%7Eb)~~'];
+        yield 'tildes in an attribute' => ['<del><u title="~a ~~">b</u></del>', '~~<u title="~a &#126;&#126;">b</u>~~'];
+        yield 'tildes in an attribute of a div' => ['<div title="~~"><del>a</del></div>', '<div title="&#126;&#126;">~~a~~</div>'];
+        yield 'tildes in an attribute of a link' => ['<del><a title="~~">a</a></del>', '~~<a title="&#126;&#126;">a</a>~~'];
+        yield 'tildes in a comment' => ['<del>a<!-- ~~ ~b --></del>', '~~a<!-- &#126;&#126; ~b -->~~', ['preserve_comments' => true]];
+
+        // In raw HTML, both are output the same way as `*` and bold text
+        yield 'tilde in an HTML block' => ['<section>*a* ~2</section>', '<section>\*a\* \~2</section>'];
+        yield 'inside of an HTML block' => ['<section><b>a</b> <del>b</del></section>', '<section>**a** ~~b~~</section>'];
+
+        // Links to their own text
+        yield 'autolink' => ['<a href="https://example.com/~u">https://example.com/~u</a>', '<https://example.com/~u>'];
+        yield 'link with two tildes' => ['<a href="https://example.com/~~a~~">https://example.com/~~a~~</a>', '[https://example.com/\~\~a\~\~](https://example.com/%7E%7Ea%7E%7E)'];
+        yield 'link matching its own delimiters' => ['<a href="https://example.com/~~a~~">https://example.com/<del>a</del></a>', '[https://example.com/~~a~~](https://example.com/%7E%7Ea%7E%7E)'];
+        yield 'link matching its own delimiters after a backslash' => ['<a href="https://example.com/%5C~~a~~">https://example.com/\\<del>a</del></a>', '[https://example.com/\\\\~~a~~](https://example.com/%5C%7E%7Ea%7E%7E)'];
+        yield 'email address matching its own delimiters' => ['<a href="mailto:~~a~~@example.com"><del>a</del>@example.com</a>', '[~~a~~@example.com](mailto:%7E%7Ea%7E%7E@example.com)'];
+    }
+
+    public function testCodeStaysApartFromStrikethroughWhenACustomConverterTrimsIt(): void
+    {
+        $converter = new class implements ConverterInterface {
+            public function convert(ElementInterface $element): string
+            {
+                return \trim($element->getValue());
+            }
+
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['u'];
+            }
+        };
+
+        $this->assertHtmlGivesMarkdown('<del>a</del><u> <code>b</code></u>', '~~a~~ `b`', [], [$converter, new StrikethroughConverter()]);
+    }
+
+    /**
+     * @dataProvider provideStrikethroughWithAnotherConverter
+     */
+    #[DataProvider('provideStrikethroughWithAnotherConverter')]
+    public function testStrikethroughWithAnotherConverterForSomeTags(string $tag, string $html, string $expected): void
+    {
+        $converter = $this->createStub(ConverterInterface::class);
+        $converter->method('getSupportedTags')->willReturn([$tag]);
+        $converter->method('convert')->willReturnCallback(static function (ElementInterface $element): string {
+            return '{' . $element->getValue() . '}';
+        });
+
+        $this->assertHtmlGivesMarkdown($html, $expected, [], [new StrikethroughConverter(), $converter]);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function provideStrikethroughWithAnotherConverter(): iterable
+    {
+        yield 'inside of it' => ['s', '<s><del>A</del> B</s>', '{~~A~~ B}'];
+        yield 'around it' => ['s', '<del>a <s>b</s> <strike>c</strike></del>', '~~a {b} c~~'];
+        yield 'before it' => ['s', '<del>A</del><s>B</s>', '~~A~~{B}'];
+        yield 'run after it' => ['s', '<s>A</s><del>B</del><strike>C</strike>', '{A}~~BC~~'];
+        yield 'code at the start of it' => ['s', '<s><code>a</code> <code>~</code></s>', '{`a` `~`}'];
+        yield 'consecutive breaks in it' => ['s', '<s>a<br><br>b</s>', "{a  \n  \nb}"];
+
+        // The tags without one still need everything else to be escaped
+        yield 'tildes in text' => ['del', '<s>a~~b</s>', '~~a\~\~b~~'];
+        yield 'tildes in a URL' => ['del', '<strike><a href="/~~a">b</a></strike>', '~~[b](/%7E%7Ea)~~'];
+        yield 'code at the start' => ['del', '<s><code>a</code></s>', '~~<code>a</code>~~'];
+    }
+
+    public function testStrikethroughWithAnExtendedConverterForSomeTags(): void
+    {
+        $converter = new class extends StrikethroughConverter {
+            public function convert(ElementInterface $element): string
+            {
+                return '{' . $element->getValue() . '}';
+            }
+
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['s'];
+            }
+        };
+
+        $this->assertHtmlGivesMarkdown('<del>A</del><s>B</s><s>C</s>', '~~A~~{BC}', [], [new StrikethroughConverter(), $converter]);
+        $this->assertHtmlGivesMarkdown('<del>A <s>B</s></del>', '~~A {B}~~', [], [new StrikethroughConverter(), $converter]);
+    }
+
+    public function testExtendedEmphasisConverterWithMethodsOfItsOwn(): void
+    {
+        $converter = new class extends EmphasisConverter {
+            public function convert(ElementInterface $element): string
+            {
+                return $this->isRemoved() ? '' : $this->getStyle() . $element->getValue() . $this->getStyle();
+            }
+
+            private function isRemoved(): bool
+            {
+                return false;
+            }
+
+            private function getStyle(): string
+            {
+                return '==';
+            }
+        };
+
+        $this->assertHtmlGivesMarkdown('<b>a</b>', '==a==', [], [$converter]);
+    }
+
+    public function testExtendedStrikethroughConverterForOtherTags(): void
+    {
+        $converter = new class extends StrikethroughConverter {
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['ins', 'del'];
+            }
+        };
+
+        $this->assertHtmlGivesMarkdown('a<ins><code>&lt;b&gt;</code></ins> <del>c</del>', 'a`<b>` ~~c~~', ['strip_tags' => true], [$converter]);
+    }
+
+    /**
+     * @dataProvider provideNestedStrikethroughWithAnExtendedConverter
+     *
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('provideNestedStrikethroughWithAnExtendedConverter')]
+    public function testNestedStrikethroughWithAnExtendedConverter(string $html, string $expected, array $options = []): void
+    {
+        $extended        = new class extends StrikethroughConverter {
+        };
+        $extendedForSome = new class extends StrikethroughConverter {
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['s'];
+            }
+        };
+
+        $this->assertHtmlGivesMarkdown($html, $expected, $options, [$extended]);
+        $this->assertHtmlGivesMarkdown($html, $expected, $options, [new StrikethroughConverter(), $extendedForSome]);
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: string, 2?: array<string, mixed>}>
+     */
+    public static function provideNestedStrikethroughWithAnExtendedConverter(): iterable
+    {
+        foreach ([[], ['strip_tags' => true]] as $options) {
+            $suffix = $options === [] ? '' : ', with strip_tags';
+
+            yield 'all of it' . $suffix => ['<del><s>a</s></del>', '~~a~~', $options];
+            yield 'the other way around' . $suffix => ['<s><del>a</del></s>', '~~a~~', $options];
+            yield 'part of it' . $suffix => ['<del>a <s>b</s> c</del>', '~~a b c~~', $options];
+            yield 'before a code block' . $suffix => ["<del><s>a</s></del><pre>x\n~~~~\ny\n</pre>", "~~a~~\n\n```\nx\n~~~~\ny\n```", $options];
+            yield 'code at the start' . $suffix => ['<del><s><code>a</code></s></del>', '~~<code>a</code>~~', $options];
+            yield 'emphasis at the end' . $suffix => ['<p><del><s><b>a:</b></s>b</del></p>', $options === [] ? '~~<b>a:</b>b~~' : '~~**a:**b~~', $options];
+        }
+    }
+
+    /**
+     * @dataProvider provideStrikethroughNextToOtherTildes
+     *
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('provideStrikethroughNextToOtherTildes')]
+    public function testStrikethroughDoesNotStartACodeBlock(string $html, string $expected, array $options = []): void
+    {
+        $converter = $this->createStub(ConverterInterface::class);
+        $converter->method('getSupportedTags')->willReturn(['sub']);
+        $converter->method('convert')->willReturnCallback(static function (ElementInterface $element): string {
+            return '~' . $element->getValue() . '~';
+        });
+
+        $this->assertHtmlGivesMarkdown($html, $expected, $options, [$converter, new StrikethroughConverter()]);
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: string, 2?: array<string, mixed>}>
+     */
+    public static function provideStrikethroughNextToOtherTildes(): iterable
+    {
+        $stripTags = ['strip_tags' => true];
+
+        yield 'inside of it' => ['<del><sub>2</sub></del>', '<del>~2~</del>'];
+        yield 'inside of it, with strip_tags' => ['<del><sub>2</sub></del>', '~2~', $stripTags];
+        yield 'on the last line, with strip_tags' => ['<del>a<br><sub></sub></del>', "a  \n~~", $stripTags];
+        yield 'around it' => ['<sub><del>a</del></sub>', '&#126;~~a~~~'];
+        yield 'before it' => ['<sub></sub><del>a</del>', '~~<del>a</del>'];
+        yield 'before it, with strip_tags' => ['<sub></sub><del>a</del>', '~~a', $stripTags];
+        yield 'before it on another line, with strip_tags' => ['b<br><span><sub></sub></span><del>a</del>', "b  \n~~a", $stripTags];
+        yield 'after other text, with strip_tags' => ['<p>H<sub>2</sub><del>a</del></p>', 'H~2~~~a~~', $stripTags];
+    }
+
+    public function testStrikethroughNextToCodeWithoutAConverterForIt(): void
+    {
+        $environment = new Environment();
+        $environment->addConverter(new TextConverter());
+        $environment->addConverter(new StrikethroughConverter());
+
+        $converter = new HtmlConverter($environment);
+        $this->assertSame('~~<code title="&#126;&#126;">a</code>~~', $converter->convert('<del><code title="~~">a</code></del>'));
+        $this->assertSame('<pre title="&#126;&#126;"><code title="&#126;&#126;">a</code></pre>', $converter->convert('<pre title="~~"><code title="~~">a</code></pre>'));
+    }
+
+    public function testStrikethroughWithAVeryLongUrl(): void
+    {
+        // Well past the default limit of PCRE, with or without its JIT
+        $url = 'http://example.com' . \str_repeat('/~a', 1500000);
+
+        $converter = new HtmlConverter();
+        $converter->getEnvironment()->addConverter(new StrikethroughConverter());
+
+        $markdown = $converter->convert('<p>' . $url . ' ~</p>');
+        $this->assertSame($url . ' ~', \str_replace('\\~', '~', $markdown));
+    }
+
+    public function testStrikethroughIsNotConvertedByDefault(): void
+    {
+        $this->assertHtmlGivesMarkdown('<del>a</del><code>b</code> <u title="~~">c</u>', '<del>a</del>`b` <u title="~~">c</u>');
+        $this->assertHtmlGivesMarkdown('<del><a href="/~~a">b</a></del>', '<del>[b](/~~a)</del>');
+        $this->assertHtmlGivesMarkdown('<del>a<!-- ~~ --></del>', '<del>a<!-- ~~ --></del>', ['preserve_comments' => true]);
+        $this->assertHtmlGivesMarkdown('<p>a<b>!</b>c</p>', 'a~~!~~c', ['bold_style' => '~~']);
+        $this->assertHtmlGivesMarkdown('<del><a href="https://example.com">a~b</a></del><code>c</code>', '<del>[a~b](https://example.com)</del><code>c</code>');
+        $this->assertHtmlGivesMarkdown('<p><del>a</del> <s>b</s> ~~c~~</p>', '<del>a</del> <s>b</s> ~~c~~');
+        $this->assertHtmlGivesMarkdown('<p><del>a</del> <s>b</s> ~~c~~</p>', 'a b ~~c~~', ['strip_tags' => true]);
+    }
+
+    public function testStrikethroughInsideOfATable(): void
+    {
+        $this->assertHtmlGivesMarkdown(
+            '<table><tr><th><del>a</del></th><th><code>b</code></th></tr></table>',
+            "| ~~a~~ | `b` |\n|---|---|",
+            [],
+            [new TableConverter(), new StrikethroughConverter()]
+        );
+
+        // One around a block is kept as HTML there, so code in the same table has to stay as HTML too
+        $this->assertHtmlGivesMarkdown(
+            '<table><tr><th><code>a</code></th><th><del><p>b</p></del></th></tr></table>',
+            "| <code>a</code> | <del>b  </del> |\n|---|---|",
+            [],
+            [new TableConverter(), new StrikethroughConverter()]
+        );
+        $this->assertHtmlGivesMarkdown(
+            '<table><tr><td><del>a</del><table><tr><td><s>b</s></td></tr></table></td></tr></table>',
+            "| ~~a~~\\| ~~b~~ \\| |\n|---|",
+            [],
+            [new TableConverter(), new StrikethroughConverter()]
+        );
+    }
+
+    public function testStrikethroughLeavesCodeBlocksOfCustomConvertersAlone(): void
+    {
+        $plain = new class implements ConverterInterface {
+            public function convert(ElementInterface $element): string
+            {
+                return $element->getValue();
+            }
+
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['code'];
+            }
+        };
+
+        $extended = new class extends CodeConverter {
+        };
+
+        $html = "<pre><code>~~~\nfoo\n~~~</code></pre>";
+        $this->assertHtmlGivesMarkdown($html, "```\n~~~\nfoo\n~~~\n```", [], [$plain, new StrikethroughConverter()]);
+        $this->assertHtmlGivesMarkdown($html, "```\n~~~\nfoo\n~~~\n```", [], [$extended, new StrikethroughConverter()]);
+        $this->assertHtmlGivesMarkdown('<b>' . $html . '</b>', '**<pre>&#126;&#126;&#126;&#10;foo&#10;&#126;&#126;&#126;</pre>**', [], [$extended, new StrikethroughConverter()]);
+    }
+
+    public function testSubclassCanConvertDeletionsAroundBlocks(): void
+    {
+        $converter = new class extends HtmlConverter {
+            /** @var string */
+            public $nested = '';
+
+            protected function convertToMarkdown(ElementInterface $element): string
+            {
+                if ($element->getTagName() !== 'del') {
+                    return parent::convertToMarkdown($element);
+                }
+
+                // Neither of these deletions may affect which converter the outer one gets
+                if ($element->getAttribute('title') !== '') {
+                    $this->nested = $this->convert('<del><p>x</p></del><del>y</del>');
+                }
+
+                // It could also pass on another object for the same element
+                return '(' . parent::convertToMarkdown(clone $element) . ')';
+            }
+        };
+        $converter->getEnvironment()->addConverter(new StrikethroughConverter());
+
+        $this->assertSame('(~~A~~)', $converter->convert('<del>A</del>'));
+        $this->assertSame("(<del>A\n\n</del>)", $converter->convert('<del><p>A</p></del>'));
+        $this->assertSame("(<del title=\"a\">A\n\n</del>)", $converter->convert('<del title="a"><p>A</p></del>'));
+        $this->assertSame("(<del>x\n\n</del>)(~~y~~)", $converter->nested);
+        $this->assertSame("(<del>A (~~B~~)\n\n</del>)", $converter->convert('<del><p>A <del>B</del></p></del>'));
+
+        $converter->getConfig()->setOption('remove_nodes', 'del');
+        $this->assertSame('()', $converter->convert('<del><p>A</p></del>'));
+    }
+
+    public function testDeletionsAroundBlocksAreNotMarkedForCustomConverters(): void
+    {
+        $converter = new class implements ConverterInterface {
+            public function convert(ElementInterface $element): string
+            {
+                $parent = $element->getParent();
+                if ($parent === null) {
+                    return '';
+                }
+
+                $converter = new DefaultConverter();
+                $converter->setConfig(new Configuration());
+
+                return $converter->convert($parent) . ($parent->getParent() ?? $parent)->getChildrenAsString();
+            }
+
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['p'];
+            }
+        };
+
+        $html = '<div><del cite="u"><p>aroundBlock=""</p></del></div>';
+        $this->assertHtmlGivesMarkdown($html, '<div><del cite="u"><del cite="u">aroundBlock=""</del>' . $html . '</del></div>', [], [$converter, new StrikethroughConverter()]);
+    }
+
+    public function testCodeAfterADeletionAroundABlockStaysAsHtml(): void
+    {
+        $html = '<del><p>A</p></del><code>&lt;b&gt;</code>';
+
+        $this->assertHtmlGivesMarkdown($html, "<del>A\n\n</del><code>&#60;b&#62;</code>");
+        $this->assertHtmlGivesMarkdown($html, "<del>A\n\n</del><code>&#60;b&#62;</code>", [], [new StrikethroughConverter()]);
     }
 
     public function testNesting(): void

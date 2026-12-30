@@ -18,6 +18,9 @@ class Element implements ElementInterface
     /** @var SiblingPositionCache|null */
     private $siblingPositions;
 
+    /** An attribute which no HTML has, as the names of those are always parsed as lowercase */
+    private const AROUND_BLOCK = 'aroundBlock';
+
     private const MAX_TEXTS = 200;
 
     /**
@@ -369,6 +372,47 @@ class Element implements ElementInterface
         return $ret;
     }
 
+    /**
+     * Whether there's a block-level element anywhere inside of this one. It has to be marked for this to still be known
+     * once those have been converted.
+     *
+     * @internal
+     */
+    public function containsBlock(): bool
+    {
+        return self::isMarkedAsAroundBlock($this->node) || self::hasBlockInside($this->node);
+    }
+
+    /**
+     * @internal
+     */
+    public function markAsAroundBlock(bool $isAroundBlock): void
+    {
+        \assert($this->node instanceof \DOMElement);
+        if ($isAroundBlock) {
+            $this->node->setAttribute(self::AROUND_BLOCK, '');
+        } else {
+            $this->node->removeAttribute(self::AROUND_BLOCK);
+        }
+    }
+
+    private static function isMarkedAsAroundBlock(\DOMNode $node): bool
+    {
+        return $node instanceof \DOMElement && $node->hasAttribute(self::AROUND_BLOCK);
+    }
+
+    private static function hasBlockInside(\DOMNode $node): bool
+    {
+        for ($child = $node->firstChild; $child !== null; $child = $child->nextSibling) {
+            // None of the tags inside of code are output
+            if ($child->nodeType === XML_ELEMENT_NODE && $child->nodeName !== 'code' && (RawHtml::isBlockTag($child->nodeName) || self::hasBlockInside($child))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function getNext(): ?ElementInterface
     {
         if ($this->nextCached === null) {
@@ -405,7 +449,8 @@ class Element implements ElementInterface
      * @param string[] $withoutTagNames
      *
      * @return int How many levels up the outermost ancestor with one of the names is, out of those before any block,
-     *             or 0 if there is none, or if one of them has any of the other names
+     *             or 0 if there is none, or if one of them has any of the other names. Any marked as being around
+     *             a block don't count.
      */
     public function getLevelsInside(array $tagNames, array $withoutTagNames = []): int
     {
@@ -422,7 +467,7 @@ class Element implements ElementInterface
             }
 
             $level++;
-            if (isset($tagNames[$name])) {
+            if (isset($tagNames[$name]) && ! self::isMarkedAsAroundBlock($p)) {
                 $levels = $level;
             }
         }
@@ -485,7 +530,7 @@ class Element implements ElementInterface
         $document = new \DOMDocument();
         $document->appendChild($document->importNode($this->node, true));
 
-        return $document->C14N();
+        return self::canonicalize($document);
     }
 
     /**
@@ -497,6 +542,24 @@ class Element implements ElementInterface
     {
         $document = new \DOMDocument();
         $document->appendChild($document->importNode($this->node, ! $this->node instanceof \DOMElement));
+
+        return self::canonicalize($document);
+    }
+
+    /**
+     * Custom converters can use this on what's around the element they're converting, which could still be marked
+     */
+    private static function canonicalize(\DOMDocument $document): string
+    {
+        $html = $document->C14N();
+        if (\strpos($html, self::AROUND_BLOCK) === false) {
+            return $html;
+        }
+
+        foreach ((new \DOMXPath($document))->query('//*[@' . self::AROUND_BLOCK . ']') ?: [] as $element) {
+            \assert($element instanceof \DOMElement);
+            $element->removeAttribute(self::AROUND_BLOCK);
+        }
 
         return $document->C14N();
     }

@@ -145,10 +145,11 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
             return ! $element->hasChildren();
         }
 
+        $isEmphasis     = \in_array($tag, self::EMPHASIS, true) || StrikethroughConverter::isConverted($element, $this->config);
         $isStrippedLink = $tag === 'a' && $element->getAttribute('href') === '' && $this->config->getOption('strip_placeholder_links');
 
         // Anything else has output of its own, such as a tag kept as HTML
-        if (! $isStrippedLink && ! \in_array($tag, self::EMPHASIS, true) && (! $this->config->getOption('strip_tags') || $element->isBlock() || \in_array($tag, ['a', 'img', 'pre', 'table'], true))) {
+        if (! $isStrippedLink && ! $isEmphasis && (! $this->config->getOption('strip_tags') || $element->isBlock() || \in_array($tag, ['a', 'img', 'pre', 'table'], true))) {
             return false;
         }
 
@@ -180,7 +181,7 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
         // Inner emphasis with nothing else on the line has no delimiters of its own, so the outermost one counts.
         // Inside of a block inside of emphasis, the paragraph has already been ended. Nothing inside of a removed
         // node is output, so nothing would come before any later break inside of it either.
-        $levels = $element->getLevelsInside(self::EMPHASIS, $tagsToRemove);
+        $levels = $element->getLevelsInside(StrikethroughConverter::addTags(self::EMPHASIS, $this->config), $tagsToRemove);
         if ($levels === 0) {
             return null;
         }
@@ -211,8 +212,9 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
         $siblings = 0;
         for ($node = $element; $node instanceof Element && $levels > 0; $node = $node->getParent(), $levels--) {
             // Anything else it's the first thing inside of comes before it on the line, such as a tag kept as HTML
-            $isLeftOut = ($stripsTags && $node->getTagName() !== 'a') || ! RawHtml::isValidTagName($node->getTagName());
-            if (! $node->equals($element) && ! \in_array($node->getTagName(), self::EMPHASIS, true) && ! $isLeftOut) {
+            $isEmphasis = \in_array($node->getTagName(), self::EMPHASIS, true) || StrikethroughConverter::isConverted($node, $this->config);
+            $isLeftOut  = ($stripsTags && $node->getTagName() !== 'a') || ! RawHtml::isValidTagName($node->getTagName());
+            if (! $node->equals($element) && ! $isEmphasis && ! $isLeftOut) {
                 return self::OTHER;
             }
 

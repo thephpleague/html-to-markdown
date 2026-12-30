@@ -88,7 +88,7 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
         // Some parsers split the first row of a table at every `|`, even an escaped one in code
         $mightBeSplit = \strpos($code, '|') !== false && $element->isDescendantOf('table') && PrecedingMarkdown::isInFirstRow($element);
 
-        if ($isTooLong || $mightBeSplit || $mightBeFence || $isDefinition || $mightEndLink || $isBlank || $mightEndEmphasis || PrecedingMarkdown::endsInEscapedBackslash($element) || PrecedingMarkdown::endsInTilde($element) || PrecedingMarkdown::endsInUrl($element, $span)) {
+        if ($isTooLong || $mightBeSplit || $mightBeFence || $isDefinition || $mightEndLink || $isBlank || $mightEndEmphasis || $this->mightAffectStrikethrough($element, $code) || PrecedingMarkdown::endsInEscapedBackslash($element) || PrecedingMarkdown::endsInTilde($element) || PrecedingMarkdown::endsInUrl($element, $span)) {
             $span = RawHtml::fromCode($code);
         }
 
@@ -101,6 +101,17 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
     public function getSupportedTags(): array
     {
         return ['code'];
+    }
+
+    /**
+     * Inside of a deletion, some parsers would also mix up a single `~` in the code with its delimiters, or take the opening
+     * backtick for text right after those, which aren't output yet
+     */
+    private function mightAffectStrikethrough(ElementInterface $element, string $code): bool
+    {
+        $levels = $this->config !== null ? StrikethroughConverter::getLevelsInside($element, $this->config) : 0;
+
+        return $levels > 0 && (\strpos($code, '~') !== false || PrecedingMarkdown::isAtStartOfEmphasis($element, $levels));
     }
 
     private function hasEmphasisDelimiter(string $code): bool

@@ -16,6 +16,8 @@ use League\HTMLToMarkdown\PreConverterInterface;
 
 class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterface, PreConverterInterface
 {
+    private const TAGS = ['em', 'i', 'strong', 'b'];
+
     /** @var Configuration */
     protected $config;
 
@@ -33,6 +35,11 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
         }
 
         return '';
+    }
+
+    protected function getDelimiterFor(string $tag): string
+    {
+        return Coerce::toString($this->config->getOption($tag === 'em' ? 'italic_style' : 'bold_style'));
     }
 
     public function setConfig(Configuration $config): void
@@ -102,12 +109,7 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
             return $value;
         }
 
-        if ($tag === 'em') {
-            $style = Coerce::toString($this->config->getOption('italic_style'));
-        } else {
-            $style = Coerce::toString($this->config->getOption('bold_style'));
-        }
-
+        $style  = $this->getDelimiterFor($tag);
         $prefix = $this->getOuterWhitespace($leading);
         $suffix = $this->getOuterWhitespace($trailing);
 
@@ -122,7 +124,10 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
                 return $prefix . $suffix;
             }
 
-            return $prefix . '<' . $element->getTagName() . '>' . $content . '</' . $element->getTagName() . '>' . $suffix;
+            // Some parsers don't know of <strike>, and would start an HTML block at it
+            $tagName = $element->getTagName() === 'strike' ? 's' : $element->getTagName();
+
+            return $prefix . '<' . $tagName . '>' . $content . '</' . $tagName . '>' . $suffix;
         }
 
         if (\trim($style) === '' && LineStart::endsInDashes($content . $trailing)) {
@@ -143,7 +148,12 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
             return $value;
         }
 
-        if (! $element instanceof Element || $element->getLevelsInside($this->getSupportedTags()) > 0 || HeaderConverter::getHeadingAround($element) !== null) {
+        $tagNames = $this->getSupportedTags();
+        if ($this->config->getOption(StrikethroughConverter::IS_ENABLED) === true) {
+            $tagNames = StrikethroughConverter::addTags(\array_merge($tagNames, self::TAGS), $this->config);
+        }
+
+        if (! $element instanceof Element || $element->getLevelsInside($tagNames) > 0 || HeaderConverter::getHeadingAround($element) !== null) {
             return $value;
         }
 
@@ -170,6 +180,6 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
      */
     public function getSupportedTags(): array
     {
-        return ['em', 'i', 'strong', 'b'];
+        return self::TAGS;
     }
 }

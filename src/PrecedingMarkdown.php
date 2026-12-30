@@ -236,11 +236,61 @@ final class PrecedingMarkdown
     }
 
     /**
+     * Whether whatever is output next would come right after one or more `~` which are the first thing on the line
+     */
+    public static function hasOnlyTildesOnLine(ElementInterface $element): bool
+    {
+        $hasTilde = false;
+        $siblings = 0;
+        for ($node = $element; $node !== null; $node = $node->getParent()) {
+            foreach (self::getSiblingValues($node) as $value) {
+                $hasTilde = $hasTilde || \substr($value, -1) === '~';
+                if (! $hasTilde && $value !== '') {
+                    return false;
+                }
+
+                $before = \rtrim($value, " \t~");
+                if ($before !== '') {
+                    return \substr($before, -1) === "\n";
+                }
+
+                if (++$siblings > self::MAX_SIBLINGS) {
+                    return $hasTilde;
+                }
+            }
+        }
+
+        return $hasTilde;
+    }
+
+    /**
      * Whether whatever is output next would be escaped by a backslash
      */
     public static function endsInEscape(ElementInterface $element): bool
     {
         return self::getEnd($element)[0] % 2 === 1;
+    }
+
+    /**
+     * Whether nothing but whitespace and breaks has been output before the element inside of the emphasis which is that
+     * many levels up. Those end up before its delimiter, which is only put there once everything in it has been converted.
+     */
+    public static function isAtStartOfEmphasis(ElementInterface $element, int $levels): bool
+    {
+        $siblings = 0;
+        for ($node = $element; $node !== null && $levels > 0; $node = $node->getParent(), $levels--) {
+            foreach (self::getSiblingValues($node) as $value) {
+                if (\preg_match('~^(?:\s|<br>)*+\z~u', $value) !== 1) {
+                    return false;
+                }
+
+                if (++$siblings > self::MAX_SIBLINGS) {
+                    return true;
+                }
+            }
+        }
+
+        return true;
     }
 
     /**

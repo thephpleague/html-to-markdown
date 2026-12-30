@@ -97,12 +97,20 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
 
         $markdown = Backticks::escapeText($markdown);
 
-        // These could start a code block, which any `~~~` inside of a <pre> would then end.
-        // Text split across nodes could still add up to a fence, which has to begin with one having nothing after its tildes
-        $markdown = \preg_replace_callback('/~{3,}+|^[^\p{L}~]*+\K~{1,2}+\z/u', static function (array $matches): string {
-            return \str_repeat('&#126;', \strlen($matches[0]));
-        }, $markdown);
-        \assert(\is_string($markdown));
+        if ($this->config !== null && $this->config->getOption(StrikethroughConverter::IS_ENABLED) === true) {
+            // Escaping one like in `/~user` would break up a URL. Anywhere else, or in a link, it could start a deletion.
+            $url      = $element->isDescendantOf('a') ? '' : '(?<![^\s(])(?:https?://|www\.)[a-z0-9-][^\s\~]*+(?:(?<=/)\~(?=[\p{L}\p{N}])[^\s\~]*+)*+(*SKIP)(*F)|';
+            $markdown = \preg_replace('~' . $url . '\~~iu', $isEscaped ? '\\\\~' : '&#126;', $markdown)
+                // A very long URL can run out of the limit for matching it
+                ?? \str_replace('~', $isEscaped ? '\\~' : '&#126;', $markdown);
+        } else {
+            // These could start a code block, which any `~~~` inside of a <pre> would then end.
+            // Text split across nodes could still add up to a fence, which has to begin with one having nothing after its tildes
+            $markdown = \preg_replace_callback('/~{3,}+|^[^\p{L}~]*+\K~{1,2}+\z/u', static function (array $matches): string {
+                return \str_repeat('&#126;', \strlen($matches[0]));
+            }, $markdown);
+            \assert(\is_string($markdown));
+        }
 
         // On a line of its own, such as `:-`, this would make a table out of the line before it, and any `|` in code after
         // it would then end the code. Text split across nodes could add up to one. As `- ` can't, it's left as a list marker.
