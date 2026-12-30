@@ -36,7 +36,8 @@ class CommentConverter implements ConverterInterface, ConfigurationAwareInterfac
         // take these for actual tags, links and code, along with whatever is around the comment. Any other brackets are left
         // alone, such as in the attributes of WordPress blocks.
         $text = \str_replace('<', '&lt;', $text);
-        if (\preg_match('/`|!\[|\][(\[:]/', $text) === 1) {
+        // The same parsers pair up every bracket inside of a link to find its end.
+        if (\preg_match('/`|!\[|\][(\[:]/', $text) === 1 || $element->isDescendantOf('a')) {
             $text = \str_replace(['[', ']', '`'], ['&#91;', '&#93;', '&#96;'], $text);
         }
 

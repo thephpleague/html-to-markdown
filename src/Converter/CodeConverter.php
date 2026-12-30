@@ -36,8 +36,7 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
             foreach ($classes as $class) {
                 if (\strpos($class, 'language-') === 0) {
                     // Found one, save it as the selected language and stop looping over the classes.
-                    // Some parsers would take a line with a `|` in it as the start of a table instead, depending on the code.
-                    $language = \str_replace(['`', '|'], ['', '&#124;'], (string) \substr($class, \strlen('language-')));
+                    $language = Backticks::fenceLanguage((string) \substr($class, \strlen('language-')));
                     break;
                 }
             }
@@ -86,7 +85,7 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
 
         // At the start of a line, `[` from the link and this would define where links with that label go
         $delimiters   = $this->config !== null ? Coerce::toString($this->config->getOption(PrecedingMarkdown::DELIMITERS) ?? '') : '';
-        $isDefinition = \strpos($code, ']:') !== false && (\strpos($delimiters, '[') !== false || $element->isDescendantOf('a'));
+        $isDefinition = \preg_match('/\][ \t]?:/', $code) === 1 && (\strpos($delimiters, '[') !== false || $element->isDescendantOf('a'));
 
         // Some parsers would take these for the end of the link's text, or not find where that is
         $mightEndLink = (\strpos($code, '](') !== false && $element->isDescendantOf('a'))
@@ -101,7 +100,10 @@ class CodeConverter implements ConverterInterface, ConfigurationAwareInterface
             || $this->hasPrecedingDelimiter($code, $delimiters)
             || ($this->hasEmphasisDelimiter($code) && $element->isDescendantOf(['b', 'em', 'i', 'strong']));
 
-        if ($isTooLong || $mightBeFence || $isDefinition || $mightEndLink || $isBlank || $mightEndEmphasis || PrecedingMarkdown::endsInTilde($element) || PrecedingMarkdown::endsInUrl($element, $span)) {
+        // Some parsers split the first row of a table at every `|`, even an escaped one in code
+        $mightBeSplit = \strpos($code, '|') !== false && $element->isDescendantOf('table') && PrecedingMarkdown::isInFirstRow($element);
+
+        if ($isTooLong || $mightBeSplit || $mightBeFence || $isDefinition || $mightEndLink || $isBlank || $mightEndEmphasis || PrecedingMarkdown::endsInEscapedBackslash($element) || PrecedingMarkdown::endsInTilde($element) || PrecedingMarkdown::endsInUrl($element, $span)) {
             $span = RawHtml::fromCode($code);
         }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace League\HTMLToMarkdown;
 
+use League\HTMLToMarkdown\Converter\CommentConverter;
 use League\HTMLToMarkdown\Converter\ConverterInterface;
 use League\HTMLToMarkdown\Converter\DefaultConverter;
 use League\HTMLToMarkdown\Converter\DivConverter;
@@ -39,12 +40,14 @@ class HtmlConverter implements HtmlConverterInterface
      */
     private const XML_I18N_CONV_FAILED = 6003;
 
+    private const ROOT_TAGS = ['html', 'head', 'body'];
+
     private const EMPHASIS = ['b', 'strong', 'i', 'em'];
 
     /**
      * What some parsers might not recognize a link or image with: certain code, line breaks or another link in its text
      */
-    private const UNRELIABLE_LINK = '/``|&#9[136];|[~\n]|\\\\[`[\]]|`[^`\]]*+\][^`]*+`|(?<!^)(?<!\\\\)(?<!(?<!\\\\)!)\[|<[^\s<>:@]*+[:@]/';
+    private const UNRELIABLE_LINK = '/``|<br>|&#9[136];|[~\n]|\\\\[`[\]]|`[^`\]]*+\][^`]*+`|(?<!^)(?<!\\\\)(?<!(?<!\\\\)!)\[|<[^\s<>:@]*+[:@]/';
 
     /** @var Environment */
     protected $environment;
@@ -64,6 +67,44 @@ class HtmlConverter implements HtmlConverterInterface
      * @var bool
      */
     private $hasOutputRawHtml = false;
+
+    /**
+     * Whether a tag which only some parsers start an HTML block at has been output at the start of a line, with no blank
+     * line since then. Others parse Markdown there, so only what isn't safe in both has to be kept as HTML.
+     *
+     * @var bool
+     */
+    private $isAfterUnknownTag = false;
+
+    /**
+     * Whether such a tag has been output inside of the parent of the element being converted, at any depth
+     *
+     * @var bool
+     */
+    private $hasOutputUnknownTag = false;
+
+    /**
+     * Whether the element being converted is inside of a block which some parsers only end at its closing tag, so none of
+     * the Markdown in it would be parsed, even after a blank line
+     *
+     * @var bool
+     */
+    private $isInsideKeptBlock = false;
+
+    /**
+     * Whether nothing has started a block of its own since one which was kept as HTML. There's a blank line in between, but
+     * a tag further up could still be open to some parsers, so code there is kept as HTML.
+     *
+     * @var bool
+     */
+    private $isAfterKeptBlock = false;
+
+    /**
+     * Whether there's any code in the document, which is all that needs protecting from HTML blocks
+     *
+     * @var bool
+     */
+    private $hasCode = false;
 
     /**
      * Whether the element being converted is inside of a table which gets converted without any HTML being kept in it.
@@ -215,11 +256,19 @@ class HtmlConverter implements HtmlConverterInterface
         $wasInsideCleanTable     = $this->isInsideCleanTable;
         $wasAfterRawHtml         = $this->isAfterRawHtml;
         $hadOutputRawHtml        = $this->hasOutputRawHtml;
+        $wasAfterUnknownTag      = $this->isAfterUnknownTag;
+        $hadOutputUnknownTag     = $this->hasOutputUnknownTag;
+        $hadCode                 = $this->hasCode;
+        $wasInsideKeptBlock      = $this->isInsideKeptBlock;
+        $wasAfterKeptBlock       = $this->isAfterKeptBlock;
         $mightNotBeParsed        = $this->getConfig()->getOption(RawHtml::MIGHT_NOT_BE_PARSED);
         $keptAllCodeAsHtml       = $this->getConfig()->getOption(RawHtml::KEEPS_ALL_CODE_AS_HTML);
         $precedingDelimiters     = $this->getConfig()->getOption(PrecedingMarkdown::DELIMITERS);
 
         $this->isAfterRawHtml          = false;
+        $this->isAfterUnknownTag       = false;
+        $this->hasCode                 = $hadCode || $document->getElementsByTagName('code')->length > 0 || $document->getElementsByTagName('pre')->length > 0;
+        $this->isAfterKeptBlock        = false;
         $this->isInsideCleanTable      = false;
         $this->isInsideInlineMarkdown  = false;
         $this->followsOtherListContent = false;
@@ -246,6 +295,11 @@ class HtmlConverter implements HtmlConverterInterface
             $this->isInsideCleanTable      = $wasInsideCleanTable;
             $this->isAfterRawHtml          = $wasAfterRawHtml || $this->isAfterRawHtml;
             $this->hasOutputRawHtml        = $hadOutputRawHtml;
+            $this->isAfterUnknownTag       = $wasAfterUnknownTag || $this->isAfterUnknownTag;
+            $this->hasOutputUnknownTag     = $hadOutputUnknownTag;
+            $this->hasCode                 = $hadCode;
+            $this->isInsideKeptBlock       = $wasInsideKeptBlock;
+            $this->isAfterKeptBlock        = $wasAfterKeptBlock || $this->isAfterKeptBlock;
             $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, $wasLeftAsItIs);
             $this->getConfig()->setOption(RawHtml::MIGHT_NOT_BE_PARSED, $mightNotBeParsed);
             $this->getConfig()->setOption(RawHtml::KEEPS_ALL_CODE_AS_HTML, $keptAllCodeAsHtml);
@@ -666,7 +720,11 @@ class HtmlConverter implements HtmlConverterInterface
             $this->followsEmptyListItem = false;
         }
 
-        $wasAfterRawHtml = $this->isAfterRawHtml;
+        $wasAfterRawHtml   = $this->isAfterRawHtml;
+        $wasAfterKeptBlock = $this->isAfterKeptBlock;
+        if ($this->isAfterKeptBlock && ! \in_array($tag, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p'], true) && $this->startsOnOwnLine($element, $converter)) {
+            $this->isAfterKeptBlock = false;
+        }
 
         // This has to be worked out first, since it depends on what came before the element
         $leadingBlankLine = $this->getLeadingBlankLine($element, $converter);
@@ -683,6 +741,26 @@ class HtmlConverter implements HtmlConverterInterface
         $hadOutputRawHtml       = $this->hasOutputRawHtml;
         $this->hasOutputRawHtml = false;
 
+        $mightStayOpen      = $this->mightStartUnclosedBlock($element, $converter);
+        $isBlock            = $this->isBlock($element, $converter);
+        $hasCustomCode      = $tag === 'pre' && $this->hasCustomCode($element);
+        $codeAttributes     = $tag === 'pre' && $this->isInsideKeptBlock ? $this->getLanguageAttribute($element) : '';
+        $wasAfterUnknownTag = $this->isAfterUnknownTag;
+        $isAlwaysRaw        = false;
+        if ($this->isAfterUnknownTag) {
+            $isAfterBlankLine        = $leadingBlankLine !== '' || ($this->startsOnOwnLine($element, $converter) && $this->followsBlankLine($element));
+            $this->isAfterUnknownTag = ! $isAfterBlankLine || $this->mightBeTrimmed($element);
+        } elseif ($tag[0] !== '#' && RawHtml::mightStartBlock($tag) && $this->isKeptAsHtml($element, $converter)) {
+            $this->isAfterUnknownTag = $this->mightStartLine($element);
+            // Some parsers leave everything in these as it is, wherever they are on a line
+            $isAlwaysRaw = ! $this->isAfterUnknownTag && \in_array($tag, ['math', 'svg'], true);
+        }
+
+        $startsAfterUnknownTag     = $this->isAfterUnknownTag;
+        $this->isAfterUnknownTag   = $startsAfterUnknownTag || $isAlwaysRaw;
+        $hadOutputUnknownTag       = $this->hasOutputUnknownTag;
+        $this->hasOutputUnknownTag = false;
+
         $isCleanTable = $tag === 'table' && $this->isCleanTable($element, $converter);
         if ($isCleanTable) {
             $this->isInsideCleanTable = true;
@@ -692,6 +770,7 @@ class HtmlConverter implements HtmlConverterInterface
         $outerTableState = $converter instanceof TableConverter && $tag === 'table' && $element->isDescendantOf('table') ? $converter->swapState() : null;
 
         // If the node has children, convert those to Markdown first
+        $wasInsideKeptBlock            = $this->isInsideKeptBlock;
         $isInsideInlineMarkdown        = $this->isInsideInlineMarkdown;
         $childStartsWithLink           = null;
         $exclamationMark               = null;
@@ -704,13 +783,22 @@ class HtmlConverter implements HtmlConverterInterface
             // Any other converter could trim the blank lines which would end the raw HTML before its contents.
             // One which extends the converter for a <div> usually keeps them, as that one does.
             $mightNotBeParsed = $this->getConfig()->getOption(RawHtml::MIGHT_NOT_BE_PARSED);
-            $mightBeTrimmed   = $startsInRawHtml && ! $this->isBundled($converter) && ! $converter instanceof DivConverter;
+            $mightBeTrimmed   = ($startsInRawHtml || $startsAfterUnknownTag) && ! $this->isBundled($converter) && ! $converter instanceof DivConverter;
             if ($mightBeTrimmed) {
                 $this->getConfig()->setOption(RawHtml::MIGHT_NOT_BE_PARSED, true);
             }
 
-            $this->isInsideInlineMarkdown = $isInsideInlineMarkdown || RawHtml::putsContentsInline($element, $this->getConfig()->getOption(RawHtml::FLATTENS_TABLE_CELLS) === true, $followsOtherListContent);
+            // One which extends the converter for emphasis puts its delimiters around whatever is in any other tag as well
+            $this->isInsideInlineMarkdown = $isInsideInlineMarkdown || $converter instanceof EmphasisConverter || RawHtml::putsContentsInline($element, $this->getConfig()->getOption(RawHtml::FLATTENS_TABLE_CELLS) === true, $followsOtherListContent);
+            $isList                       = ($tag === 'ol' || $tag === 'ul') && ! $converter instanceof DefaultConverter;
+            $this->isInsideKeptBlock      = $wasInsideKeptBlock || (($isBlock || RawHtml::mightHideMarkdown($tag)) && $this->isKeptAsHtml($element, $converter));
             foreach ($element->getChildren() as $child) {
+                // An item ends whatever HTML block is in the one before it, but not one which the whole list is in. After
+                // an empty one, or in a list which shares its line with a marker, some parsers don't find where the next starts.
+                if ($isList && $child->getTagName() === 'li' && ! $this->followsOtherListContent && ! $this->followsEmptyListItem && ! $this->isInsideInlineMarkdown) {
+                    $this->isAfterUnknownTag = $startsAfterUnknownTag;
+                }
+
                 $this->convertChildren($child);
                 if ($mightBeTrimmed && $this->outputHasInnerBlankLine) {
                     $this->getConfig()->setOption(RawHtml::MIGHT_NOT_BE_PARSED, $mightNotBeParsed);
@@ -725,6 +813,7 @@ class HtmlConverter implements HtmlConverterInterface
             }
 
             $this->isInsideInlineMarkdown = $isInsideInlineMarkdown;
+            $this->isInsideKeptBlock      = $wasInsideKeptBlock;
             $this->getConfig()->setOption(RawHtml::MIGHT_NOT_BE_PARSED, $mightNotBeParsed);
         }
 
@@ -742,27 +831,64 @@ class HtmlConverter implements HtmlConverterInterface
         // Now that child nodes have been converted, convert the original node.
         // Whatever converter it has, inline code can't be left as Markdown where that might not get parsed.
         // Without one, it isn't converted to Markdown.
-        if ($tag === 'code' && ! $converter instanceof DefaultConverter && ! $element->isDescendantOf('pre') && $this->isWhereMarkdownMightNotBeParsed($element)) {
+        if ($tag === 'code' && ! $converter instanceof DefaultConverter && ! $element->isDescendantOf('pre') && ($this->isInsideKeptBlock || $this->isWhereMarkdownMightNotBeParsed($element))) {
             $markdown = $this->isRemoved($tag) ? '' : RawHtml::fromCode(RawHtml::getCode($element));
         } else {
             $this->getConfig()->setOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN, $isInsideInlineMarkdown);
             // Already set when a converter is converting other HTML with this same instance, to use in its own output.
             // Tags in code aren't raw HTML, so only what came before a <pre> matters to it.
             $mightNotBeParsed = $this->getConfig()->getOption(RawHtml::MIGHT_NOT_BE_PARSED);
-            $this->getConfig()->setOption(RawHtml::MIGHT_NOT_BE_PARSED, $mightNotBeParsed === true || $startsInRawHtml || ($tag[0] !== '#' && $this->isWhereMarkdownMightNotBeParsed($element, $tag === 'pre' ? false : null)));
+            $this->getConfig()->setOption(RawHtml::MIGHT_NOT_BE_PARSED, $mightNotBeParsed === true || $startsInRawHtml || $startsAfterUnknownTag || ($this->isInsideKeptBlock && \in_array($tag, ['pre', 'code'], true)) || ($tag[0] !== '#' && $this->isWhereMarkdownMightNotBeParsed($element, $tag === 'pre' ? false : null)));
             if ($isLeftAsItIs) {
                 $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, true);
             }
 
+            $hadCustomFence = $this->getConfig()->getOption(Backticks::HAS_CUSTOM_FENCE);
+            $this->getConfig()->setOption(Backticks::HAS_CUSTOM_FENCE, $hasCustomCode);
+
             try {
                 $markdown = $this->convertToMarkdown($element);
             } finally {
+                $this->getConfig()->setOption(Backticks::HAS_CUSTOM_FENCE, $hadCustomFence);
                 $this->getConfig()->setOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN, null);
                 $this->getConfig()->setOption(RawHtml::MIGHT_NOT_BE_PARSED, $mightNotBeParsed);
                 if ($isLeftAsItIs) {
                     $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, null);
                 }
             }
+        }
+
+        $endsHtmlBlock = false;
+        // Any code block which can't be fenced is output as HTML as well
+        $mightStayOpen = $mightStayOpen || ($tag === 'pre' && \substr($markdown, 0, 5) === '<pre>' && \substr($markdown, -1) !== "\n" && ! $this->isInsideFlatTable($element) && $this->mightStartLine($element));
+
+        if ($mightStayOpen && $markdown !== '') {
+            $isFollowed = $this->isFollowedOnLine($element);
+            if (! $isBlock) {
+                $markdown = ($this->hasCode && ($isFollowed || \strpos($markdown, "\n") !== false) ? '<wbr>' : '') . $markdown;
+            } elseif ($isFollowed && ! ($isInsideInlineMarkdown && $this->isInsideDelimiters($element))) {
+                // Inside of delimiters, one of those could end the line of a block after this one instead of its tag
+                if ($isInsideInlineMarkdown || ($tag !== '#comment' && $this->isInsideKeptTag($element))) {
+                    // Whatever comes after a blank line which is already there is parsed as Markdown
+                    $markdown = \substr($markdown, -2) === "\n\n" ? $markdown : \rtrim($markdown, "\n") . "\n";
+                } else {
+                    $markdown      = \rtrim($markdown, "\n") . "\n\n";
+                    $endsHtmlBlock = true;
+                }
+            }
+        }
+
+        if ($tag === 'pre' && $this->isInsideKeptBlock && ! $converter instanceof DefaultConverter && \strpos($markdown, '<pre>') === 0) {
+            $markdown = \rtrim($markdown, "\n");
+            if ($codeAttributes !== '' && \substr($markdown, -\strlen('</pre>')) === '</pre>') {
+                $markdown = '<pre><code' . $codeAttributes . '>' . (string) \substr($markdown, \strlen('<pre>'), -\strlen('</pre>')) . '</code></pre>';
+            }
+
+            $markdown .= $isInsideInlineMarkdown ? '' : "\n\n";
+        }
+
+        if ($tag === 'head' && $this->hasCode && \strpos($markdown, '<head><') === 0 && ! $this->isRemovedHead($element)) {
+            $markdown = "<head>\n" . (string) \substr($markdown, \strlen('<head>'));
         }
 
         if ($converter instanceof TableConverter && $outerTableState !== null) {
@@ -782,7 +908,9 @@ class HtmlConverter implements HtmlConverterInterface
         // Text is by far the most common node, so it's ruled out before the tag is looked up
         $this->hasOutputBlock = $hadOutputBlock || ($markdown !== '' && ($containsBlock || ($tag[0] !== '#' && RawHtml::isBlockTag($tag))));
 
-        if ($startsHtmlBlock) {
+        if ($endsHtmlBlock) {
+            $this->isAfterRawHtml = false;
+        } elseif ($startsHtmlBlock) {
             // Its closing tag can start one too
             $this->isAfterRawHtml = true;
         } elseif ($this->endsOnBlankLine($element, $converter, $markdown)) {
@@ -791,6 +919,20 @@ class HtmlConverter implements HtmlConverterInterface
             // Anything else output as HTML, such as a comment, as well as table rows which no blank line follows,
             // since whatever comes next would be taken as another row, cells and all
             $this->isAfterRawHtml = true;
+        }
+
+        if ($endsHtmlBlock) {
+            $this->isAfterKeptBlock = true;
+        } elseif ($this->isAfterKeptBlock && $this->endsOnBlankLine($element, $converter, $markdown)) {
+            $this->isAfterKeptBlock = false;
+        }
+
+        if ($isAlwaysRaw || $endsHtmlBlock || $this->endsOnBlankLine($element, $converter, $markdown)) {
+            $this->isAfterUnknownTag = false;
+        }
+
+        if ($markdown === '') {
+            $this->isAfterKeptBlock = $wasAfterKeptBlock;
         }
 
         // Nothing inside of a removed element was output at all, and one can also be left out for what it contains
@@ -831,7 +973,19 @@ class HtmlConverter implements HtmlConverterInterface
             $this->isAfterRawHtml = \strpos($markdown, "\n\n", $start) === false;
         }
 
-        $this->hasOutputRawHtml = $hadOutputRawHtml || $containsRawHtml || $this->isAfterRawHtml;
+        // A code block output as HTML has its own blank line after it, which could get trimmed as well
+        $isHtmlCodeBlock        = $tag === 'pre' && RawHtml::startsBlock(\ltrim($markdown));
+        $this->hasOutputRawHtml = $hadOutputRawHtml || $containsRawHtml || $endsHtmlBlock || $isHtmlCodeBlock || $this->isAfterRawHtml;
+
+        $containsUnknownTag = $this->hasOutputUnknownTag;
+        if ($markdown === '') {
+            $this->isAfterUnknownTag = $wasAfterUnknownTag;
+        } elseif (! $this->isAfterUnknownTag && ($wasAfterUnknownTag || $containsUnknownTag) && ($tag === 'li' || ! $this->isBundled($converter))) {
+            $start                   = $containsUnknownTag ? (int) \strrpos($markdown, '<') : 0;
+            $this->isAfterUnknownTag = \strpos($markdown, "\n\n", $start) === false;
+        }
+
+        $this->hasOutputUnknownTag = $hadOutputUnknownTag || $containsUnknownTag || $this->isAfterUnknownTag;
 
         // A `!` right before a link would make an image out of it. This is checked here rather than for the link
         // itself, since only now is it known whether anything output around the link separates the two.
@@ -1044,7 +1198,7 @@ class HtmlConverter implements HtmlConverterInterface
      */
     private function isWhereMarkdownMightNotBeParsed(ElementInterface $element, ?bool $isAfterRawHtml = null): bool
     {
-        if (($isAfterRawHtml ?? $this->isAfterRawHtml) || $this->getConfig()->getOption(RawHtml::KEEPS_ALL_CODE_AS_HTML) === true) {
+        if (($isAfterRawHtml ?? ($this->isAfterRawHtml || $this->isAfterUnknownTag || $this->isAfterKeptBlock)) || $this->getConfig()->getOption(RawHtml::KEEPS_ALL_CODE_AS_HTML) === true) {
             return true;
         }
 
@@ -1245,6 +1399,33 @@ class HtmlConverter implements HtmlConverterInterface
         return $this->getMissingBlankLine($element);
     }
 
+    /**
+     * Whether whatever the element is in could trim a blank line put before it, as nothing else has been output in there
+     */
+    private function mightBeTrimmed(ElementInterface $element): bool
+    {
+        if ($this->followsOtherListContent) {
+            return false;
+        }
+
+        for ($node = $element; $node !== null; $node = $node->getParent()) {
+            $converter = $this->environment->getConverterByTag($node->getTagName());
+            if ($node !== $element && $this->isKeptAsHtml($node, $converter)) {
+                return false;
+            }
+
+            if ($node !== $element && ! $converter instanceof DefaultConverter && ! $converter instanceof DivConverter) {
+                return true;
+            }
+
+            if (PrecedingMarkdown::hasContent($node)) {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
     private function getMissingBlankLine(ElementInterface $element): string
     {
         if ($this->followsBlankLine($element)) {
@@ -1401,6 +1582,204 @@ class HtmlConverter implements HtmlConverterInterface
 
         if ($delimiters !== $previous) {
             $config->setOption(PrecedingMarkdown::DELIMITERS, $delimiters);
+        }
+    }
+
+    /**
+     * Whether some parsers could take everything after the element for a part of the HTML block which its tag starts, as
+     * they only end one at a line which ends with the closing tag, rather than at a blank line
+     */
+    private function mightStartUnclosedBlock(ElementInterface $element, ConverterInterface $converter): bool
+    {
+        $tag    = $element->getTagName();
+        $isKept = $tag[0] === '#'
+            ? $converter instanceof CommentConverter && CommentConverter::isKept($element, $this->getConfig())
+            : RawHtml::mightStartBlock($tag) && ! RawHtml::isVoidTag($tag) && $this->isKeptAsHtml($element, $converter) && ! $this->isRemovedHead($element);
+
+        return $isKept && ! $this->isInsideFlatTable($element) && $this->mightStartLine($element);
+    }
+
+    private function isInsideFlatTable(ElementInterface $element): bool
+    {
+        return $this->getConfig()->getOption(RawHtml::FLATTENS_TABLE_CELLS) === true && RawHtml::isInsideTable($element);
+    }
+
+    /**
+     * Whether the element is output as a block, rather than as a part of the paragraph around it
+     */
+    private function isBlock(ElementInterface $element, ConverterInterface $converter): bool
+    {
+        $tag = $element->getTagName();
+        if ($tag === '#comment') {
+            return $this->isDirectlyInsideBlock($element);
+        }
+
+        if (\in_array($tag, self::ROOT_TAGS, true)) {
+            return false;
+        }
+
+        return RawHtml::isBlockTag($tag) || ($this->isKeptAsHtml($element, $converter) && $this->containsBlock($element));
+    }
+
+    private function containsBlock(ElementInterface $element): bool
+    {
+        if (! $element->hasChildren()) {
+            return false;
+        }
+
+        foreach ($element->getChildren() as $child) {
+            if (! $child->isText() && (RawHtml::isBlockTag($child->getTagName()) || $this->containsBlock($child))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Returns the class of a code block's language as an attribute, which its contents no longer have once converted
+     */
+    private function getLanguageAttribute(ElementInterface $element): string
+    {
+        $code = $this->getOnlyCode($element);
+
+        return $code !== null && \preg_match('/(?:^|\s)(language-[\w+#.-]++)(?:\s|\z)/', $code->getAttribute('class'), $matches) === 1 ? ' class="' . $matches[1] . '"' : '';
+    }
+
+    /**
+     * Whether a custom converter outputs the fence of a code block, which could have more than a language after it
+     */
+    private function hasCustomCode(ElementInterface $element): bool
+    {
+        return $this->getOnlyCode($element) !== null && ! $this->isBundled($this->environment->getConverterByTag('code'));
+    }
+
+    private function getOnlyCode(ElementInterface $element): ?ElementInterface
+    {
+        $children = \array_values(\array_filter($element->getChildren(), static function (ElementInterface $child): bool {
+            return ! $child->isWhitespace();
+        }));
+
+        return \count($children) === 1 && $children[0]->getTagName() === 'code' ? $children[0] : null;
+    }
+
+    /**
+     * Whether anything could be output between the element and the end of its line, including the end of what it's in
+     */
+    private function isFollowedOnLine(ElementInterface $element): bool
+    {
+        $node = $element;
+        while (true) {
+            for ($next = $node->getNextSibling(); $next !== null; $next = $next->getNextSibling()) {
+                if (! $next->isWhitespace()) {
+                    return $next->getTagName() !== 'br' || $this->isInsideInlineMarkdown || $element->getTagName() === '#comment';
+                }
+            }
+
+            $node = $node->getParent();
+            if ($node === null) {
+                return false;
+            }
+
+            $tag       = $node->getTagName();
+            $converter = $this->environment->getConverterByTag($tag);
+            if (! RawHtml::isBlockTag($tag) || $this->isKeptAsHtml($node, $converter)) {
+                return true;
+            }
+
+            // Without a tag of its own, nothing ends the line after what's in it
+            if (! $converter instanceof DefaultConverter) {
+                return false;
+            }
+        }
+    }
+
+    /**
+     * Whether sanitize() removes the opening tag, which only happens at the start of the output
+     */
+    private function isRemovedHead(ElementInterface $element): bool
+    {
+        if ($element->getTagName() !== 'head' || ! $element instanceof Element || $element->hasAttributes()) {
+            return false;
+        }
+
+        $parent = $element->getParent();
+
+        return $parent !== null && ! $this->isKeptAsHtml($parent, $this->environment->getConverterByTag('html')) && PrecedingMarkdown::getEndOfSiblings($element) === '';
+    }
+
+    private function isDirectlyInsideBlock(ElementInterface $element): bool
+    {
+        $parent = $element->getParent();
+
+        return ! $this->isInsideInlineMarkdown && ($parent === null || RawHtml::isBlockTag($parent->getTagName()));
+    }
+
+    private function isInsideDelimiters(ElementInterface $element): bool
+    {
+        for ($node = $element->getParent(); $node !== null; $node = $node->getParent()) {
+            $converter = $this->environment->getConverterByTag($node->getTagName());
+            if ($converter instanceof EmphasisConverter || $converter instanceof LinkConverter) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function isInsideKeptTag(ElementInterface $element): bool
+    {
+        for ($node = $element->getParent(); $node !== null; $node = $node->getParent()) {
+            $tag = $node->getTagName();
+            if ($tag !== 'html' && $tag !== 'body' && $this->isKeptAsHtml($node, $this->environment->getConverterByTag($tag))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether the element's own tag could be the first thing on its line, or come right after the marker of a block
+     */
+    private function mightStartLine(ElementInterface $element): bool
+    {
+        $siblings = 0;
+        $node     = $element;
+        while (true) {
+            $isFirst = PrecedingMarkdown::isFirstOnLine($node, $siblings);
+            if ($isFirst !== null) {
+                return $isFirst;
+            }
+
+            $parent = $node->getParent();
+            if ($parent === null) {
+                return true;
+            }
+
+            $tag       = $parent->getTagName();
+            $converter = $this->environment->getConverterByTag($tag);
+            if ($tag === 'head') {
+                // Its own tag is removed from the start of the output, or put on a line of its own
+                return true;
+            }
+
+            if ($this->isKeptAsHtml($parent, $converter) || ($converter instanceof LinkConverter && $parent->getAttribute('href') !== '')) {
+                return false;
+            }
+
+            if (\get_class($converter) === EmphasisConverter::class) {
+                $style = $this->getConfig()->getOption(\in_array($tag, ['b', 'strong'], true) ? 'bold_style' : 'italic_style');
+                if (\trim(Coerce::toString($style)) !== '') {
+                    return false;
+                }
+            } elseif (\get_class($converter) === HeaderConverter::class) {
+                return HeaderConverter::isSetext($parent, $this->getConfig());
+            } elseif (RawHtml::isBlockTag($tag) && $tag !== 'html' && $tag !== 'body') {
+                return true;
+            }
+
+            $node = $parent;
         }
     }
 
