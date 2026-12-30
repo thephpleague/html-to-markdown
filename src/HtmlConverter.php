@@ -777,6 +777,16 @@ class HtmlConverter implements HtmlConverterInterface
             $this->isInsideCleanTable = true;
         }
 
+        // One inside of another can't use or change what's kept for the one around it
+        $isNestedTable   = $converter instanceof TableConverter && $tag === 'table' && $element->isDescendantOf('table');
+        $isInFlatCell    = $isNestedTable && $this->isInsideFlatCell($element);
+        $outerTableState = $converter instanceof TableConverter && $isNestedTable ? $converter->swapState([$isInFlatCell ? null : [], null]) : null;
+        $isAmongRows     = $isNestedTable && ! $isInFlatCell && $this->isDirectlyInsideTable($element);
+        if ($converter instanceof TableConverter && $outerTableState !== null && $isAmongRows) {
+            // Its rows continue the ones before it, so only the caption is kept apart
+            $converter->swapState([$outerTableState[0], null]);
+        }
+
         // If the node has children, convert those to Markdown first
         $wasInsideKeptBlock            = $this->isInsideKeptBlock;
         $isInsideInlineMarkdown        = $this->isInsideInlineMarkdown;
@@ -885,6 +895,13 @@ class HtmlConverter implements HtmlConverterInterface
                 if ($isLeftAsItIs) {
                     $this->getConfig()->setOption(LineStart::IS_LEFT_AS_IT_IS, null);
                 }
+            }
+        }
+
+        if ($converter instanceof TableConverter && $outerTableState !== null) {
+            [$alignments] = $converter->swapState($outerTableState);
+            if ($isAmongRows) {
+                $converter->swapState([$alignments, $outerTableState[1]]);
             }
         }
 
@@ -1644,6 +1661,39 @@ class HtmlConverter implements HtmlConverterInterface
             : RawHtml::mightStartBlock($tag) && ! RawHtml::isVoidTag($tag) && $this->isKeptAsHtml($element, $converter) && ! $this->isRemovedHead($element);
 
         return $isKept && ! $this->isInsideFlatTable($element) && $this->mightStartLine($element);
+    }
+
+    /**
+     * Whether the closest table around the element has it somewhere other than in a cell or caption
+     */
+    private function isDirectlyInsideTable(ElementInterface $element): bool
+    {
+        for ($parent = $element->getParent(); $parent !== null; $parent = $parent->getParent()) {
+            if (\in_array($parent->getTagName(), ['table', 'td', 'th', 'caption'], true)) {
+                return $parent->getTagName() === 'table';
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether the element is in a cell which puts everything on one line, so a table in it can't have a delimiter row
+     */
+    private function isInsideFlatCell(ElementInterface $element): bool
+    {
+        $isInCaption = false;
+        for ($parent = $element->getParent(); $parent !== null; $parent = $parent->getParent()) {
+            $tag = $parent->getTagName();
+            if ($tag === 'caption' || $tag === 'table') {
+                // A caption is output with its table, even when it's misplaced in one of the cells
+                $isInCaption = $tag === 'caption';
+            } elseif (($tag === 'td' || $tag === 'th') && ! $isInCaption && \get_class($this->environment->getConverterByTag($tag)) === TableConverter::class) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function isInsideFlatTable(ElementInterface $element): bool

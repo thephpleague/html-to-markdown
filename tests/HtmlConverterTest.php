@@ -1308,6 +1308,82 @@ EOT;
         $this->assertHtmlGivesMarkdown($html, "|  | Batman | Robin | The Flash | Kid Flash |\n|---|---|---|---|---|\n| Skill | Smarts | Dex, acrobat | Super speed | Super speed |", $opt, $conv);
     }
 
+    /**
+     * @dataProvider provideTablesInsideOfTables
+     *
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('provideTablesInsideOfTables')]
+    public function testTableInsideOfATableDoesNotChangeTheOneAroundIt(string $html, string $expected, array $options = []): void
+    {
+        $this->assertHtmlGivesMarkdown($html, $expected, $options, [new TableConverter()]);
+    }
+
+    public function testTableBetweenRowsWithACustomConverter(): void
+    {
+        $converter = new class extends TableConverter {
+            public function convert(ElementInterface $element): string
+            {
+                return $element->getAttribute('class') === 'layout' ? $element->getValue() : parent::convert($element);
+            }
+        };
+
+        $html = '<table><tr><td>a</td><td>b</td></tr><table class="layout"><tr><td>x</td></tr></table><tr><td>c</td><td>d</td></tr></table>';
+        $this->assertHtmlGivesMarkdown($html, "| a | b |\n|---|---|\n| x |\n| c | d |", [], [$converter]);
+    }
+
+    public function testTableInACellWhichACustomConverterUnwraps(): void
+    {
+        $converter = new class extends TableConverter {
+            public function convert(ElementInterface $element): string
+            {
+                return $element->isDescendantOf('table') && ! $element->isDescendantOf('td') ? $element->getValue() : parent::convert($element);
+            }
+        };
+
+        $html = '<table><tr><td><p>a</p><table><tr><th>b</th></tr><tr><td>c</td></tr></table></td></tr></table>';
+        $this->assertHtmlGivesMarkdown($html, "a\n\n| b |\n|---|\n| c |", [], [$converter]);
+    }
+
+    public function testTableInACellWithoutAConverter(): void
+    {
+        $converter = new class extends TableConverter {
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return \array_diff(parent::getSupportedTags(), ['th']);
+            }
+        };
+
+        $html = '<table><tr><th><p>a</p><table><tr><td>x</td></tr><tr><td>y</td></tr></table></th></tr></table>';
+        $this->assertHtmlGivesMarkdown($html, "a\n\n| x |\n|---|\n| y |\n\n|\n||", ['strip_tags' => true], [$converter]);
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: string, 2?: array<string, mixed>}>
+     */
+    public static function provideTablesInsideOfTables(): iterable
+    {
+        $table = '<table><tr><td>x</td></tr></table>';
+
+        yield 'in a row' => ['<table><tr><th>A</th><th>B</th></tr><tr><td>a</td><td>' . $table . '</td></tr><tr><td>c</td><td>d</td></tr></table>', "| A | B |\n|---|---|\n| a | \\| x \\| |\n| c | d |"];
+        yield 'in the header' => ['<table><tr><th>A</th><th>' . $table . '</th><th align="right">C</th></tr><tr><td>a</td><td>b</td><td>c</td></tr></table>', "| A | \\| x \\| | C |\n|---|---|--:|\n| a | b | c |"];
+        yield 'two levels deep' => ['<table><tr><th>A</th></tr><tr><td><table><tr><td>' . $table . '</td></tr></table></td></tr><tr><td>b</td></tr></table>', "| A |\n|---|\n| \\| \\| x \\| \\| |\n| b |"];
+        yield 'below a caption' => ['<table><caption>Cap</caption><tr><td>' . $table . '</td></tr></table>', "Cap\n\n| \\| x \\| |\n|---|", ['table_caption_side' => 'top']];
+        yield 'both with a caption' => ['<table><caption>Outer</caption><tr><td>a</td><td><table><caption>Inner</caption><tr><td>x</td></tr></table></td></tr></table>', "Outer\n\n| a | Inner  \\| x \\| |\n|---|---|"];
+        yield 'both with a caption at the bottom' => ['<table><caption>Outer</caption><tr><td><table><caption>Inner</caption><tr><td>x</td></tr></table></td></tr></table>', "| \\| x \\|  Inner |\n|---|\n\nOuter", ['table_caption_side' => 'bottom']];
+        yield 'both with a caption, outside of a cell' => ['<table><caption>Outer</caption><tr><table><caption>Inner</caption><tr><td>x</td></tr></table></tr></table>', "Outer\n\nInner\n\n| x |\n|---|\n\n|\n||"];
+        yield 'between rows' => ['<table><tr><td>a</td><td>b</td></tr>' . $table . '<tr><td>c</td><td>d</td></tr></table>', "| a | b |\n|---|---|\n| x |\n\n| c | d |\n|---|---|"];
+        yield 'between cells' => ['<table><tr><td>a</td>' . $table . '<td>b</td></tr></table>', "| a | x |\n|---|---|\n\n| b |\n|---|"];
+        yield 'several in one cell' => ['<table><tr><td>a</td><td align="right">' . $table . $table . '</td><td>b</td></tr></table>', "| a | \\| x \\|  \\| x \\| | b |\n|---|--:|---|"];
+        yield 'in a caption' => ['<table><caption><p>Cap</p>' . $table . '</caption><tr><td>a</td></tr></table>', "Cap\n\n| x |\n|---|\n\n| a |\n|---|"];
+        yield 'in a caption inside of a cell' => ['<table><tr><td>a<caption><p>Cap</p>' . $table . '</caption></td></tr></table>', "Cap\n\n| x |\n|---|\n\n| a |\n|---|"];
+        yield 'between rows of one in a cell' => ['<table><tr><td><table><tr><td>a</td></tr>' . $table . '<tr><td>b</td></tr></table></td></tr></table>', "| \\| a \\| \\| x \\|  \\| b \\| |\n|---|"];
+        yield 'after a caption outside of any table' => ['<caption>Cap</caption>' . $table, "Cap\n\n| x |\n|---|"];
+    }
+
     public function testCodeSamples(): void
     {
         $this->assertHtmlGivesMarkdown('<code>&lt;p&gt;Some sample HTML&lt;/p&gt;</code>', '`<p>Some sample HTML</p>`');
@@ -2615,7 +2691,7 @@ EOT;
         yield 'in an element of its own' => ['<b>Hello!<span>' . $table . '</span></b>', "**Hello\\![x](u)\n\n| y |\n|---|**", ['strip_tags' => true]];
         yield 'no link in the caption' => ['<b>Hello!<table><caption>[x](u)</caption><tr><td>y</td></tr></table></b>', "**Hello!\\[x\\](u)\n\n| y |\n|---|** "];
         yield 'caption at the bottom' => ['<b>Hello!' . $table . '</b>', "**Hello!| y |\n|---|\n\n[x](u)** ", ['table_caption_side' => 'bottom']];
-        yield 'table in a cell' => ['<table><tr><td>Hello!' . $table . '</td></tr></table>', "| Hello&#33;[x](u)  \\| y \\| \\|---\\| |\n|---|"];
+        yield 'table in a cell' => ['<table><tr><td>Hello!' . $table . '</td></tr></table>', "| Hello&#33;[x](u)  \\| y \\| |\n|---|"];
         yield 'table in a caption' => ['<b>Hello!<table><caption>' . $table . '</caption><tr><td>z</td></tr></table></b>', "**Hello&#33;[x](u)\n\n| y |\n|---|\n\n| z |\n|---|** "];
         yield 'after a paragraph' => ['<p>Hello!</p>' . $table, "Hello!\n\n[x](u)\n\n| y |\n|---|"];
     }
