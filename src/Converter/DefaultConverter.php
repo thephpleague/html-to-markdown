@@ -167,20 +167,23 @@ class DefaultConverter implements ConverterInterface, ConfigurationAwareInterfac
     }
 
     /**
-     * Whether anything comes after a block on its line, which can also be after other stripped tags around it
+     * Whether anything comes after a block on its line without a space of its own, which can also be after other
+     * stripped tags or emphasis around it
      */
     private function isFollowedInline(ElementInterface $element): bool
     {
-        for ($node = $element; $node->getNextSibling() === null; $node = $parent) {
-            $parent = $node->getParent();
+        $node = $element;
+        while (($next = $node->getNextSibling()) === null) {
+            $node = $node->getParent();
 
-            // Another block takes care of what follows it
-            if ($parent === null || RawHtml::isBlockTag($parent->getTagName()) || \in_array($parent->getTagName(), RawHtml::INLINE_CONTENT_TAGS, true)) {
+            // Another block takes care of what follows it, and a link would keep the space inside of it
+            if ($node === null || RawHtml::isBlockTag($node->getTagName()) || $node->getTagName() === 'a') {
                 return false;
             }
         }
 
-        return true;
+        // TextConverter can leave out text which is only spaces
+        return ! $next->isText() || \preg_match('/^\s++\S/u', $next->getValue()) !== 1;
     }
 
     /**
