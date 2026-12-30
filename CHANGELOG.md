@@ -6,7 +6,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ### Security
 
-Some Markdown parsers don't comply with the CommonMark spec, and could turn code or the text of a link in this library's output into live HTML or a `javascript:` link. This release works around that for:
+Some Markdown parsers don't comply with the CommonMark spec, and could turn code or the text of a link in this library's output into live HTML or a `javascript:` link. Parsers which follow the spec aren't affected. This release works around that for:
 
 - Code after or inside of a tag such as `<label>`, `<button>` or a custom element at the start of a line
 - Code after a blank line inside of a `<div>`, `<details>` or other block kept as HTML
@@ -17,7 +17,7 @@ Some Markdown parsers don't comply with the CommonMark spec, and could turn code
 - Code blocks with a line of only three or more backticks, which are now output as HTML
 - Links with a blank line in their text
 
-It also fixes code in a `<pre>` becoming live HTML with any parser, when it's inside of or after an element with a custom converter which extends `EmphasisConverter`.
+Code in a `<pre>` could also become live HTML with any Markdown parser, inside of an element with a custom converter which extends `EmphasisConverter`. This is fixed as well.
 
 ### Changed
 
