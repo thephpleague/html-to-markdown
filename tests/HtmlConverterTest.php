@@ -2632,6 +2632,7 @@ EOT;
         $this->assertHtmlGivesMarkdown('<p>HTTP://example.com/é_ü</p>', 'HTTP://example.com/é_ü');
         $this->assertHtmlGivesMarkdown('<p>ftp://example.com/a_b</p>', 'ftp://example.com/a_b');
         $this->assertHtmlGivesMarkdown('<p>john_doe@example.com or a_b@my_host.example.com</p>', 'john_doe@example.com or a_b@my_host.example.com');
+        $this->assertHtmlGivesMarkdown('<p>john_doe-@example.com or a_b+@example.com</p>', 'john_doe-@example.com or a_b+@example.com');
         $this->assertHtmlGivesMarkdown('<p>https://example.com/a_b</p>', 'https://example.com/a_b', ['strip_tags' => true, 'italic_style' => '_', 'bold_style' => '__']);
         $this->assertHtmlGivesMarkdown('<p><i>https://example.com/a_b</i></p>', '_https://example.com/a_b_', ['italic_style' => '_']);
 

@@ -146,7 +146,7 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
         $text = \preg_replace_callback('~\S++~u', static function (array $matches): string {
             // A backslash would break up a URL or email address where the parser makes a link of it. An underscore between
             // letters isn't emphasis in CommonMark, but it's still escaped in other words for parsers where it can be.
-            $isLink = \preg_match('~(?:https?|ftp)://|www\.|[\p{L}\p{N}]@[\p{L}\p{N}_-]++\.~iu', $matches[0]) === 1;
+            $isLink = \preg_match('~(?:https?|ftp)://|www\.|[\p{L}\p{N}.+_-]@[\p{L}\p{N}_-]++\.~iu', $matches[0]) === 1;
             $word   = \preg_replace(($isLink ? '~(?<=[\p{L}\p{N}])_++(?=[\p{L}\p{N}])(*SKIP)(*F)|' : '~') . '[*_\\[\\]|\\\\]~u', '\\\\$0', $matches[0]);
             \assert(\is_string($word));
 
