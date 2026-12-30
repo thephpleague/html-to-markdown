@@ -4,9 +4,11 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+## [5.3.0] - 2026-12-30
+
 ### Added
 
-- Added a `StrikethroughConverter` which converts `<del>`, `<s>` and `<strike>` to `~~text~~`. Like `TableConverter`, it isn't used unless you add it to the environment (#91, #185, #256)
+- Added a `StrikethroughConverter` which converts `<del>`, `<s>` and `<strike>` to `~~text~~`. Like `TableConverter`, it isn't used unless you add it to the environment (#91, #185, #256, #317)
 
 ### Changed
 
@@ -15,12 +17,12 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ### Fixed
 
-- Fixed tables converted with `TableConverter` being broken by another table inside of them, which added a second delimiter row, left columns out of the first one, or replaced or took the caption (#324)
+- Fixed tables converted with `TableConverter` being broken by another table inside of them, which added a second delimiter row, left columns out of the first one, or replaced or took the caption (#324, #326)
 - Fixed the delimiter row of a table in a cell of another table being output as text in that cell with `TableConverter`, such as `\|---\|` (#324)
 - Fixed text running together after block elements removed by `strip_tags`, such as adjacent table cells without `TableConverter`. Stripped blocks now separate their text from what follows with a blank line, or a space inside links and other inline Markdown (#297, #327)
 - Fixed text after a blank line not being escaped with `strip_tags` where it looks like a list marker, blockquote or thematic break, such as `<div>Hello</div>- item`, and being indented by the whitespace between nested blocks, which could make a code block of it (#297)
 - Fixed line breaks inside of inline code being removed without leaving a space, which ran the text around them together, such as `<code>git commit\n--amend</code>` becoming `` `git commit--amend` `` (#313)
-- Fixed underscores inside of words being escaped in plain-text URLs and email addresses, such as `https://example.com/report\_final.pdf`, which broke the links that some parsers make of them (#204)
+- Fixed underscores inside of words being escaped in plain-text URLs and email addresses, such as `https://example.com/report\_final.pdf`, which broke the links that some parsers make of them (#204, #328)
 
 ## [5.2.11] - 2026-12-29
 
@@ -609,7 +611,8 @@ not ideally set, so this releases fixes that. Moving forwards this should reduce
 ### Added
  - Initial release
 
-[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.2.11...master
+[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.3.0...master
+[5.3.0]: https://github.com/thephpleague/html-to-markdown/compare/5.2.11...5.3.0
 [5.2.11]: https://github.com/thephpleague/html-to-markdown/compare/5.2.10...5.2.11
 [5.2.10]: https://github.com/thephpleague/html-to-markdown/compare/5.2.9...5.2.10
 [5.2.9]: https://github.com/thephpleague/html-to-markdown/compare/5.2.8...5.2.9
