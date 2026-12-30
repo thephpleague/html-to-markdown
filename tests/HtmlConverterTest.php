@@ -3872,6 +3872,28 @@ EOT;
         $this->assertHtmlGivesMarkdown('<p><section>x|</section>text</p>', 'x\\| text', $options);
     }
 
+    public function testSpaceAfterStrippedBlocksInsideEmphasis(): void
+    {
+        $options = ['strip_tags' => true];
+        $this->assertHtmlGivesMarkdown('<b><section>Hello</section></b>World', '**Hello** World', $options);
+        $this->assertHtmlGivesMarkdown('<i><b><section>Hello</section></b></i>World', '***Hello*** World', $options);
+        $this->assertHtmlGivesMarkdown('<a href="u"><b><section>Hello</section></b>World</a>', '[**Hello** World](u)', $options);
+        $this->assertHtmlGivesMarkdown('<b><section>Hello</section></b>World', 'Hello World', $options + ['bold_style' => '']);
+
+        // Only where one is needed
+        $this->assertHtmlGivesMarkdown('<b><section>Hello</section></b> World', '**Hello** World', $options);
+        $this->assertHtmlGivesMarkdown('<p><section>Hello</section> World</p>', 'Hello World', $options);
+        $this->assertHtmlGivesMarkdown('<b><section>Hello</section></b>', '**Hello**', $options);
+        $this->assertHtmlGivesMarkdown('<a href="u"><b><section>Hello</section></b></a>World', '[**Hello**](u)World', $options);
+
+        // These spaces are left out before a block
+        $this->assertHtmlGivesMarkdown('<a href="u"><section>Hello</section> <p>World</p></a>', '[Hello World](u)', $options);
+        $this->assertHtmlGivesMarkdown('<a href="u"><b><section>Hello</section></b> <p>World</p></a>', '[**Hello** World](u)', $options);
+        $this->assertHtmlGivesMarkdown("<a href=\"u\"><section>Hello</section>\n&nbsp;\n<div>World</div></a>", '[Hello World](u)', $options);
+        $this->assertHtmlGivesMarkdown('<a href="u"><b><section>Hello</section></b> &nbsp;<div>World</div></a>', '[**Hello** World](u)', $options);
+        $this->assertHtmlGivesMarkdown('<b><section>Hello</section> &#x3000;<div>World</div></b>', '**Hello World**', $options);
+    }
+
     public function testSpacesFromStrippedBlocksDoNotMakeLinkDefinitions(): void
     {
         $options = ['strip_tags' => true];
