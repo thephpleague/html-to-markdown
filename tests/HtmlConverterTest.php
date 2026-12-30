@@ -1439,6 +1439,62 @@ EOT;
         $this->assertHtmlGivesMarkdown('<em><pre>a<template>x</template>b</pre></em>', '*<pre>ab</pre>*');
     }
 
+    /**
+     * @dataProvider provideRemovedSiblingsOfCode
+     */
+    #[DataProvider('provideRemovedSiblingsOfCode')]
+    public function testCustomConvertersDoNotGetWhatIsRemovedNextToCode(string $sibling): void
+    {
+        $converter = new class implements ConverterInterface {
+            public function convert(ElementInterface $element): string
+            {
+                $code = $element->getValue();
+
+                return \strpos($code, '```') === 0 ? $code . "\n\n" : "~~~\n" . $code . "\n~~~\n\n";
+            }
+
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['pre'];
+            }
+        };
+
+        $code    = '<code class="language-php">a</code>';
+        $options = ['remove_nodes' => 'button'];
+        $this->assertHtmlGivesMarkdown('<pre>' . $code . $sibling . '</pre><p>b</p>', "```php\na\n```\n\nb", $options, [$converter]);
+        $this->assertHtmlGivesMarkdown('<pre>' . $sibling . $code . '</pre><p>b</p>', "```php\na\n```\n\nb", $options, [$converter]);
+    }
+
+    /**
+     * @return iterable<string, string[]>
+     */
+    public static function provideRemovedSiblingsOfCode(): iterable
+    {
+        yield 'removed node' => ['<button>Copy</button>'];
+        yield 'script' => ['<script>x</script>'];
+        yield 'style' => ['<style>x</style>'];
+        yield 'template' => ['<template><b>x</b></template>'];
+        yield 'comment' => ['<!--x-->'];
+    }
+
+    public function testTagsInsideOfCodeDoNotCountAsBlocks(): void
+    {
+        $html = '<p><label><code><div>a</div></code></label>b <code>c</code></p>';
+        $this->assertHtmlGivesMarkdown($html, '<wbr><label><code>a</code></label>b <code>c</code>');
+
+        $converter = new class extends CodeConverter {
+        };
+        $this->assertHtmlGivesMarkdown($html, "<label><code>a</code></label>\nb <code>c</code>", [], [$converter]);
+    }
+
+    public function testRemovedSiblingsDoNotHideTheLanguageOfCodeKeptAsHtml(): void
+    {
+        $this->assertHtmlGivesMarkdown('<div><pre><b>x</b><code class="language-php">a</code></pre></div>', "<div>\n\n<pre><code class=\"language-php\">a</code></pre>\n\n</div>", ['remove_nodes' => 'b']);
+    }
+
     public function testNestedPreIgnoresOnlyItsFirstLiteralNewline(): void
     {
         $this->assertHtmlGivesMarkdown("<pre><pre>\nb</pre></pre>", "```\nb\n```");

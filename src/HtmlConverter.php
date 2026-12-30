@@ -808,6 +808,12 @@ class HtmlConverter implements HtmlConverterInterface
             }
 
             foreach ($children as $child) {
+                // A custom converter would otherwise find the text of what's left out right next to the fence of the code
+                if ($tag === 'pre' && $preContext !== null && $preContext->code !== null && ! $child->isWhitespace() && CodeText::getTagName($child) !== 'code') {
+                    $child->setFinalMarkdown('');
+                    continue;
+                }
+
                 // An item ends whatever HTML block is in the one before it, but not one which the whole list is in. After
                 // an empty one, or in a list which shares its line with a marker, some parsers don't find where the next starts.
                 if ($isList && $child->getTagName() === 'li' && ! $this->followsOtherListContent && ! $this->followsEmptyListItem && ! $this->isInsideInlineMarkdown) {
