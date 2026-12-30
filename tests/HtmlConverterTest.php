@@ -2843,7 +2843,7 @@ EOT;
         // Stripped blocks inside of inline Markdown don't take it away
         $code = '<br><code>&lt;c&gt;|</code>';
         $this->assertHtmlGivesMarkdown('<h1><section><h2>x|</h2></section>' . $code . '</h1>', "x\\|\n---\n\n<br>`<c>|`\n===================", ['strip_tags' => true]);
-        $this->assertHtmlGivesMarkdown('<a href="u"><section><h2>x|</h2></section>' . $code . '</a>', "[## x\\|   \n`<c>|`](u)", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<a href="u"><section><h2>x|</h2></section>' . $code . '</a>', "[## x\\|  \n`<c>|`](u)", ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<b><section>x|<br><hr></section>' . $code . '</b>', "**x\\|  \n---\n\n<br>`<c>|`**", ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<div><a><section><h2>x|</h2></section></a>' . $code . '</div>', "x\\|\n---\n\n  \n`<c>|`", $options + ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<div><b><section><h2>x|</h2></section></b>' . $code . '</div>', "x\\|\n---\n\n  \n`<c>|`", ['bold_style' => '', 'strip_tags' => true]);
@@ -3389,9 +3389,11 @@ EOT;
         $this->assertHtmlGivesMarkdown('<p><section><h1>Title</h1> </section>text</p>', "Title\n=====\n\ntext", $options);
         $this->assertHtmlGivesMarkdown('<p><section><p>a</p></section>b</p>', "a\n\nb", $options);
 
-        // Links and emphasis can't have one inside of them
-        $this->assertHtmlGivesMarkdown('<a href="u"><section><p>a</p></section>b</a>', '[a b](u)', $options);
-        $this->assertHtmlGivesMarkdown('<b><section><p>a</p></section>b</b>', '**a b**', $options);
+        // Even inside of links and emphasis
+        $this->assertHtmlGivesMarkdown('<a href="u"><section><p>a</p></section>b</a>', "[a  \nb](u)", $options);
+        $this->assertHtmlGivesMarkdown('<a href="http://a.b/"><section><p>http://a.b/</p></section></a>', '<http://a.b/>', $options);
+        $this->assertHtmlGivesMarkdown('<b><header><h1>a</h1></header><section><p>b</p></section><ul><li>c</li></ul></b>', "**a\n=\n\nb\n\n- c**", $options);
+        $this->assertHtmlGivesMarkdown('<b><section>a<br><div><pre>b</pre></div></section>c</b><pre>d</pre>', "**a  \n<pre>b</pre>\n\nc**\n\n```\nd\n```", $options);
 
         // Neither is a single line break lost, which can end HTML or start a heading
         $this->assertHtmlGivesMarkdown("<p><section><pre>a\n```\nb</pre></section><em>c</em></p>", "<pre>a&#10;&#96;&#96;&#96;&#10;b</pre>\n*c*", $options);

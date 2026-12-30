@@ -7,7 +7,6 @@ namespace League\HTMLToMarkdown\Converter;
 use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\ElementInterface;
-use League\HTMLToMarkdown\LineStart;
 use League\HTMLToMarkdown\RawHtml;
 
 class DefaultConverter implements ConverterInterface, ConfigurationAwareInterface
@@ -83,13 +82,16 @@ class DefaultConverter implements ConverterInterface, ConfigurationAwareInterfac
             // Scripts and styles only start an HTML block, but don't break up the text around them.
             if (RawHtml::isBlockTag($tag) && ! \in_array($tag, ['script', 'style'], true) && \trim($markdown) !== '') {
                 $trimmed = \rtrim($markdown);
-                if ($this->config->getOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN) && ! $this->needsBlankLine($element, $markdown, $trimmed)) {
-                    // What comes next might need a line of its own, such as after code kept as HTML
-                    if (\substr_count($markdown, "\n", \strlen($trimmed)) === 1) {
-                        return $markdown;
+                if ($this->config->getOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN)) {
+                    $newlines = \substr_count($markdown, "\n", \strlen($trimmed));
+                    if ($newlines === 0) {
+                        return $trimmed . ($trimmed !== $markdown || $this->isFollowedInline($element) ? ' ' : '');
                     }
 
-                    return $trimmed . ($trimmed !== $markdown || $this->isFollowedInline($element) ? ' ' : '');
+                    // What comes next might need a line of its own, such as after code kept as HTML
+                    if ($newlines === 1) {
+                        return $markdown;
+                    }
                 }
 
                 return $trimmed . "\n\n";
@@ -162,31 +164,6 @@ class DefaultConverter implements ConverterInterface, ConfigurationAwareInterfac
         \assert($text !== null);
 
         return $text;
-    }
-
-    private function needsBlankLine(ElementInterface $element, string $markdown, string $trimmed): bool
-    {
-        // Dashes could make a table along with the line before them, and a table would take in what follows it
-        if (LineStart::endsInDashes($markdown) || \preg_match('/(?<!\\\\)\|\z/', $trimmed) === 1) {
-            return true;
-        }
-
-        // Such as after a heading, but links and emphasis can't have one inside of them
-        return \preg_match('/\n[ \t]*+\n/', (string) \substr($markdown, \strlen($trimmed))) === 1
-            && ! $this->isInsideLinkOrEmphasis($element);
-    }
-
-    private function isInsideLinkOrEmphasis(ElementInterface $element): bool
-    {
-        for ($parent = $element->getParent(); $parent !== null; $parent = $parent->getParent()) {
-            $tag = $parent->getTagName();
-            // A link without a destination isn't output as one
-            if (\in_array($tag, ['b', 'em', 'i', 'strong'], true) || ($tag === 'a' && $parent->getAttribute('href') !== '')) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**
