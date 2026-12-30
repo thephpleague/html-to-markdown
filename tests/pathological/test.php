@@ -40,6 +40,24 @@ $cases = [
             return '<ul>' . str_repeat('x', 20 * $n) . '<li>' . str_repeat('<p>a</p>', $n) . '</li></ul>';
         },
     ],
+    'Tags at the start of lines' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<p>' . str_repeat('<br><label>a</label><b></b>', $n) . '<code>x</code></p>';
+        },
+    ],
+    'Kept blocks before other content' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return str_repeat('<div>a</div> <!-- b --><x-y>c</x-y>', $n) . '<div>' . str_repeat('<div>d</div>e', $n) . '</div><code>f</code>';
+        },
+    ],
+    'Blocks in the text of a link' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<a href="u">' . str_repeat('<h1>a</h1><p>b</p>- c<br><br>', $n) . '</a>';
+        },
+    ],
     'Tables inside of nested tables' => [
         'extension' => 'table',
         'sizes' => [1000, 4000, 16000],
@@ -370,6 +388,12 @@ $cases = [
             $prefix = str_repeat('> ', 32);
 
             return $prefix . "```\n" . $prefix . 'a' . str_repeat("\n" . $prefix, $n) . "b\n" . $prefix . '```';
+        },
+    ],
+    'Lines which almost have nothing but a fence on them in a code block' => [
+        'sizes' => [40000, 160000, 640000],
+        'input' => static function (int $n): string {
+            return '<pre>' . str_repeat("  ```  x\n", (int) ($n / 8)) . str_repeat(' ', $n) . '```' . str_repeat(' ', $n) . 'x</pre>';
         },
     ],
     'Lines in nested blockquotes, without the PCRE JIT' => [

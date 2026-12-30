@@ -55,6 +55,12 @@ final class RawHtml
      */
     private const TEXT_ONLY_TAGS = ['iframe', 'noembed', 'noframes', 'plaintext', 'script', 'style', 'textarea', 'title', 'xmp'];
 
+    /**
+     * Tags which hardly any parser starts an HTML block at when there's more on the line. Some do for any tag they don't
+     * know of, and don't know every one that's inline in HTML, such as <label>, <data> or <strike>.
+     */
+    private const INLINE_TAGS = 'a|abbr|acronym|b|bdo|big|blink|cite|code|del|em|font|i|ins|kbd|listing|mark|nobr|q|rp|rt|ruby|s|small|spacer|span|strong|sub|sup|time|tt|u|var|wbr';
+
     private const TABLE_TAGS = ['caption', 'col', 'colgroup', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'tr'];
 
     public static function isInsideTable(ElementInterface $element): bool
@@ -65,6 +71,27 @@ final class RawHtml
     public static function isBlockTag(string $tagName): bool
     {
         return \preg_match('~^(?:' . self::BLOCK_TAGS . ')$~i', $tagName) === 1;
+    }
+
+    public static function isVoidTag(string $tagName): bool
+    {
+        return \in_array($tagName, ['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source'], true);
+    }
+
+    /**
+     * Whether some parsers don't parse any Markdown inside of the tag, even though it can be inline
+     */
+    public static function mightHideMarkdown(string $tagName): bool
+    {
+        return \in_array($tagName, ['audio', 'canvas', 'hgroup', 'math', 'noscript', 'object', 'svg', 'video'], true);
+    }
+
+    /**
+     * Whether some parsers would start an HTML block at the tag when it's at the start of a line, whatever comes after it
+     */
+    public static function mightStartBlock(string $tagName): bool
+    {
+        return \preg_match('~^(?:' . self::INLINE_TAGS . ')$~i', $tagName) !== 1;
     }
 
     /**
@@ -208,13 +235,23 @@ final class RawHtml
             return '';
         }
 
+        $value = $element->getValue();
+        if (\in_array($element->getTagName(), ['script', 'style'], true) && \strpbrk($value, "\r\n") !== false && $element->isDescendantOf('a')) {
+            // The link's text can't have every line break in it, and only in CSS do those mean the same as a space
+            if ($element->getTagName() === 'script') {
+                return '';
+            }
+
+            $value = \preg_replace('/\s++/', ' ', $value) ?? '';
+        }
+
         $html = self::getOwnHtml($element);
         if (\preg_match('/^<([^ >\/!?=]++)/', $html, $matches) === 1 && ($attributes = self::filterAttributes($html, $config)) !== null) {
             if (! self::isValidTagName($matches[1])) {
-                return $element->getValue();
+                return $value;
             }
 
-            return '<' . $matches[1] . $attributes . '>' . $element->getValue() . '</' . $matches[1] . '>';
+            return '<' . $matches[1] . $attributes . '>' . $value . '</' . $matches[1] . '>';
         }
 
         // Nodes which aren't elements have no tag to keep
@@ -224,10 +261,10 @@ final class RawHtml
 
         $tag = $element->getTagName();
         if (! self::isValidTagName($tag)) {
-            return $element->getValue();
+            return $value;
         }
 
-        return '<' . $tag . '>' . $element->getValue() . '</' . $tag . '>';
+        return '<' . $tag . '>' . $value . '</' . $tag . '>';
     }
 
     /**

@@ -26,6 +26,9 @@ class LinkConverter implements ConverterInterface, ConfigurationAwareInterface
         $href  = LinkSyntax::escapeDestination($element->getAttribute('href'));
         $title = LinkSyntax::escapeText($element->getAttribute('title'), $this->config);
         $text  = \trim($element->getValue(), "\t\n\r\0\x0B");
+        if ($href !== '') {
+            $text = $this->keepInOneParagraph($element, $text);
+        }
 
         $destination = LinkSyntax::escapeEntities($href, $this->config);
 
@@ -56,6 +59,58 @@ class LinkConverter implements ConverterInterface, ConfigurationAwareInterface
     public function getSupportedTags(): array
     {
         return ['a'];
+    }
+
+    /**
+     * Replaces line breaks which would end the paragraph the link is in, and so the link: any before a blank line, or before
+     * a line which could start a block. Some parsers would then make a different link out of its text.
+     */
+    private function keepInOneParagraph(ElementInterface $element, string $text): string
+    {
+        if (\strpos($text, "\n") === false) {
+            return $text;
+        }
+
+        $lineBreak = $this->config->getOption('hard_break') ? "\n" : "  \n";
+        if ($this->isInsideAtxHeading($element)) {
+            $lineBreak = '<br>';
+        }
+
+        $lines        = [];
+        $last         = -1;
+        $isAfterBlank = false;
+        foreach (\explode("\n", $text) as $line) {
+            if (\trim($line) === '') {
+                $isAfterBlank = true;
+                continue;
+            }
+
+            if ($last >= 0) {
+                $isBlockStart = LineStart::mightStartBlock($line);
+                if ($isBlockStart || $isAfterBlank || $lineBreak === '<br>') {
+                    $lines[$last] = \rtrim($lines[$last]) . ($isBlockStart ? '<br>' : $lineBreak);
+                    $line         = \ltrim($line);
+                } else {
+                    $lines[$last] .= "\n";
+                }
+            }
+
+            $lines[++$last] = $line;
+            $isAfterBlank   = false;
+        }
+
+        return \implode('', $lines);
+    }
+
+    private function isInsideAtxHeading(ElementInterface $element): bool
+    {
+        for ($parent = $element->getParent(); $parent !== null; $parent = $parent->getParent()) {
+            if (\preg_match('/^h[1-6]\z/', $parent->getTagName()) === 1) {
+                return ! HeaderConverter::isSetext($parent, $this->config);
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -101,12 +156,14 @@ class LinkConverter implements ConverterInterface, ConfigurationAwareInterface
      * Parsers disagree on where that is, such as after a blank line inside of a <div>, so anything which could give an
      * attribute a value is never autolinked. No meaningful attribute has a `?` or `#` in its name, which leaves query
      * strings alone, but a quoted value in one could be followed by another attribute.
+     *
+     * Some parsers also take one such as `tel:123` for a tag with an attribute, which starts an HTML block.
      */
     private function canBeAutolink(string $target): bool
     {
         return $this->config->getOption('use_autolinks')
             && $this->config->getOption(RawHtml::MIGHT_NOT_BE_PARSED) !== true
-            && \preg_match('~=\'|/[^/=?#]++=~', $target) === 0;
+            && \preg_match('~=\'|/[^/=?#]++=|^\w++:[\w:.-]*+(?:=|/?\z)~', $target) === 0;
     }
 
     private function isValidEmail(string $email): bool
