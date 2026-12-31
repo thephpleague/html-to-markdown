@@ -423,6 +423,12 @@ $cases = [
             return str_repeat('<blockquote>', 240) . str_repeat('a<br>', $n) . 'b' . str_repeat('</blockquote>', 240);
         },
     ],
+    'Lists with their own numbers' => [
+        'sizes' => [2500, 10000, 40000],
+        'input' => static function (int $n): string {
+            return str_repeat('<ol reversed><li>a</li></ol>', $n) . '<ol>' . str_repeat('<li value="5">a</li>', $n) . '</ol>';
+        },
+    ],
     'Lines in nested lists' => [
         'sizes' => [5000, 20000, 80000],
         'input' => static function (int $n): string {

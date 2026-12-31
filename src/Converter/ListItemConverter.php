@@ -7,6 +7,7 @@ namespace League\HTMLToMarkdown\Converter;
 use League\HTMLToMarkdown\Coerce;
 use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
+use League\HTMLToMarkdown\Element;
 use League\HTMLToMarkdown\ElementInterface;
 use League\HTMLToMarkdown\NestingLimit;
 use League\HTMLToMarkdown\NoBreakSpaces;
@@ -68,7 +69,9 @@ class ListItemConverter implements ConverterInterface, ConfigurationAwareInterfa
             return $prefix . $this->getMarker($this->listItemStyle, $value, $isIndented) . $value . "\n";
         }
 
-        if ($listType === 'ol' && ($parent = $element->getParent()) && \is_numeric($start = $parent->getAttribute('start'))) {
+        if (($number = $element->getAttribute(Element::LIST_NUMBER)) !== '') {
+            $number = (int) $number;
+        } elseif ($listType === 'ol' && ($parent = $element->getParent()) && \is_numeric($start = $parent->getAttribute('start'))) {
             $number = (int) $start + $element->getSiblingPosition() - 1;
         } else {
             $number = $element->getSiblingPosition();

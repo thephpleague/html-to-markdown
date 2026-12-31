@@ -21,6 +21,13 @@ class Element implements ElementInterface
     /** An attribute which no HTML has, as the names of those are always parsed as lowercase */
     private const AROUND_BLOCK = 'aroundBlock';
 
+    /**
+     * The number of an item in a list with its own numbering, which no HTML has either
+     *
+     * @internal
+     */
+    public const LIST_NUMBER = 'listNumber';
+
     private const MAX_TEXTS = 200;
 
     /**
@@ -373,6 +380,64 @@ class Element implements ElementInterface
     }
 
     /**
+     * Numbers the items of a list with a `reversed` or `value` attribute as browsers do. This has to be done before any
+     * of them are converted, as the others can't be looked at after that.
+     *
+     * @internal
+     */
+    public function numberListItems(): void
+    {
+        \assert($this->node instanceof \DOMElement);
+        $isReversed = $this->node->hasAttribute('reversed');
+        $hasNumbers = $isReversed;
+        $items      = [];
+        foreach ($this->node->childNodes as $child) {
+            if (! $child instanceof \DOMElement || $child->nodeName !== 'li') {
+                continue;
+            }
+
+            $items[]    = $child;
+            $hasNumbers = $hasNumbers || $child->hasAttribute('value');
+        }
+
+        if (! $hasNumbers) {
+            return;
+        }
+
+        $number  = self::parseInteger($this->node->getAttribute('start')) ?? ($isReversed ? \count($items) : 1);
+        $numbers = [];
+        foreach ($items as $item) {
+            $number = self::parseInteger($item->getAttribute('value')) ?? $number;
+            // Markdown has no marker for this, and numbering only some of the items would be misleading
+            if ($number < 0 || $number > 999999999) {
+                return;
+            }
+
+            $numbers[] = $number;
+            $number   += $isReversed ? -1 : 1;
+        }
+
+        foreach ($items as $i => $item) {
+            $item->setAttribute(self::LIST_NUMBER, (string) $numbers[$i]);
+        }
+    }
+
+    /**
+     * Browsers ignore anything after the digits, and any number which doesn't fit in 32 bits
+     */
+    private static function parseInteger(string $value): ?int
+    {
+        if (\preg_match('/^[ \t\n\f\r]*+([-+]?\d++)/', $value, $matches) !== 1) {
+            return null;
+        }
+
+        // Casting too many digits to an integer would give 0
+        $number = (float) $matches[1];
+
+        return $number >= -2147483648 && $number <= 2147483647 ? (int) $number : null;
+    }
+
+    /**
      * Whether there's a block-level element anywhere inside of this one. It has to be marked for this to still be known
      * once those have been converted.
      *
@@ -563,17 +628,21 @@ class Element implements ElementInterface
      */
     private static function canonicalize(\DOMDocument $document): string
     {
-        $html = $document->C14N();
-        if (\strpos($html, self::AROUND_BLOCK) === false) {
-            return $html;
+        $html     = $document->C14N();
+        $isMarked = false;
+        foreach ([self::AROUND_BLOCK, self::LIST_NUMBER] as $name) {
+            if (\strpos($html, $name) === false) {
+                continue;
+            }
+
+            $isMarked = true;
+            foreach ((new \DOMXPath($document))->query('//*[@' . $name . ']') ?: [] as $element) {
+                \assert($element instanceof \DOMElement);
+                $element->removeAttribute($name);
+            }
         }
 
-        foreach ((new \DOMXPath($document))->query('//*[@' . self::AROUND_BLOCK . ']') ?: [] as $element) {
-            \assert($element instanceof \DOMElement);
-            $element->removeAttribute(self::AROUND_BLOCK);
-        }
-
-        return $document->C14N();
+        return $isMarked ? $document->C14N() : $html;
     }
 
     public function getSiblingPosition(): int

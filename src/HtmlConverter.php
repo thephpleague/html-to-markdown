@@ -825,7 +825,11 @@ class HtmlConverter implements HtmlConverterInterface
             $this->isInsideInlineMarkdown = $isInsideInlineMarkdown || $converter instanceof EmphasisConverter || RawHtml::putsContentsInline($element, $this->getConfig()->getOption(RawHtml::FLATTENS_TABLE_CELLS) === true, $followsOtherListContent);
             $isList                       = ($tag === 'ol' || $tag === 'ul') && ! $converter instanceof DefaultConverter;
             $this->isInsideKeptBlock      = $wasInsideKeptBlock || (($isBlock || RawHtml::mightHideMarkdown($tag)) && $this->isKeptAsHtml($element, $converter));
-            $children                     = $element->getChildren();
+            if ($tag === 'ol' && $element instanceof Element) {
+                $element->numberListItems();
+            }
+
+            $children = $element->getChildren();
 
             // Custom converters expect a code child to be converted first. Decide once,
             // before an earlier sibling can disappear or be replaced with text.
