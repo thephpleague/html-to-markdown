@@ -67,7 +67,7 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
         // The space can be in the next text where emphasis was merged or unwrapped
         $next    = $element->getNextSibling();
         $pattern = '~^ ?+(?:\d{1,9}+(?=[.)])|(?=[-+]))(?=.(?: ' . ($next !== null && $next->isText() ? '|\z' : '') . '))~';
-        if (\preg_match($pattern, $markdown, $matches) === 1 && $this->isAfterBreakInItemOrQuote($element)) {
+        if (\preg_match($pattern, $markdown, $matches) === 1 && $this->startsLineOutsideOfParagraph($element, $markdown)) {
             // Any `*` is already escaped. A backslash would show if an HTML block before the text reaches it.
             $offset     = \strlen($matches[0]);
             $isAfterRaw = $this->config !== null && $this->config->getOption(RawHtml::MIGHT_NOT_BE_PARSED) === true;
@@ -322,13 +322,23 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
     }
 
     /**
-     * Whether the text starts a line of a list item or blockquote other than its first, with no other block in between
+     * Whether the text starts a line of the body, or one of a list item or blockquote other than its first, with no other
+     * block in between
      */
-    private function isAfterBreakInItemOrQuote(ElementInterface $element): bool
+    private function startsLineOutsideOfParagraph(ElementInterface $element, string $markdown): bool
     {
-        $parent = $element->getParent();
+        $isInLink = false;
+        $parent   = $element->getParent();
         while ($parent !== null && ! RawHtml::isBlockTag($parent->getTagName())) {
-            $parent = $parent->getParent();
+            $isInLink = $isInLink || ($parent->getTagName() === 'a' && $parent->getAttribute('href') !== '');
+            $parent   = $parent->getParent();
+        }
+
+        if ($parent !== null && $parent->getTagName() === 'body' && ($around = $element->getParent()) !== null) {
+            // Links take care of their own lines. With another tag or delimiter before the text, it isn't what starts the line.
+            // Four spaces could make a code block out of it, where a backslash would show.
+            return ! $isInLink && PrecedingMarkdown::endsInNewline($element, [$around->getTagName() => true])
+                && ! PrecedingMarkdown::endsInSpaces($element, \strpos($markdown, ' ') === 0 ? 3 : 4);
         }
 
         if ($parent === null || ! \in_array($parent->getTagName(), ['blockquote', 'li'], true)) {

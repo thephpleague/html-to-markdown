@@ -4,6 +4,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+### Fixed
+
+- Fixed text outside of any paragraph or other block becoming a list when it starts with something like `- ` or `1. ` after a line break or a block, such as in `<b>Shopping:</b><br>- Eggs` or `<h2>Steps</h2>1. Mix` (#334)
+
 ## [5.3.1] - 2026-12-31
 
 ### Fixed

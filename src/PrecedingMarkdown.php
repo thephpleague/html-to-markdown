@@ -142,6 +142,22 @@ final class PrecedingMarkdown
     }
 
     /**
+     * Whether the Markdown output for the earlier siblings of the given element ends in at least that many spaces
+     */
+    public static function endsInSpaces(ElementInterface $element, int $count): bool
+    {
+        foreach (self::getSiblingValues($element) as $value) {
+            $text   = \rtrim($value, ' ');
+            $count -= \strlen($value) - \strlen($text);
+            if ($text !== '' || $count <= 0) {
+                break;
+            }
+        }
+
+        return $count <= 0;
+    }
+
+    /**
      * Whether nothing but whitespace might have been output since the last newline, inside or outside of what the element
      * is in, up to anything with one of the given tags
      *
