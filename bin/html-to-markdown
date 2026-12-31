@@ -32,8 +32,9 @@ if (isset($src)) {
     $html = file_get_contents($src);
 } else {
     $stdin = fopen('php://stdin', 'r');
-    stream_set_blocking($stdin, false);
-    $html = stream_get_contents($stdin);
+    // It might have been left non-blocking, which would cut off any input that arrives late
+    stream_set_blocking($stdin, true);
+    $html = stream_isatty($stdin) ? '' : stream_get_contents($stdin);
     fclose($stdin);
 
     if (empty($html)) {

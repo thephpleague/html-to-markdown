@@ -44,7 +44,7 @@ class LinkConverter implements ConverterInterface, ConfigurationAwareInterface
 
         if ($href === '') {
             if ($this->shouldStrip()) {
-                $markdown = LineStart::endsInDashes($element->getValue()) ? $text . "\n\n" : $text;
+                $markdown = $text . $this->getSeparator($element);
             } else {
                 $markdown = RawHtml::fromElement($element, false, $this->config);
             }
@@ -100,6 +100,33 @@ class LinkConverter implements ConverterInterface, ConfigurationAwareInterface
         }
 
         return \implode('', $lines);
+    }
+
+    /**
+     * What keeps the text of a stripped link apart from what follows, in place of the blank line after a block at its end
+     */
+    private function getSeparator(ElementInterface $element): string
+    {
+        $value   = $element->getValue();
+        $content = \rtrim($value);
+        if ($content === '' || \strpos($value, "\n\n", \strlen($content)) === false) {
+            return '';
+        }
+
+        if (LineStart::endsInDashes($value)) {
+            return "\n\n";
+        }
+
+        $next = $element->getNextSibling();
+        if ($next !== null && $next->getTagName() === 'br') {
+            return '';
+        }
+
+        if (! $this->config->getOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN)) {
+            return "\n\n";
+        }
+
+        return RawHtml::isFollowedInline($element, $this->config) ? ' ' : '';
     }
 
     private function isInsideAtxHeading(ElementInterface $element): bool
