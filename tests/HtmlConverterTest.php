@@ -3886,6 +3886,73 @@ EOT;
         $this->assertHtmlGivesMarkdown('<ul><li>a<br><!-- x -->- b</li></ul>', "- a  \n    \\- b");
     }
 
+    public function testTextOutsideOfAnyBlockIsNotTakenForAList(): void
+    {
+        // After a line break
+        $this->assertHtmlGivesMarkdown('<b>Shopping:</b><br>- Eggs<br>+ Milk', "**Shopping:**  \n\\- Eggs  \n\\+ Milk");
+        $this->assertHtmlGivesMarkdown('<b>Steps:</b><br>1. Mix<br>2) Bake', "**Steps:**  \n1\\. Mix  \n2\\) Bake");
+        $this->assertHtmlGivesMarkdown("<a href='u'>a</a><br>\n  1. <i>b</i>", "[a](u)  \n 1\\. *b*");
+        $this->assertHtmlGivesMarkdown('<b>a<br>1. b</b>', "**a  \n1\\. b**");
+        $this->assertHtmlGivesMarkdown('<b>a</b><br> <!-- x --> <!-- y --> - b', "**a**  \n   \\- b");
+        $this->assertHtmlGivesMarkdown('<b>a</b><br>- b', "**a**\n\\- b", ['hard_break' => true]);
+        $this->assertHtmlGivesMarkdown('<b>a</b><br>- b', "**a**  \n\\- b", ['strip_tags' => true]);
+
+        // After a block
+        $this->assertHtmlGivesMarkdown('<h3>Steps</h3>1. Mix<br>2. Bake', "### Steps\n\n1\\. Mix  \n2\\. Bake");
+        $this->assertHtmlGivesMarkdown("<p>a</p>\n1986. b", "a\n\n1986\\. b");
+        $this->assertHtmlGivesMarkdown('<ul><li>a</li></ul>- b', "- a\n\n\\- b");
+        $this->assertHtmlGivesMarkdown('<div>a</div>- b', "<div>a</div>\n\n\\- b");
+        // A backslash might show in these
+        $this->assertHtmlGivesMarkdown('<span>a<br>- b</span>', "<span>a  \n&#45; b</span>");
+        $this->assertHtmlGivesMarkdown('<b>a</b><div>b</div><br>- c', "**a**<div>b</div>  \n&#45; c");
+
+        // Without a destination, these aren't output as links
+        $this->assertHtmlGivesMarkdown('<a name="x">a<br>- b</a>', "<a name=\"x\">a  \n&#45; b</a>");
+        $this->assertHtmlGivesMarkdown('<a name="x">a<br>- b</a>', "a  \n\\- b", ['strip_placeholder_links' => true]);
+
+        // A backslash or entity would show in a code block
+        $this->assertHtmlGivesMarkdown('<p>a</p> <!-- x --> <!-- y --> - b', "a\n\n   \\- b");
+        $this->assertHtmlGivesMarkdown('<p>a</p> <!-- x --> <!-- y --> <!-- z --> - b', "a\n\n    - b");
+        $this->assertHtmlGivesMarkdown("<h2>a</h2>\n  <b></b>\n  <i></i>\n  <b></b>\n  1. b", "a\n-\n\n    1. b");
+        $this->assertHtmlGivesMarkdown('<b>a</b><br><br> <!-- x --> <!-- y --> <!-- z --> - b', "**a**\n\n    - b", ['hard_break' => true]);
+        $this->assertHtmlGivesMarkdown('<table><tr><td>a</td></tr></table><br> <!-- x --> <!-- y --> <!-- z --> - b', "<table><tr><td>a</td></tr></table>\n\n  \n    - b");
+
+        // These don't start a list
+        $this->assertHtmlGivesMarkdown('<b>a</b> - b<br>-5<br>1.5', "**a** - b  \n-5  \n1.5");
+        $this->assertHtmlGivesMarkdown('<b>a</b><br><span>- b</span>', "**a**  \n<span>- b</span>");
+    }
+
+    public function testTextAtTheStartOfTheDocumentIsNotTakenForAList(): void
+    {
+        $this->assertHtmlGivesMarkdown('- a<br>- b', "\\- a  \n\\- b");
+        $this->assertHtmlGivesMarkdown('<html><body>- a<br>- b</body></html>', "\\- a  \n\\- b");
+        $this->assertHtmlGivesMarkdown("<body>\n1. a<br>\n2. b</body>", "1\\. a  \n2\\. b");
+        $this->assertHtmlGivesMarkdown('<b></b><!-- x -->- a<br>- b', "\\- a  \n\\- b");
+        $this->assertHtmlGivesMarkdown('<p>x</p>- a', '\\- a', ['remove_nodes' => 'p']);
+
+        // It would show in a code block
+        $this->assertHtmlGivesMarkdown('<body> <!-- x --> <!-- y --> <!-- z --> - a</body>', '    - a');
+
+        // Something else comes first on these lines
+        $this->assertHtmlGivesMarkdown('<body><i>- a</i></body>', '*- a*');
+        $this->assertHtmlGivesMarkdown('<body><span>- a</span></body>', '<span>- a</span>');
+        $this->assertHtmlGivesMarkdown('<body><img src="i">- a</body>', '![](i)- a');
+    }
+
+    public function testTextInAStrippedTagOutsideOfAnyBlockIsNotTakenForAList(): void
+    {
+        $this->assertHtmlGivesMarkdown('<b>a</b><br><span>- b<br>- c</span>', "**a**  \n\\- b  \n\\- c", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<b>a</b><br><u><span>1. b</span></u>', "**a**  \n1\\. b", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<p>a</p><a name="x">- b<br>- c</a>', "a\n\n\\- b  \n\\- c", ['strip_placeholder_links' => true]);
+
+        // Something else comes first on these lines
+        $this->assertHtmlGivesMarkdown('<b>a</b><br>x<span>- b</span>', "**a**  \nx- b", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<b>a</b><br><i><span>- b</span></i>', "**a**  \n*- b*", ['strip_tags' => true]);
+
+        // It would show in a code block
+        $this->assertHtmlGivesMarkdown('<p>a</p> <!-- x --> <!-- y --> <!-- z --> <a name="x"> - b</a>', "a\n\n     - b", ['strip_placeholder_links' => true]);
+    }
+
     public function testSpacesBetweenTagsAreKept(): void
     {
         $this->assertHtmlGivesMarkdown('<p><mark>a</mark> <b>b</b></p>', '<mark>a</mark> **b**');
