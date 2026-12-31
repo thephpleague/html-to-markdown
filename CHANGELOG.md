@@ -8,7 +8,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 - Fixed text outside of any paragraph or other block becoming a list when it starts with something like `- ` or `1. ` at the start of the document, or after a line break or a block, such as in `<b>Shopping:</b><br>- Eggs` or `<h2>Steps</h2>1. Mix` (#334)
 - Fixed the space after tags such as `<img>`, `<sub>` or `<mark>` getting lost before another tag with versions of libxml before 2.9.5 (#336)
-- Fixed bold text inside of italics, or italics inside of bold text, showing stray asterisks or ending too early when other text or emphasis is right next to them, such as in `<em><strong>One</strong>two<strong>three</strong></em>`. The outer tags are now kept as HTML there, giving `<em>**One**two**three**</em>`, unless `strip_tags` is used
+- Fixed bold text inside of italics, or italics inside of bold text, showing stray asterisks or ending too early when other text or emphasis is right next to them, such as in `<em><strong>One</strong>two<strong>three</strong></em>`. The outer tags are now kept as HTML there, giving `<em>**One**two**three**</em>`, unless `strip_tags` is used (#338)
 
 ## [5.3.1] - 2026-12-31
 
