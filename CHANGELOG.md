@@ -4,6 +4,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+### Fixed
+
+- Fixed text running into the text of a block element removed by `strip_tags` after it, such as `<li>Hello<div>World</div></li>` becoming `- HelloWorld`
+
 ## [5.3.0] - 2026-12-30
 
 ### Added

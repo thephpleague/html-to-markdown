@@ -512,6 +512,18 @@ class Element implements ElementInterface
         $this->detach();
     }
 
+    /**
+     * @internal
+     */
+    public function insertTextBefore(string $text): self
+    {
+        \assert($this->node->ownerDocument !== null && $this->node->parentNode !== null);
+        $node = $this->node->ownerDocument->createTextNode($text);
+        $this->node->parentNode->insertBefore($node, $this->node);
+
+        return new self($node);
+    }
+
     private function detach(): void
     {
         \assert($this->node->ownerDocument !== null);
