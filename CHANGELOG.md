@@ -4,6 +4,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+### Fixed
+
+- Fixed cells with `rowspan` or `colspan` in tables converted with `TableConverter` shifting the cells after them into the wrong columns. The columns they take up are now filled in with empty cells, up to a limit for documents which would otherwise become huge (#242, #296)
+
 ## [5.3.0] - 2026-12-30
 
 ### Added
