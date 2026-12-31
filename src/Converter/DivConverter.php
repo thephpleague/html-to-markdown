@@ -25,7 +25,7 @@ class DivConverter implements ConverterInterface, ConfigurationAwareInterface
             return $element->getValue() . "\n\n";
         }
 
-        return RawHtml::fromElement($element);
+        return RawHtml::fromElement($element, false, $this->config);
     }
 
     /**

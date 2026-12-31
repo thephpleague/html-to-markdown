@@ -13,7 +13,8 @@ When a new **major** version is released (`5.0`, `6.0`, etc), the previous one (
 If you discover a security vulnerability within this package, please report it using any of the following methods:
 
 - [Open a private security advisory on GitHub](https://github.com/thephpleague/html-to-markdown/security/advisories/new) (preferred)
-- Use the [Tidelift security contact form](https://tidelift.com/security)
 - Email Colin O'Dell at <colinodell@gmail.com>
+
+Problems which only happen with Markdown parsers that don't follow the [CommonMark spec](https://spec.commonmark.org/) will likely be considered bugs in those parsers, so reports about them will usually be rejected here. We may still make exceptions, such as for serious problems which affect many parsers.
 
 All security vulnerabilities will be promptly addressed. Please do not disclose security-related issues publicly until a fix has been announced.

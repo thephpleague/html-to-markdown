@@ -9,11 +9,15 @@ use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\Element;
 use League\HTMLToMarkdown\ElementInterface;
+use League\HTMLToMarkdown\EmphasisNeighbors;
+use League\HTMLToMarkdown\LineStart;
 use League\HTMLToMarkdown\NoBreakSpaces;
 use League\HTMLToMarkdown\PreConverterInterface;
 
 class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterface, PreConverterInterface
 {
+    private const TAGS = ['em', 'i', 'strong', 'b'];
+
     /** @var Configuration */
     protected $config;
 
@@ -33,6 +37,11 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
         return '';
     }
 
+    protected function getDelimiterFor(string $tag): string
+    {
+        return Coerce::toString($this->config->getOption($tag === 'em' ? 'italic_style' : 'bold_style'));
+    }
+
     public function setConfig(Configuration $config): void
     {
         $this->config = $config;
@@ -44,9 +53,10 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
      */
     public function preConvert(ElementInterface $element): void
     {
-        // The first of the run has already taken in the rest
+        // The first of the run has already taken in the rest. A converter extending this one can have tags without a name
+        // here, just like any other element, which would all be taken for the same kind.
         $tag = $this->getNormTag($element);
-        if (! $element instanceof Element || $this->getNormTag($element->getPreviousSibling()) === $tag) {
+        if (! $element instanceof Element || $tag === '' || $this->getNormTag($element->getPreviousSibling()) === $tag) {
             return;
         }
 
@@ -77,34 +87,77 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
         $tag   = $this->getNormTag($element);
         $value = $element->getValue();
 
+        // Breaks kept as HTML at either end would be next to the delimiters, like whitespace, so they count as it.
+        // They're replaced by as many spaces rather than matched, as a long run of them would run out of the limit.
+        $spaced = \strpos($value, '<br>') === false ? $value : \str_replace('<br>', '    ', $value);
+
         // Delimiters next to any Unicode whitespace, including non-breaking spaces, wouldn't be recognized.
         // Neither match can backtrack through the content, which could otherwise run out of the limit for it.
-        \preg_match('~^\s*+~u', $value, $matches);
+        \preg_match('~^\s*+~u', $spaced, $matches);
         $start = \strlen($matches[0] ?? '');
 
         // The lookbehind keeps the trailing whitespace from being tried at every position within a long run of it
-        if ($start === \strlen($value) || \preg_match('~(?<!\s)\s*+\z~u', $value, $matches, \PREG_OFFSET_CAPTURE, $start) !== 1) {
+        if ($start === \strlen($spaced) || \preg_match('~(?<!\s)\s*+\z~u', $spaced, $matches, \PREG_OFFSET_CAPTURE, $start) !== 1) {
+            return $start === \strlen($spaced) ? $this->withoutKeptBreaks($element, $value) : $value;
+        }
+
+        $end      = $matches[0][1];
+        $leading  = (string) \substr($spaced, 0, $start);
+        $content  = (string) \substr($value, $start, $end - $start);
+        $trailing = (string) \substr($spaced, $end);
+        if ($content === '') {
             return $value;
         }
 
-        $end      = (int) $matches[0][1];
-        $leading  = \substr($value, 0, $start);
-        $content  = \substr($value, $start, $end - $start);
-        $trailing = \substr($value, $end);
-        if (! $content) {
-            return $value;
-        }
-
-        if ($tag === 'em') {
-            $style = Coerce::toString($this->config->getOption('italic_style'));
-        } else {
-            $style = Coerce::toString($this->config->getOption('bold_style'));
-        }
-
+        $style  = $this->getDelimiterFor($tag);
         $prefix = $this->getOuterWhitespace($leading);
         $suffix = $this->getOuterWhitespace($trailing);
 
+        // Kept as HTML if the delimiters wouldn't be recognized next to what's around them, such as in `**Note:**text`
+        if (! $this->config->getOption('strip_tags') && ! (new EmphasisNeighbors($this->config))->allowDelimiters($element, $leading, $content, $trailing, $style)) {
+            // Alone on the first line of a paragraph, the tag would start an HTML block. Some parsers count these as whitespace
+            // after it, depending on the language they're written in.
+            \preg_match('~^[\s\x00-\x1F\x{FEFF}]*+~u', $content, $matches);
+            $prefix .= $matches[0] ?? '';
+            $content = (string) \substr($content, \strlen($matches[0] ?? ''));
+            if ($content === '') {
+                return $prefix . $suffix;
+            }
+
+            // Some parsers don't know of <strike>, and would start an HTML block at it
+            $tagName = $element->getTagName() === 'strike' ? 's' : $element->getTagName();
+
+            return $prefix . '<' . $tagName . '>' . $content . '</' . $tagName . '>' . $suffix;
+        }
+
+        if (\trim($style) === '' && LineStart::endsInDashes($content . $trailing)) {
+            $suffix = "\n\n";
+        }
+
         return $prefix . $style . $content . $style . $suffix;
+    }
+
+    /**
+     * With nothing but whitespace and breaks kept as HTML in it, there are no delimiters for those to be inside of,
+     * so they're turned back into line breaks, unless they're still inside of other emphasis,
+     * or of a heading, which those would end
+     */
+    private function withoutKeptBreaks(ElementInterface $element, string $value): string
+    {
+        if (\strpos($value, '<br>') === false) {
+            return $value;
+        }
+
+        $tagNames = $this->getSupportedTags();
+        if ($this->config->getOption(StrikethroughConverter::IS_ENABLED) === true) {
+            $tagNames = StrikethroughConverter::addTags(\array_merge($tagNames, self::TAGS), $this->config);
+        }
+
+        if (! $element instanceof Element || $element->getLevelsInside($tagNames) > 0 || HeaderConverter::getHeadingAround($element) !== null) {
+            return $value;
+        }
+
+        return \str_replace('<br>', $this->config->getOption('hard_break') ? "\n" : "  \n", $value);
     }
 
     private function isRemoved(ElementInterface $element): bool
@@ -127,6 +180,6 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
      */
     public function getSupportedTags(): array
     {
-        return ['em', 'i', 'strong', 'b'];
+        return self::TAGS;
     }
 }

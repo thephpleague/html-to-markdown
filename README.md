@@ -62,7 +62,7 @@ The included `demo` directory contains an HTML->Markdown conversion form to try 
 ### Conversion options
 
 > [!CAUTION]  
-> By default, this library preserves HTML tags without Markdown equivalents, like `<span>`, `<div>`, `<iframe>`, `<script>`, etc. If you will be parsing untrusted input from users, **please consider setting the `strip_tags` and/or `remove_nodes` options** documented below, and also using a library (like [HTML Purifier](https://github.com/ezyang/htmlpurifier)) to provide additional HTML filtering.
+> By default, this library preserves HTML tags without Markdown equivalents, like `<span>`, `<div>`, `<iframe>`, `<script>`, etc. If you will be parsing untrusted input from users, **please consider setting the `strip_tags` and/or `remove_nodes` options** documented below, and also using a library (like [HTML Purifier](https://github.com/ezyang/htmlpurifier)) to provide additional HTML filtering. If the input is untrusted, always sanitize the final HTML after rendering the Markdown too. The HTML parser doesn't always read HTML the way browsers do, so these options, or sanitizing the HTML before converting it, aren't enough on their own.
 
 To strip HTML tags that don't have a Markdown equivalent while preserving the content inside them, set `strip_tags` to true, like this:
 
@@ -85,6 +85,12 @@ $markdown = $converter->convert($html); // $markdown now contains "Turnips!"
 
 Note that only the tags themselves are stripped, not the content they hold.
 
+Inside `<pre>` and `<code>`, the converter reads the text regardless of `strip_tags`.
+Syntax highlighting such as `<span>`, `<a>` and `<b>` contributes only its text.
+The contents of `<script>`, `<style>` and `<template>` are omitted.
+In preformatted code, `<br>` becomes a line break and block elements such as `<div>` start on their own lines.
+In inline code, these breaks become a space where they're all that separates the text around them, and are removed otherwise. Escape literal tags as HTML entities, e.g. `&lt;br&gt;` for `<br>`.
+
 To strip tags and their content, pass a space-separated list of tags in `remove_nodes`, like this:
 
 ```php
@@ -100,7 +106,7 @@ By default, all comments are stripped from the content. To preserve them, use th
 $converter = new HtmlConverter(array('preserve_comments' => true));
 
 $html = '<span>Turnips!</span><!-- Monkeys! -->';
-$markdown = $converter->convert($html); // $markdown now contains "Turnips!<!-- Monkeys! -->"
+$markdown = $converter->convert($html); // $markdown now contains "<span>Turnips!</span><!-- Monkeys! -->"
 ```
 
 To preserve only specific comments, set `preserve_comments` with an array of strings, like this:
@@ -109,7 +115,7 @@ To preserve only specific comments, set `preserve_comments` with an array of str
 $converter = new HtmlConverter(array('preserve_comments' => array('Eggs!')));
 
 $html = '<span>Turnips!</span><!-- Monkeys! --><!-- Eggs! -->';
-$markdown = $converter->convert($html); // $markdown now contains "Turnips!<!-- Eggs! -->"
+$markdown = $converter->convert($html); // $markdown now contains "<span>Turnips!</span><!-- Eggs! -->"
 ```
 
 By default, placeholder links are preserved. To strip the placeholder links, use the `strip_placeholder_links` option, like this:
@@ -123,7 +129,7 @@ $markdown = $converter->convert($html); // $markdown now contains "Github"
 
 ### Style options
 
-By default bold tags are converted using the asterisk syntax, and italic tags are converted using the underlined syntax. Change these by using the `bold_style` and `italic_style` options.
+By default both bold and italic tags are converted using the asterisk syntax. Change these by using the `bold_style` and `italic_style` options.
 
 ```php
 $converter = new HtmlConverter();
@@ -151,16 +157,16 @@ $markdown = $converter->convert($html); // $markdown now contains "test  \nline 
 
 ### Autolinking options
 
-By default, `a` tags are converted to the easiest possible link syntax, i.e. if no text or title is available, then the `<url>` syntax will be used rather than the full `[url](url)` syntax. Set `use_autolinks` to `false` to change this behavior to always use the full link syntax.
+By default, `a` tags are converted to the easiest possible link syntax, i.e. if no text or title is available, then the `<url>` syntax will be used rather than the full `[url](url)` syntax. The full syntax is still used where Markdown might not be parsed, such as inside of a `<div>` which is kept as HTML, and for URLs which could be taken for HTML attributes there. Set `use_autolinks` to `false` to change this behavior to always use the full link syntax.
 
 ```php
 $converter = new HtmlConverter();
 $html = '<p><a href="https://thephpleague.com">https://thephpleague.com</a></p>';
 
-$converter->getConfig()->setOption('use_autolinks', true);
+$converter->getConfig()->setOption('use_autolinks', true); // default
 $markdown = $converter->convert($html); // $markdown now contains "<https://thephpleague.com>"
 
-$converter->getConfig()->setOption('use_autolinks', false); // default
+$converter->getConfig()->setOption('use_autolinks', false);
 $markdown = $converter->convert($html); // $markdown now contains "[https://thephpleague.com](https://thephpleague.com)"
 ```
 
@@ -182,6 +188,28 @@ $html = '<h3>Header</h3>
 $markdown = $converter->convert($html); // $markdown now contains "### Header" and "<img src="" />"
 ```
 
+### Writing custom converters
+
+To change how a tag is converted, implement `ConverterInterface`, or extend one of the included converters, and add it to the environment:
+
+```php
+$converter = new HtmlConverter();
+$converter->getEnvironment()->addConverter(new MyFigureConverter());
+```
+
+In `convert()`, `$element->getValue()` returns the element's contents. For most tags, these have already been converted to Markdown. For `#text`, `#comment`, `<code>`, `<pre>`, `<script>` and `<style>`, and for any element in `preConvert()`, treat it as the original text, without any escaping. Depending on the version of libxml, the same goes for other tags whose contents aren't parsed as HTML, such as `<iframe>`.
+
+**Your converter is responsible for keeping its own output safe.** What it returns is output as Markdown, and its effect depends on everything around it. If the HTML is untrusted, always sanitize the final HTML after rendering the Markdown, whether or not you use custom converters.
+
+These tips can help to avoid common problems, but don't replace sanitizing:
+
+- Extend the included converter for a tag where there is one, and change as little as possible.
+- Escape anything you get from `getAttribute()`, `getChildrenAsString()`, or any of the tags above whose text isn't escaped.
+- The contents can start or end with a block, such as a list, table or code block. Keep the line breaks around and inside of them, and put a blank line between them and anything you add.
+- Put blank lines before and after any HTML tags you add around the contents, as Markdown isn't parsed inside of an HTML block until there's a blank line. This doesn't work for `<pre>`, `<script>`, `<style>` or `<textarea>`.
+- Only output code blocks of your own for `<pre>`, preferably by extending `PreformattedConverter`. Otherwise, use a fence which is longer than any run of the same character in the code. If there's a `<code>` inside of the `<pre>`, its contents may already be a fenced code block.
+- Don't insert the result of calling `convert()` on other HTML into your output. It's a complete document, which might not mean the same inside of another one.
+
 ### Table support
 
 Support for Markdown tables is not enabled by default because it is not part of the original Markdown syntax. To use tables add the converter explicitly:
@@ -197,9 +225,29 @@ $html = "<table><tr><th>A</th></tr><tr><td>a</td></tr></table>";
 $markdown = $converter->convert($html);
 ```
 
+### Strikethrough support
+
+Strikethrough isn't part of the original Markdown syntax either, so `del`, `s` and `strike` tags are only converted when you add the converter explicitly:
+
+```php
+use League\HTMLToMarkdown\HtmlConverter;
+use League\HTMLToMarkdown\Converter\StrikethroughConverter;
+
+$converter = new HtmlConverter();
+$converter->getEnvironment()->addConverter(new StrikethroughConverter());
+
+$html = '<p>Was <del>$20</del>, now ~$15</p>';
+$markdown = $converter->convert($html); // $markdown now contains "Was ~~$20~~, now \~$15"
+```
+
+Tildes in text are escaped once it is added. A deletion around whole blocks, such as `<del><p>A</p><p>B</p></del>`, can't be written with `~~`, so it is kept as HTML, or replaced by its contents if you use `strip_tags`.
+
+Code right after the delimiters of a deletion, such as in `<del><code>a</code></del>`, and code with a tilde in it which is inside of a deletion or after one in the same paragraph, is output as `<code>` tags instead of backticks, as parsers disagree on what makes up strikethrough.
+
 ### Limitations
 
 - Markdown Extra, MultiMarkdown and other variants aren't supported – just Markdown.
+- The output is meant for parsers which follow the [CommonMark spec](https://spec.commonmark.org/), such as [league/commonmark](https://github.com/thephpleague/commonmark). Other parsers might show some of it differently, and we usually don't add workarounds for them. If the HTML is untrusted, always sanitize the final HTML after rendering the Markdown, whichever parser you use.
 
 ### Style notes
 
@@ -235,9 +283,12 @@ HTML To Markdown creates a DOMDocument from the supplied HTML, walks through the
 
 Use one of these great libraries:
 
- - [league/commonmark](https://github.com/thephpleague/commonmark) (recommended)
+ - [league/commonmark](https://github.com/thephpleague/commonmark) (recommended, follows the CommonMark spec)
+
+These don't fully follow the spec, so results aren't guaranteed:
+
  - [cebe/markdown](https://github.com/cebe/markdown)
  - [PHP Markdown](https://michelf.ca/projects/php-markdown/)
- - [Parsedown](https://github.com/erusev/parsedown)
+ - [Parsedown](https://github.com/erusev/parsedown) - Turn on its [safe mode](https://github.com/erusev/parsedown#security) for untrusted content. Any HTML tags will then be shown as text.
 
 No guarantees about the Elvish, though.

@@ -74,7 +74,7 @@ class TableConverter implements ConverterInterface, PreConverterInterface, Confi
         switch ($element->getTagName()) {
             case 'table':
                 $this->columnAlignments = [];
-                if ($this->caption) {
+                if ($this->caption !== null && $this->caption !== '') {
                     $side = $this->config->getOption('table_caption_side');
                     // Kept apart from the rows, since it can contain a block of HTML which would take them in
                     if ($side === 'top') {
@@ -128,15 +128,17 @@ class TableConverter implements ConverterInterface, PreConverterInterface, Confi
                 }
 
                 if ($this->columnAlignments !== null) {
-                    $align = $element->getAttribute('align');
+                    $align = self::$alignments[$this->getAlignment($element)] ?? '---';
 
                     for ($i = 0; $i < $colspan; $i++) {
-                        $this->columnAlignments[] = self::$alignments[$align] ?? '---';
+                        $this->columnAlignments[] = $align;
                     }
                 }
 
                 $value  = \str_replace("\n", ' ', $value);
                 $escape = Coerce::toString($this->config->getOption('table_pipe_escape') ?? '\|');
+                // Without anything in its place, what's around the pipe would be joined, such as two backticks into a longer run
+                $escape = $escape === '' ? ' ' : $escape;
                 $value  = \preg_replace_callback('/(?<!\\\\)(\\\\*)\|/', static function (array $matches) use ($escape): string {
                     // Those in regular text have already been escaped with a backslash
                     return (string) \substr($matches[1], 0, \strlen($matches[1]) - \strlen($matches[1]) % 2) . $escape;
@@ -175,6 +177,34 @@ class TableConverter implements ConverterInterface, PreConverterInterface, Confi
         $this->rowIndex    = 0;
         $this->columnIndex = 0;
         $this->rowSpans    = [];
+    }
+
+    private function getAlignment(ElementInterface $element): string
+    {
+        // The last declaration with an alignment Markdown has wins, and wins over the attribute. Others are ignored, and so is the priority of `!important`.
+        if (\preg_match_all('/(?:^|;)\s*text-align\s*:\s*(left|right|center)\s*(?:!\s*important\s*)?(?=;|$)/i', $element->getAttribute('style'), $matches) > 0) {
+            return \strtolower((string) \end($matches[1]));
+        }
+
+        return \strtolower(\trim($element->getAttribute('align')));
+    }
+
+    /**
+     * Replaces what is kept between the parts of a table, so none of it ends up in another table or document
+     *
+     * @internal
+     *
+     * @param array{array<int, string>|null, string|null} $state
+     *
+     * @return array{array<int, string>|null, string|null} The previous state
+     */
+    public function swapState(array $state = [[], null]): array
+    {
+        $previous = [$this->columnAlignments, $this->caption];
+
+        [$this->columnAlignments, $this->caption] = $state;
+
+        return $previous;
     }
 
     /**

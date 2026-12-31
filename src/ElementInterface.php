@@ -14,6 +14,13 @@ interface ElementInterface
 
     public function getTagName(): string;
 
+    /**
+     * Get the contents of the element
+     *
+     * For most elements, these have already been converted to Markdown once the element's own converter is called.
+     * Treat them as the original text, without any escaping, for text, comments, <code>, <pre>, <script>, <style> and
+     * other tags whose contents aren't parsed as HTML, and for any element in a PreConverterInterface.
+     */
     public function getValue(): string;
 
     public function hasParent(): bool;
