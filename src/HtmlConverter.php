@@ -1572,6 +1572,8 @@ class HtmlConverter implements HtmlConverterInterface
         return RawHtml::isBlockTag($tag)
             && ! \in_array($tag, ['pre', 'script', 'style'], true)
             && ($converter instanceof DefaultConverter || $converter instanceof DivConverter)
+            // Any other could output something inline for it, such as a cell of a table
+            && $this->isBundled($converter)
             && $element->hasChildren()
             && ! $this->isRemoved($tag)
             && (bool) $this->getConfig()->getOption('strip_tags', false);
@@ -1604,7 +1606,7 @@ class HtmlConverter implements HtmlConverterInterface
 
             // Another stripped block around it has already been kept apart, with nothing but whitespace output since then
             $converter = $this->getConverter($node);
-            if (! $converter instanceof DefaultConverter || $this->isStrippedBlock($node, $converter)) {
+            if (! $converter instanceof DefaultConverter || ! $this->isBundled($converter) || $this->isStrippedBlock($node, $converter)) {
                 return null;
             }
         }

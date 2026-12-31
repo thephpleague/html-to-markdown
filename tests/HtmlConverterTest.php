@@ -4432,31 +4432,15 @@ EOT;
         $this->assertHtmlGivesMarkdown('<a href="u">Hello<section> </section></a>', '[Hello](u)', $options);
         $this->assertHtmlGivesMarkdown('<h2>Hello<section> </section></h2>', "Hello\n-----", $options);
 
-        // A converter can leave out what's in the block as well
-        $converter = new class extends DefaultConverter {
-            public function convert(ElementInterface $element): string
-            {
-                return '';
-            }
-
-            /**
-             * @return string[]
-             */
-            public function getSupportedTags(): array
-            {
-                return ['aside'];
-            }
-        };
-        $this->assertHtmlGivesMarkdown('<ul><li>Hello<aside>Ad</aside>World</li></ul>', '- HelloWorld', $options, [$converter]);
-
-        // Or replace what's before the block
+        // A converter for something in the block can replace what's before that
         $converter = new class extends DefaultConverter implements PreConverterInterface {
             public function preConvert(ElementInterface $element): void
             {
                 $previous = null;
-                $parent   = $element->getParent();
+                $block    = $element->getParent();
+                $parent   = $block !== null ? $block->getParent() : null;
                 foreach ($parent !== null ? $parent->getChildren() : [] as $child) {
-                    if ($child->equals($element) && $previous !== null) {
+                    if ($block !== null && $child->equals($block) && $previous !== null) {
                         $previous->setFinalMarkdown(\rtrim($previous->getValue()));
                     }
 
@@ -4469,13 +4453,41 @@ EOT;
              */
             public function getSupportedTags(): array
             {
-                return ['figure'];
+                return ['mark'];
             }
         };
-        $this->assertHtmlGivesMarkdown('<div>Hello <figure><b></b></figure>World</div>', 'Hello World', $options, [$converter]);
+        $this->assertHtmlGivesMarkdown('<div>Hello <figure><mark></mark></figure>World</div>', 'Hello World', $options, [$converter]);
 
         // The tags are kept otherwise
         $this->assertHtmlGivesMarkdown('<ul><li>Hello<div>World</div></li></ul>', '- Hello<div>World</div>');
+    }
+
+    public function testNothingIsPutBeforeABlockWithACustomConverter(): void
+    {
+        $converter = new class extends DefaultConverter {
+            public function convert(ElementInterface $element): string
+            {
+                return '| ' . \rtrim($element->getValue()) . ' ';
+            }
+
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['td'];
+            }
+        };
+        $this->assertHtmlGivesMarkdown('<table><tr><td>a</td><td>b</td></tr></table>', '| a | b', ['strip_tags' => true], [$converter]);
+        $this->assertHtmlGivesMarkdown('<div>Hello<td><section>World</section></td></div>', 'Hello| World', ['strip_tags' => true], [$converter]);
+
+        $converter = new class extends DivConverter {
+            public function convert(ElementInterface $element): string
+            {
+                return $element->getAttribute('class') === 'inline' ? $element->getValue() : parent::convert($element);
+            }
+        };
+        $this->assertHtmlGivesMarkdown('<section>Hello <div class="inline">big</div> World</section>', 'Hello big World', ['strip_tags' => true], [$converter]);
     }
 
     public function testStrippedTableCellsKeepBlockMarkersLiteral(): void
