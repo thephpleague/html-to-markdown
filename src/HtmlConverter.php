@@ -428,13 +428,13 @@ class HtmlConverter implements HtmlConverterInterface
 
     private function parseHtml(\DOMDocument $document, string $html, bool $ignoresDeclaredEncoding = false): void
     {
-        $options = 0;
+        // Without any option, even one which makes no difference, versions before 2.9.5 leave out the space in `<mark>a</mark> <b>b</b>`
+        $options = \LIBXML_VERSION < 20905 ? \LIBXML_NONET : 0;
 
         // Valid UTF-8 could only be garbled or cut off by a declaration of anything else, which older versions of libxml
         // would otherwise go by. Some encodings only use ASCII though, such as ISO-2022-JP.
         if ($ignoresDeclaredEncoding || \preg_match('/[^\x00-\x7F]/u', $html) === 1) {
-            // Before 2.9.5, passing any option turns off this one, which is on by default there
-            $options = self::HTML_PARSE_IGNORE_ENC | (\LIBXML_VERSION < 20905 ? \LIBXML_NOBLANKS : 0);
+            $options |= self::HTML_PARSE_IGNORE_ENC;
         }
 
         $document->loadHTML(self::ENCODING_HINT . $html, $options);

@@ -4,6 +4,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+### Fixed
+
+- Fixed the space after tags such as `<img>`, `<sub>` or `<mark>` getting lost before another tag with versions of libxml before 2.9.5
+
 ## [5.3.1] - 2026-12-31
 
 ### Fixed

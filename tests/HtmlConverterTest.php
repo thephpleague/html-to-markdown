@@ -3884,6 +3884,13 @@ EOT;
         $this->assertHtmlGivesMarkdown('<ul><li>a<br><!-- x -->- b</li></ul>', "- a  \n    \\- b");
     }
 
+    public function testSpacesBetweenTagsAreKept(): void
+    {
+        $this->assertHtmlGivesMarkdown('<p><mark>a</mark> <b>b</b></p>', '<mark>a</mark> **b**');
+        $this->assertHtmlGivesMarkdown('<p><mark>é</mark> <b>b</b></p>', '<mark>é</mark> **b**');
+        $this->assertHtmlGivesMarkdown('<p><time>2026</time> <a href="u">b</a></p>', '2026 [b](u)', ['strip_tags' => true]);
+    }
+
     public function testEscapedHtmlStaysEscapedWithoutConvertersForIt(): void
     {
         $html = '<h3>a</h3><p>&lt;b&gt; [x](y)</p><p><code>&lt;c|d&gt;</code></p><pre>&lt;e&gt;' . "\n" . '<code>&lt;f&gt;</code></pre>';
