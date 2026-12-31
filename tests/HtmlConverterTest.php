@@ -462,6 +462,11 @@ class HtmlConverterTest extends TestCase
         yield 'nested blocks' => ['<b>a<br><div>b<br><div>c</div></div></b>', '**a<br><div>b<br><div>c</div></div>**'];
         yield 'list item' => ['<ul><li><b>a<br><div>b</div></b></li></ul>', '- **a<br><div>b</div>**'];
         yield 'preformatted code' => ['<b>a<br><pre>b</pre></b>', '**a<br><pre>b</pre>**', ['strip_tags' => true]];
+        yield 'space before the break' => ['<b>a <br><div>b</div></b>', '**a<br><div>b</div>**'];
+        yield 'attributes' => ['<b>a<br><div class="x">b</div></b>', '**a<br><div class="x">b</div>**'];
+        yield 'closing tag' => ['<b><div>a<br></div>b</b>', '**<div>a<br></div>b**'];
+        yield 'code with backticks' => ['<b><code>`a``</code><br><div>b</div></b>', '**``` `a`` ```<br><div>b</div>**'];
+        yield 'custom element' => ['<b>a<br><div-x>b</div-x></b>', "**a  \n<div-x>b</div-x>**"];
         yield 'inline tag' => ['<b>a<br><span>b</span></b>', "**a  \n<span>b</span>**"];
         yield 'escaped tag' => ['<b>a<br>&lt;div&gt;</b>', "**a  \n&lt;div&gt;**"];
         yield 'without delimiters' => ['<b>a<br><div>b</div></b>', "a  \n<div>b</div>", ['bold_style' => '']];
@@ -474,12 +479,24 @@ class HtmlConverterTest extends TestCase
         yield 'heading in a link' => ['<a name="s"><h2>Section</h2><div>text</div></a>', "<a name=\"s\">Section\n-------\n\n<div>text</div></a>"];
     }
 
-    public function testFencedCodeOfOtherConvertersInEmphasisIsKept(): void
+    /**
+     * @dataProvider provideCodeOfOtherConverters
+     */
+    #[DataProvider('provideCodeOfOtherConverters')]
+    public function testCodeOfOtherConvertersInEmphasisIsKept(string $code): void
     {
-        $converter = new class implements ConverterInterface {
+        $converter = new class ($code) implements ConverterInterface {
+            /** @var string */
+            private $code;
+
+            public function __construct(string $code)
+            {
+                $this->code = $code;
+            }
+
             public function convert(ElementInterface $element): string
             {
-                return "\n~~~html\n<ul>\n<li>x</li>\n</ul>\n~~~\n";
+                return $this->code;
             }
 
             /**
@@ -491,8 +508,17 @@ class HtmlConverterTest extends TestCase
             }
         };
 
-        $expected = "**a\n~~~html\n<ul>\n<li>x</li>\n</ul>\n~~~\n<div>b</div>**";
-        $this->assertHtmlGivesMarkdown('<b>a<pre>x</pre><div>b</div></b>', $expected, ['hard_break' => true], [$converter]);
+        $this->assertHtmlGivesMarkdown('<b>a<pre>x</pre><div>b</div></b>', '**a' . $code . '<div>b</div>**', ['hard_break' => true], [$converter]);
+    }
+
+    /**
+     * @return iterable<string, array{0: string}>
+     */
+    public static function provideCodeOfOtherConverters(): iterable
+    {
+        yield 'backticks' => ["\n```html\n<ul>\n<li>x</li>\n</ul>\n```\n"];
+        yield 'tildes' => ["\n~~~html\n<ul>\n<li>x</li>\n</ul>\n~~~\n"];
+        yield 'indentation' => ["\n\n    <ul>\n    <li>x</li>\n    </ul>\n\n"];
     }
 
     /**
