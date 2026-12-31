@@ -4,6 +4,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+### Fixed
+
+- Fixed a `<div>` at the end of a heading breaking it with `strip_tags`, such as `<h1><div>Title</div></h1>`, which put blank lines between the title and its underline
+
 ## [5.3.0] - 2026-12-30
 
 ### Added
