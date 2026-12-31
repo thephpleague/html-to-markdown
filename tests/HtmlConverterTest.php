@@ -1828,7 +1828,10 @@ class HtmlConverterTest extends TestCase
     {
         // The item before it has already ended
         $this->assertHtmlGivesMarkdown('<ul><li>Shopping</li><ul><li></li><li>Milk</li></ul></ul>', "- Shopping\n- \n- Milk");
-        $this->assertHtmlGivesMarkdown('<ol><li>Shopping</li><ul><li></li><li>Milk</li></ul></ol>', "1. Shopping\n- \n- Milk");
+        if (\LIBXML_VERSION >= 21100) {
+            // Older versions end the <ol> at the <ul>, which then gets a blank line before it
+            $this->assertHtmlGivesMarkdown('<ol><li>Shopping</li><ul><li></li><li>Milk</li></ul></ol>', "1. Shopping\n- \n- Milk");
+        }
 
         // Only the outer one of these comes after the text
         $this->assertHtmlGivesMarkdown('<ul><li>Shopping<ul><ul><li></li><li>Milk</li></ul></ul></li></ul>', "- Shopping\n    \n    - \n    - Milk");
