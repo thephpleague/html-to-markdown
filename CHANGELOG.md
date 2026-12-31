@@ -7,6 +7,8 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 ### Fixed
 
 - Fixed the `reversed` attribute of ordered lists and the `value` attribute of their items being ignored, so the numbers in the Markdown match the ones a browser shows, unless any of them is below 0 or above 999999999. Many Markdown parsers only use the first number of a list, and count up from there (#329)
+- Fixed text running into the text of a block element removed by `strip_tags` after it, such as `<li>Hello<div>World</div></li>` becoming `- HelloWorld` (#330)
+- Fixed the text of a list item becoming a heading when it's followed by a nested bullet list which starts with an empty item, such as in `<ul><li>Shopping<ul><li></li><li>Milk</li></ul></li></ul>`. There's now a blank line before such a list. (#331)
 - Fixed a `<div>` at the end of a heading breaking it with `strip_tags`, such as `<h1><div>Title</div></h1>`, which put blank lines between the title and its underline (#332)
 - Fixed text running together after a link removed by `strip_placeholder_links` which has a block at its end, such as `<a name="top"><p>Hello</p></a>World` becoming `HelloWorld` (#332)
 - Fixed `bin/html-to-markdown` not waiting for input from STDIN, which made it show its help or leave out the rest of the HTML when that arrived late (#332)

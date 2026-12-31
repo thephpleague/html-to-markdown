@@ -783,7 +783,7 @@ class HtmlConverterTest extends TestCase
         yield 'paragraphs' => ['<del><p>A</p><p>B</p></del>', "<del>A\n\nB\n\n</del>"];
         yield 'paragraphs, with strip_tags' => ['<del><p>A</p><p>B</p></del>', "A\n\nB", $stripTags];
         yield 'stripped block before text' => ['<del><section>a</section></del>b', "a\n\nb", $stripTags];
-        yield 'stripped block between text' => ['<p>x<del><section>a</section></del>b</p>', 'xa b', $stripTags];
+        yield 'stripped block between text' => ['<p>x<del><section>a</section></del>b</p>', 'x a b', $stripTags];
         yield 'stripped block before text, inside of a link' => ['<a href="u"><del><section>a</section></del>b</a>', '[a b](u)', $stripTags];
         yield 'stripped block before text, inside of emphasis' => ['<b><del><section>a</section></del></b>c', '**a** c', $stripTags];
         yield 'stripped block in emphasis before one' => ['<b><section>a</section></b><del>b</del>', '**a** ~~b~~', $stripTags];
@@ -1806,6 +1806,45 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<ul><li><p>Item A</p><ul><li>Nested A</li></ul></li></ul>', "- Item A\n    \n    - Nested A");
         $this->assertHtmlGivesMarkdown("<ol>\n<li>\n<p>Item A</p>\n\n<ol>\n<li>\n<p>Nested A</p>\n\n<ol>\n<li><p>Subnested A</p></li>\n</ol>\n</li>\n<li><p>Nested B</p></li>\n</ol>\n</li>\n<li><p>Item B</p></li>\n</ol>", "1. Item A\n    \n    1. Nested A\n        \n        1. Subnested A\n    2. Nested B\n2. Item B");
         $this->assertHtmlGivesMarkdown('<ul><li><p>Item A</p>Text<ul><li>Nested A</li></ul></li></ul>', "- Item A\n    \n    Text\n    - Nested A");
+    }
+
+    public function testNestedBulletListStartingWithAnEmptyItemHasABlankLineBeforeIt(): void
+    {
+        // Right after the text, the first `-` would make a heading out of it
+        $this->assertHtmlGivesMarkdown('<ul><li>Shopping<ul><li></li><li>Milk</li></ul></li></ul>', "- Shopping\n    \n    - \n    - Milk");
+        $this->assertHtmlGivesMarkdown('<ul><li>Shopping<ul><li><br></li><li>Milk</li></ul></li></ul>', "- Shopping\n    \n    - \n    - Milk");
+        $this->assertHtmlGivesMarkdown("<ol>\n<li>Shopping\n<ul>\n<li></li>\n</ul>\n</li>\n<li>Cooking</li>\n</ol>", "1. Shopping \n    \n    -\n2. Cooking");
+        $this->assertHtmlGivesMarkdown('<ul><li>a<ul><li>b<ul><li></li><li>c</li></ul></li></ul></li></ul>', "- a\n    - b\n        \n        - \n        - c");
+
+        // Other bullets would become part of the text
+        $this->assertHtmlGivesMarkdown('<ul><li>Shopping<ul><li></li><li>Milk</li></ul></li></ul>', "* Shopping\n    \n    * \n    * Milk", ['list_item_style' => '*']);
+
+        // Nothing changes where there already is one, or where only a later item is empty
+        $this->assertHtmlGivesMarkdown('<ul><li><p>Shopping</p><ul><li></li><li>Milk</li></ul></li></ul>', "- Shopping\n    \n    - \n    - Milk");
+        $this->assertHtmlGivesMarkdown('<ul><li>Shopping<ul><li>Milk</li><li></li></ul></li></ul>', "- Shopping\n    - Milk\n    -");
+    }
+
+    public function testNestedBulletListStartingWithAnEmptyItemDirectlyInsideOfAListKeepsItTight(): void
+    {
+        // The item before it has already ended
+        $this->assertHtmlGivesMarkdown('<ul><li>Shopping</li><ul><li></li><li>Milk</li></ul></ul>', "- Shopping\n- \n- Milk");
+        $this->assertHtmlGivesMarkdown('<ol><li>Shopping</li><ul><li></li><li>Milk</li></ul></ol>', "1. Shopping\n- \n- Milk");
+
+        // Only the outer one of these comes after the text
+        $this->assertHtmlGivesMarkdown('<ul><li>Shopping<ul><ul><li></li><li>Milk</li></ul></ul></li></ul>', "- Shopping\n    \n    - \n    - Milk");
+        $this->assertHtmlGivesMarkdown('<ul><li>Shopping<ol><ul><li></li><li>Milk</li></ul></ol></li></ul>', "- Shopping\n    \n    - \n    - Milk");
+    }
+
+    public function testNestedBulletListWithATabAfterItsFirstMarkerHasABlankLineBeforeIt(): void
+    {
+        $itemConverter = new class extends ListItemConverter {
+            public function convert(ElementInterface $element): string
+            {
+                return \str_replace("- \n", "-\t\n", parent::convert($element));
+            }
+        };
+
+        $this->assertHtmlGivesMarkdown('<ul><li>Shopping<ul><li></li><li>Milk</li></ul></li></ul>', "- Shopping\n    \n    -\t\n    - Milk", [], [$itemConverter]);
     }
 
     public function testListItemsAreNumberedByWhatWasOutputBeforeThem(): void
@@ -3264,20 +3303,20 @@ EOT;
         $this->assertHtmlGivesMarkdown('<div>\\<span>!<a href="u">x</a></span></div>', '\\\\\\![x](u)', ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<div>\\<span>!<span><a href="u">x</a></span></span></div>', '\\\\\\![x](u)', ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<div>!\\<font><!-- c -->!<a href="u">x</a></font></div>', '!\\\\\\![x](u)', ['strip_tags' => true]);
-        $this->assertHtmlGivesMarkdown('<div>\\<div>!<a href="u">x</a></div></div>', '\\\\\\![x](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div>\\<div>!<a href="u">x</a></div></div>', "\\\\\n\n\\![x](u)", ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<div>\\<span>\\<span>!<a href="u">x</a></span></span></div>', '\\\\\\\\\\![x](u)', ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<div>\\\\<span><span>!<a href="u">x</a></span></span></div>', '\\\\\\\\\\![x](u)', ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<div>\\<a>!<span><a href="u">x</a></span></a></div>', '\\\\\\![x](u)', ['strip_tags' => true, 'strip_placeholder_links' => true]);
         $this->assertHtmlGivesMarkdown('<li><div>\\<p>!<a href="u">x</a></p></div></li>', '1. \\\\\\![x](u)', ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<strong><div>Note\\<p>!<a href="u">x</a></p></div></strong>', '**Note\\\\\\![x](u)**', ['strip_tags' => true]);
-        $this->assertHtmlGivesMarkdown('<div>\\<div>\\!<a href="u">x</a></div></div>', '\\\\\\\\\\![x](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div>\\<div>\\!<a href="u">x</a></div></div>', "\\\\\n\n\\\\\\![x](u)", ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<div>\\<a><div><div></div>!<a href="u">x</a></div></a></div>', '\\\\\\![x](u)', ['strip_tags' => true, 'strip_placeholder_links' => true]);
         $this->assertHtmlGivesMarkdown('<div>\\<a><span><br>!<a href="u">x</a></span></a></div>', '\\\\\\![x](u)', ['strip_tags' => true, 'strip_placeholder_links' => true, 'hard_break' => true]);
 
         // The same goes for any others in the element
         $this->assertHtmlGivesMarkdown('<div>\\<span>!<a href="u">x</a><p>\\!<a href="v">y</a></p></span></div>', "\\\\\\![x](u)\n\n\\\\\\![y](v)", ['strip_tags' => true]);
         $this->assertHtmlGivesMarkdown('<div>\\<span>!<a href="u">x</a><span> \\!<a href="v">y</a></span></span></div>', '\\\\\\![x](u) \\\\\\![y](v)', ['strip_tags' => true]);
-        $this->assertHtmlGivesMarkdown('<div>\\<div>\\![<span> !<a href="u">x</a></span></div></div>', '\\\\\\\\!\\[ \\![x](u)', ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<div>\\<div>\\![<span> !<a href="u">x</a></span></div></div>', "\\\\\n\n\\\\!\\[ \\![x](u)", ['strip_tags' => true]);
 
         // And where something is output for the tag
         $this->assertHtmlGivesMarkdown('<div>\\<em>!<a href="u">x</a></em></div>', '\\\\*\\![x](u)*', ['strip_tags' => true]);
@@ -4573,6 +4612,105 @@ EOT;
 
         // Inline elements still run on
         $this->assertHtmlGivesMarkdown('<span>Hello</span><span>World</span>', 'HelloWorld', ['strip_tags' => true]);
+    }
+
+    public function testStrippedBlocksKeepTheirTextApartFromWhatIsBeforeThem(): void
+    {
+        $options = ['strip_tags' => true];
+        $this->assertHtmlGivesMarkdown('<div>Hello<div>World</div></div>', "Hello\n\nWorld", $options);
+        $this->assertHtmlGivesMarkdown('<div>Hello <b>big</b><section>World</section></div>', "Hello **big**\n\nWorld", $options);
+        $this->assertHtmlGivesMarkdown('<ul><li>Hello<div>World</div></li><li>!</li></ul>', "- Hello\n    \n    World\n- !", $options);
+        $this->assertHtmlGivesMarkdown('<blockquote>Hello<div>World</div></blockquote>', "> Hello\n> \n> World", $options);
+
+        // The block can be the first thing in other stripped tags
+        $this->assertHtmlGivesMarkdown('<div>Hello<span><div><div>World</div></div></span></div>', "Hello\n\nWorld", $options);
+
+        // Its text starts a paragraph, so what looks like a list marker there is escaped
+        $this->assertHtmlGivesMarkdown('<div>Hello<div>- World</div></div>', "Hello\n\n\\- World", $options);
+
+        // Only a space fits on one line
+        $this->assertHtmlGivesMarkdown('<a href="u">Hello<div>World</div></a>', '[Hello World](u)', $options);
+        $this->assertHtmlGivesMarkdown('<a href="u">Hello <div>World</div></a>', '[Hello World](u)', $options);
+        $this->assertHtmlGivesMarkdown('<table><tr><td>Hello<div>World</div></td></tr></table>', "| Hello World |\n|---|", $options, [new TableConverter()]);
+
+        // Nothing is added where they're already apart, or without any text
+        $this->assertHtmlGivesMarkdown('<ul><li>Hello<br><div>World</div></li></ul>', "- Hello  \n    World", $options);
+        $this->assertHtmlGivesMarkdown('<div>Hello<br> <section>World</section></div>', "Hello  \n World", $options);
+        $this->assertHtmlGivesMarkdown('<div>Hello<div><p>World</p></div></div>', "Hello\n\nWorld", $options);
+        $this->assertHtmlGivesMarkdown('<div>Hello<div><ul><li>World</li></ul></div></div>', "Hello\n\n- World", $options);
+        $this->assertHtmlGivesMarkdown('<ul><li><div>Hello</div></li></ul>', '- Hello', $options);
+        $this->assertHtmlGivesMarkdown('<a href="u">Hello<div> World</div></a>', '[Hello World](u)', $options);
+        $this->assertHtmlGivesMarkdown('<b>Hello<br><div>World</div></b>', "**Hello  \nWorld**", $options);
+        foreach (['', '<span></span>', '<section><b></b></section>'] as $empty) {
+            $this->assertHtmlGivesMarkdown('<div>Hello<section>' . $empty . '</section>World</div>', 'HelloWorld', $options);
+            $this->assertHtmlGivesMarkdown('<a href="u">Hello<div>' . $empty . '</div></a>', '[Hello](u)', $options);
+            $this->assertHtmlGivesMarkdown('<h2>Hello<section>' . $empty . '</section></h2>', "Hello\n-----", $options);
+        }
+
+        $this->assertHtmlGivesMarkdown('<div>Hello<section> </section>World</div>', 'Hello World', $options);
+        $this->assertHtmlGivesMarkdown("<div>Hello<section>\n<aside>Ad</aside>\n</section>World</div>", 'Hello World', $options + ['remove_nodes' => 'aside']);
+        $this->assertHtmlGivesMarkdown('<a href="u">Hello<section> </section></a>', '[Hello](u)', $options);
+        $this->assertHtmlGivesMarkdown('<h2>Hello<section> </section></h2>', "Hello\n-----", $options);
+
+        // A converter for something in the block can replace what's before that
+        $converter = new class extends DefaultConverter implements PreConverterInterface {
+            public function preConvert(ElementInterface $element): void
+            {
+                $previous = null;
+                $block    = $element->getParent();
+                $parent   = $block !== null ? $block->getParent() : null;
+                foreach ($parent !== null ? $parent->getChildren() : [] as $child) {
+                    if ($block !== null && $child->equals($block) && $previous !== null) {
+                        $previous->setFinalMarkdown(\rtrim($previous->getValue()));
+                    }
+
+                    $previous = $child;
+                }
+            }
+
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['mark'];
+            }
+        };
+        $this->assertHtmlGivesMarkdown('<div>Hello <figure><mark></mark></figure>World</div>', 'Hello World', $options, [$converter]);
+
+        // Scripts and styles don't break up the text around them
+        $this->assertHtmlGivesMarkdown('<div>Hello<script>World</script>!</div>', 'HelloWorld!', $options);
+
+        // The tags are kept otherwise
+        $this->assertHtmlGivesMarkdown('<ul><li>Hello<div>World</div></li></ul>', '- Hello<div>World</div>');
+    }
+
+    public function testNothingIsPutBeforeABlockWithACustomConverter(): void
+    {
+        $converter = new class extends DefaultConverter {
+            public function convert(ElementInterface $element): string
+            {
+                return '| ' . \rtrim($element->getValue()) . ' ';
+            }
+
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['td'];
+            }
+        };
+        $this->assertHtmlGivesMarkdown('<table><tr><td>a</td><td>b</td></tr></table>', '| a | b', ['strip_tags' => true], [$converter]);
+        $this->assertHtmlGivesMarkdown('<div>Hello<td><section>World</section></td></div>', 'Hello| World', ['strip_tags' => true], [$converter]);
+
+        $converter = new class extends DivConverter {
+            public function convert(ElementInterface $element): string
+            {
+                return $element->getAttribute('class') === 'inline' ? $element->getValue() : parent::convert($element);
+            }
+        };
+        $this->assertHtmlGivesMarkdown('<section>Hello <div class="inline">big</div> World</section>', 'Hello big World', ['strip_tags' => true], [$converter]);
     }
 
     public function testStrippedTableCellsKeepBlockMarkersLiteral(): void

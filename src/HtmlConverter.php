@@ -720,6 +720,9 @@ class HtmlConverter implements HtmlConverterInterface
         // Give converter a chance to inspect/modify the DOM before children are converted
         $tag       = $element->getTagName();
         $converter = $this->getConverter($element);
+        $separator = $element instanceof Element && $this->isStrippedBlock($element, $converter) ? $this->separateFromInlineContent($element) : null;
+        $isPadded  = $separator !== null && \trim($element->getValue()) !== $element->getValue();
+
         if ($element instanceof Element && $this->ignoresChildren($converter) && $this->isBundled($converter)) {
             // They could otherwise change how what comes next is converted, such as by ending a block of raw HTML
             $element->removeChildren();
@@ -1030,8 +1033,7 @@ class HtmlConverter implements HtmlConverterInterface
             $this->isAfterRawHtml = $wasAfterRawHtml;
         }
 
-        // After a paragraph, only a number of 1 with something after it can start a list
-        if ($leadingBlankLine === '' && $tag === 'ol' && ! $isInsideInlineMarkdown && ! $converter instanceof DefaultConverter && \preg_match('~^\s*+1\. {1,2}\S~', $markdown) !== 1) {
+        if ($leadingBlankLine === '' && ! $isInsideInlineMarkdown && ! $converter instanceof DefaultConverter && $this->needsBlankLineToStartList($element, $markdown)) {
             $leadingBlankLine = $this->getMissingBlankLine($element);
             if ($leadingBlankLine !== '' && \strpos($markdown, "\n") === 0) {
                 // The first item of a nested list already ends the line before it
@@ -1093,6 +1095,14 @@ class HtmlConverter implements HtmlConverterInterface
 
         // Replace the old $node e.g. '<h3>Title</h3>' with the new $markdown_node e.g. '### Title'
         $element->setFinalMarkdown($markdown);
+
+        // Nothing has to be kept apart if there's no output, or if that has a separator of its own. A converter could have replaced it.
+        if ($separator !== null && $separator->getParent() !== null && (\trim($markdown) === '' || \strpos($markdown, $separator->getValue()) === 0)) {
+            // Whitespace in the block was left out because of the separator, but it can still be needed before what comes next
+            $output = $markdown === '' && $isPadded ? $separator->getNextSibling() : null;
+            $next   = $output !== null ? $output->getNext() : null;
+            $separator->setFinalMarkdown($next !== null && ! $next->isBlock() ? ' ' : '');
+        }
 
         $this->outputStartsWithLink    = $markdown === '' ? null : $startsWithLink;
         $this->leadingExclamationMark  = $exclamationMark;
@@ -1556,6 +1566,76 @@ class HtmlConverter implements HtmlConverterInterface
         }
 
         return false;
+    }
+
+    private function isStrippedBlock(ElementInterface $element, ConverterInterface $converter): bool
+    {
+        $tag = $element->getTagName();
+
+        return RawHtml::isBlockTag($tag)
+            && ! \in_array($tag, ['pre', 'script', 'style'], true)
+            && ($converter instanceof DefaultConverter || $converter instanceof DivConverter)
+            // Any other could output something inline for it, such as a cell of a table
+            && $this->isBundled($converter)
+            && $element->hasChildren()
+            && ! $this->isRemoved($tag)
+            && (bool) $this->getConfig()->getOption('strip_tags', false);
+    }
+
+    /**
+     * The text of a stripped block would otherwise run into what's before it
+     *
+     * @return Element|null What was put before the block, if anything
+     */
+    private function separateFromInlineContent(Element $element): ?Element
+    {
+        $separator = $this->isInsideInlineMarkdown() ? ' ' : "\n\n";
+        $siblings  = 0;
+        $node      = $element;
+        while (true) {
+            $end = PrecedingMarkdown::getEndOfSiblings($node, $siblings);
+            if ($siblings > PrecedingMarkdown::MAX_SIBLINGS || \in_array(\substr($end, -1), ["\n", $separator], true)) {
+                return null;
+            }
+
+            if ($end !== '' && PrecedingMarkdown::hasContent($node)) {
+                return PrecedingMarkdown::endsInNewline($node, []) ? null : $element->insertTextBefore($separator);
+            }
+
+            $node = $node->getParent();
+            if ($node === null) {
+                return null;
+            }
+
+            // Another stripped block around it has already been kept apart, with nothing but whitespace output since then
+            $converter = $this->getConverter($node);
+            if (! $converter instanceof DefaultConverter || ! $this->isBundled($converter) || $this->isStrippedBlock($node, $converter)) {
+                return null;
+            }
+        }
+    }
+
+    /**
+     * After a paragraph, only a bullet or a number of 1 with something after it can start a list. On its own, a `-` would
+     * make a heading out of the paragraph instead.
+     *
+     * @see https://spec.commonmark.org/0.31.2/#example-285
+     */
+    private function needsBlankLineToStartList(ElementInterface $element, string $markdown): bool
+    {
+        if ($element->getTagName() === 'ol') {
+            return \preg_match('~^\s*+1\. {1,2}\S~', $markdown) !== 1;
+        }
+
+        if ($element->getTagName() !== 'ul' || \preg_match('~^\s*+[-*+][ \t]*+(?:\n|\z)~', $markdown) !== 1) {
+            return false;
+        }
+
+        // Directly inside of another list, it either comes after an item, which can't be continued by a marker, or is at
+        // the start of that list, which gets the blank line itself
+        $parent = $element->getParent();
+
+        return $parent === null || ! \in_array($parent->getTagName(), ['ol', 'ul'], true);
     }
 
     private function getMissingBlankLine(ElementInterface $element): string
