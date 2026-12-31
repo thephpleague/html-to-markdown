@@ -12,6 +12,7 @@ use League\HTMLToMarkdown\ElementInterface;
 use League\HTMLToMarkdown\NestingLimit;
 use League\HTMLToMarkdown\NoBreakSpaces;
 use League\HTMLToMarkdown\PrecedingMarkdown;
+use League\HTMLToMarkdown\RawHtml;
 
 class ListItemConverter implements ConverterInterface, ConfigurationAwareInterface
 {
@@ -64,6 +65,15 @@ class ListItemConverter implements ConverterInterface, ConfigurationAwareInterfa
 
             if ($listItemStyleAlternate && $level === 0 && $element->getSiblingPosition() === 1) {
                 $this->listItemStyle = $this->listItemStyle === $listItemStyle ? $listItemStyleAlternate : $listItemStyle;
+            }
+
+            // A line such as `- ---` would be a rule on its own. Inside of emphasis, `***` could be taken for its delimiter.
+            if (
+                $this->listItemStyle === '-'
+                && \preg_match('/^---[ \t]*+(?:\n|\z)/', $value) === 1
+                && ! $element->isDescendantOf(RawHtml::INLINE_CONTENT_TAGS)
+            ) {
+                $value = \substr_replace($value, '***', 0, 3);
             }
 
             return $prefix . $this->getMarker($this->listItemStyle, $value, $isIndented) . $value . "\n";

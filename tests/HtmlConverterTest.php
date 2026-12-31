@@ -1801,6 +1801,29 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<ol><li><ul><li>a</li><li>b</li></ul></li></ol>', "1. - a\n    - b");
     }
 
+    public function testRuleAtTheStartOfABulletListItem(): void
+    {
+        $this->assertHtmlGivesMarkdown('<ul><li><hr></li></ul>', '- ***');
+        $this->assertHtmlGivesMarkdown('<ul><li>a</li><li><hr>b</li><li>c</li></ul>', "- a\n- ***\n    \n    b\n- c");
+        $this->assertHtmlGivesMarkdown('<ul><li><hr><hr></li></ul>', "- ***\n    \n    ---");
+        $this->assertHtmlGivesMarkdown('<ul><li><ul><li><hr></li><li>a</li></ul></li></ul>', "-   - ***\n    - a");
+        $this->assertHtmlGivesMarkdown('<ol><li><ul><li><hr></li></ul></li></ol>', '1. - ***');
+        $this->assertHtmlGivesMarkdown('<ul><li><div><hr></div></li></ul>', '- ***', ['strip_tags' => true]);
+
+        // Only a rule made of the same character as the marker is a problem
+        $this->assertHtmlGivesMarkdown('<ul><li><hr></li></ul>', '* ---', ['list_item_style' => '*']);
+        $this->assertHtmlGivesMarkdown('<ul><li><hr></li></ul>', '+ ---', ['list_item_style' => '+']);
+        $this->assertHtmlGivesMarkdown('<ul><li><hr></li></ul><p>a</p><ul><li><hr></li></ul>', "- ***\n\na\n\n* ---", ['list_item_style' => '-', 'list_item_style_alternate' => '*']);
+        $this->assertHtmlGivesMarkdown('<ol><li><hr></li></ol>', '1. ---');
+        $this->assertHtmlGivesMarkdown('<ul><li>a<hr></li></ul>', "- a\n    \n    ---");
+        $this->assertHtmlGivesMarkdown('<ul><li>---</li></ul>', '- \---');
+
+        // Asterisks could be taken for the delimiters of emphasis around the list
+        $this->assertHtmlGivesMarkdown('<b>a<ul><li><hr></li></ul></b>c', '**a- ---** c');
+        $this->assertHtmlGivesMarkdown('<em><ul><li><hr></li></ul></em>', '*- ---* ');
+        $this->assertHtmlGivesMarkdown('<a href="/x"><i><ul><li><hr></li><li>y</li></ul></i></a>', '[*- ---<br>- y* ](/x)', ['strip_tags' => true]);
+    }
+
     public function testNestedListAfterParagraphHasOneBlankLineBeforeIt(): void
     {
         $this->assertHtmlGivesMarkdown('<ul><li><p>Item A</p><ul><li>Nested A</li></ul></li></ul>', "- Item A\n    \n    - Nested A");

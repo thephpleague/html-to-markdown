@@ -8,6 +8,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 - Fixed text outside of any paragraph or other block becoming a list when it starts with something like `- ` or `1. ` at the start of the document, or after a line break or a block, such as in `<b>Shopping:</b><br>- Eggs` or `<h2>Steps</h2>1. Mix` (#334)
 - Fixed the space after tags such as `<img>`, `<sub>` or `<mark>` getting lost before another tag with versions of libxml before 2.9.5 (#336)
+- Fixed a horizontal rule at the start of a bullet list item ending the list, such as in `<ul><li><hr>Text</li></ul>`, as `- ---` is a rule of its own. It's now output as `- ***` when the list uses `-` for its bullets
 
 ## [5.3.1] - 2026-12-31
 
