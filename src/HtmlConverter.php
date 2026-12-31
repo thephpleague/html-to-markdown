@@ -927,7 +927,7 @@ class HtmlConverter implements HtmlConverterInterface
         }
 
         if ($converter instanceof TableConverter && $outerTableState !== null) {
-            [$alignments, $caption] = $converter->swapState();
+            [$alignments, $caption, , , , $outerTableState[5]] = $converter->swapState([[], null]);
             if ($isAmongRows) {
                 $outerTableState[0] = $alignments;
             }

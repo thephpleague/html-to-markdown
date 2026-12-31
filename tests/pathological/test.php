@@ -72,6 +72,20 @@ $cases = [
             return str_repeat('<td>a</td><th>b</th>', $n);
         },
     ],
+    'Table cells with a rowspan above empty rows' => [
+        'extension' => 'table',
+        'sizes' => [2000, 8000, 32000],
+        'input' => static function (int $n): string {
+            return '<table><tr>' . str_repeat('<td rowspan="65534">a</td>', $n) . '</tr>' . str_repeat('<tr></tr>', $n) . '</table>';
+        },
+    ],
+    'Table cells with a rowspan and colspan' => [
+        'extension' => 'table',
+        'sizes' => [2000, 8000, 32000],
+        'input' => static function (int $n): string {
+            return '<table>' . str_repeat('<tr><td rowspan="0" colspan="1000">a</td><td colspan="9" rowspan="0">b</td></tr>', $n) . '</table>';
+        },
+    ],
     'Comments before the root element' => [
         'sizes' => [5000, 20000, 80000],
         'input' => static function (int $n): string {
