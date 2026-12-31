@@ -431,9 +431,10 @@ class Element implements ElementInterface
             return null;
         }
 
-        $number = (int) $matches[1];
+        // Casting too many digits to an integer would give 0
+        $number = (float) $matches[1];
 
-        return $number >= -2147483648 && $number <= 2147483647 ? $number : null;
+        return $number >= -2147483648 && $number <= 2147483647 ? (int) $number : null;
     }
 
     /**

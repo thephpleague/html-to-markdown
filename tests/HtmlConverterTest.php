@@ -1732,6 +1732,7 @@ class HtmlConverterTest extends TestCase
         yield 'values in a reversed list' => ['<ol reversed start="4"><li value="9">a</li><li>b</li><li value="2">c</li><li>d</li></ol>', "9. a\n8. b\n2. c\n1. d"];
         yield 'values read as browsers do' => ['<ol><li value="5px">a</li><li value="1e3">b</li><li value=" +7.9">c</li><li value="x">d</li><li value="">e</li></ol>', "5. a\n1. b\n7. c\n8. d\n9. e"];
         yield 'value too large for browsers' => ['<ol><li>a</li><li value="99999999999999999999">b</li><li>c</li></ol>', "1. a\n2. b\n3. c"];
+        yield 'value too large for a float' => ['<ol><li>a</li><li value="' . \str_repeat('9', 400) . '">b</li><li>c</li></ol>', "1. a\n2. b\n3. c"];
         yield 'value without a marker' => ['<ol start="3"><li>a</li><li value="1000000000">b</li></ol>', "3. a\n4. b"];
         yield 'negative value' => ['<ol start="3"><li>a</li><li value="-5">b</li></ol>', "3. a\n4. b"];
         yield 'reversed down to 0' => ['<ol start="1" reversed><li>a</li><li>b</li></ol>', "1. a\n0. b"];
