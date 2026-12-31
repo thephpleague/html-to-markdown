@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace League\HTMLToMarkdown\Test;
 
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Process\Process;
 use mikehaertl\shellcommand\Command;
 
 class BinTest extends TestCase
@@ -14,7 +15,7 @@ class BinTest extends TestCase
      */
     public function testNoArgsOrStdin(): void
     {
-        $cmd = new Command($this->getPathToCommonmark());
+        $cmd = new Command($this->getPathToCommonmark() . ' < /dev/null');
         $cmd->execute();
 
         $this->assertEquals(1, $cmd->getExitCode());
@@ -86,6 +87,36 @@ class BinTest extends TestCase
         $this->assertEquals(0, $cmd->getExitCode());
         $expectedContents = \trim(\file_get_contents($this->getPathToData('header.md')));
         $this->assertEquals($expectedContents, \trim($cmd->getOutput()));
+    }
+
+    /**
+     * Tests that input from STDIN is waited for, both before and in between parts of it
+     */
+    public function testSlowStdin(): void
+    {
+        $cmd = new Command(\sprintf('(sleep 1; echo "<p>Hello</p>"; sleep 1; echo "<p>World</p>") | %s', $this->getPathToCommonmark()));
+        $cmd->execute();
+
+        $this->assertEquals(0, $cmd->getExitCode());
+        $this->assertEquals("Hello\n\nWorld", \trim($cmd->getOutput()));
+    }
+
+    /**
+     * Tests that nothing is waited for in a terminal
+     */
+    public function testNoInputInTerminal(): void
+    {
+        if (! Process::isPtySupported()) {
+            $this->markTestSkipped('This needs a pseudo-terminal');
+        }
+
+        $process = new Process([$this->getPathToCommonmark()]);
+        $process->setPty(true);
+        $process->setTimeout(10);
+        $process->run();
+
+        $this->assertEquals(1, $process->getExitCode());
+        $this->assertStringContainsString('Usage:', $process->getOutput());
     }
 
     /**
