@@ -27,8 +27,8 @@ jobs:
             - run: vendor/bin/phpcs -q --report=checkstyle | cs2pr
 
     phpunit:
-        name: PHPUnit on ${{ matrix.php }} ${{ matrix.composer-flags }}
-        runs-on: ubuntu-latest
+        name: PHPUnit on ${{ matrix.php }} ${{ matrix.composer-flags }}${{ matrix.old-libxml && '(old libxml)' || '' }}
+        runs-on: ${{ matrix.old-libxml && 'ubuntu-24.04' || 'ubuntu-latest' }}
         continue-on-error: ${{ !matrix.stable }}
         strategy:
             fail-fast: false
@@ -52,6 +52,17 @@ jobs:
                       stable: false
                       coverage: false
                       composer-flags: ''
+                    # libxml builds a different DOM from the same HTML depending on its version
+                    - php: '7.4'
+                      stable: true
+                      coverage: false
+                      composer-flags: ''
+                      old-libxml: true
+                    - php: '8.4'
+                      stable: true
+                      coverage: false
+                      composer-flags: ''
+                      old-libxml: true
 
         steps:
             - uses: actions/checkout@v7
@@ -62,6 +73,11 @@ jobs:
                   extensions: curl, mbstring
                   coverage: ${{ matrix.coverage && 'pcov' || 'none' }}
                   tools: composer:v2
+
+            - name: Check the libxml version
+              run: php -r 'echo LIBXML_DOTTED_VERSION, PHP_EOL; exit((int) (version_compare(LIBXML_DOTTED_VERSION, "2.10", "<") !== (getenv("OLD_LIBXML") === "true")));'
+              env:
+                  OLD_LIBXML: ${{ matrix.old-libxml || false }}
 
             - run: echo "::add-matcher::${{ runner.tool_cache }}/phpunit.json"
 
