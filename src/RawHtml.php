@@ -212,6 +212,31 @@ final class RawHtml
     }
 
     /**
+     * Whether anything comes after a block on its line without a space of its own, which can also be after other
+     * stripped tags or emphasis around it
+     */
+    public static function isFollowedInline(ElementInterface $element, Configuration $config): bool
+    {
+        $node = $element;
+        while (($next = $node->getNextSibling()) === null) {
+            $node = $node->getParent();
+
+            // Another block takes care of what follows it
+            if ($node === null || self::isBlockTag($node->getTagName())) {
+                return false;
+            }
+
+            // A link would keep the space inside of it, unless only its text is output
+            if ($node->getTagName() === 'a' && ($node->getAttribute('href') !== '' || ! $config->getOption('strip_placeholder_links'))) {
+                return false;
+            }
+        }
+
+        // TextConverter can leave out text which is only spaces
+        return ! $next->isText() || \preg_match('/^\s++\S/u', $next->getValue()) !== 1;
+    }
+
+    /**
      * Whether Markdown parsers would recognize the tag, rather than taking all of it for text
      *
      * @see https://spec.commonmark.org/0.31.2/#tag-name

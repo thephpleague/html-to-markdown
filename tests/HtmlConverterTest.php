@@ -1324,6 +1324,35 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<a href="0" title="Title">Test</a>', '[Test](0 "Title")', ['strip_placeholder_links' => true]);
     }
 
+    public function testTextAfterStrippedLinksWithBlocks(): void
+    {
+        $options = ['strip_placeholder_links' => true];
+        $this->assertHtmlGivesMarkdown('<a><p>Hello</p></a>World', "Hello\n\nWorld", $options);
+        $this->assertHtmlGivesMarkdown('<a><h1>Hello</h1></a>World', "Hello\n=====\n\nWorld", $options);
+        $this->assertHtmlGivesMarkdown('<a><h3>Hello</h3></a>World', "### Hello\n\nWorld", $options);
+        $this->assertHtmlGivesMarkdown('<a><ul><li>Hello</li></ul></a>World', "- Hello\n\nWorld", $options);
+        $this->assertHtmlGivesMarkdown('<a><blockquote>Hello</blockquote></a>World', "> Hello\n\nWorld", $options);
+        $this->assertHtmlGivesMarkdown('<a><section>Hello</section></a>World', '<section>Hello</section>World', $options);
+        $this->assertHtmlGivesMarkdown('<a><p></p></a>World', 'World', $options);
+        $this->assertHtmlGivesMarkdown('<a>Hello</a>World', 'HelloWorld', $options);
+
+        $this->assertHtmlGivesMarkdown('<a><p>Hello</p></a><br>World', "Hello  \nWorld", $options);
+
+        // A blank line would end these
+        $this->assertHtmlGivesMarkdown('<h1><a><p>Hello</p></a>World</h1>', "Hello World\n===========", $options);
+        $this->assertHtmlGivesMarkdown('<h1><a><p>Hello</p></a></h1>', "Hello\n=====", $options);
+        $this->assertHtmlGivesMarkdown('<b><a><p>Hello</p></a> World</b>', '**Hello World**', $options);
+        $this->assertHtmlGivesMarkdown('<b><a><p>Hello</p></a></b>World', '**Hello** World', $options);
+
+        $options['strip_tags'] = true;
+        $this->assertHtmlGivesMarkdown('<a><section>Hello</section></a>World', 'Hello World', $options);
+        $this->assertHtmlGivesMarkdown('<a><section>Hello</section></a> World', 'Hello World', $options);
+        $this->assertHtmlGivesMarkdown('<a><div>Hello</div></a>World', "Hello\n\nWorld", $options);
+        $this->assertHtmlGivesMarkdown('<a><p>Hello</p></a>- World', "Hello\n\n\\- World", $options);
+        $this->assertHtmlGivesMarkdown('<a><section>Hello</section></a><a><section>World</section></a>', 'Hello World', $options);
+        $this->assertHtmlGivesMarkdown('<a><section>Hello</section></a>World', '<a>Hello</a>World', ['strip_tags' => true]);
+    }
+
     /**
      * @dataProvider provideAutolinksWhereMarkdownMightNotBeParsed
      *
@@ -4555,6 +4584,41 @@ EOT;
         $this->assertHtmlGivesMarkdown("<a href=\"u\"><section>Hello</section>\n&nbsp;\n<div>World</div></a>", '[Hello World](u)', $options);
         $this->assertHtmlGivesMarkdown('<a href="u"><b><section>Hello</section></b> &nbsp;<div>World</div></a>', '[**Hello** World](u)', $options);
         $this->assertHtmlGivesMarkdown('<b><section>Hello</section> &#x3000;<div>World</div></b>', '**Hello World**', $options);
+    }
+
+    public function testStrippedDivsAtTheEndOfHeadings(): void
+    {
+        $options = ['strip_tags' => true];
+        $this->assertHtmlGivesMarkdown('<h1><div>Title</div></h1><p>x</p>', "Title\n=====\n\nx", $options);
+        $this->assertHtmlGivesMarkdown('<h2>My <div>Title</div></h2>', "My Title\n--------", $options);
+        $this->assertHtmlGivesMarkdown("<h1>\n<div>Title</div>\n</h1>", "Title\n=====", $options);
+        $this->assertHtmlGivesMarkdown('<h1><div><section><div>Title</div></section></div></h1>', "Title\n=====", $options);
+        $this->assertHtmlGivesMarkdown('<h1><div>Title<br></div></h1>', "Title  \n=======", $options);
+        $this->assertHtmlGivesMarkdown('<h1>Title<div></div></h1>', "Title\n=====", $options);
+        $this->assertHtmlGivesMarkdown('<h1><div>Title</div></h1><p>x</p>', "# Title\n\nx", $options + ['header_style' => 'atx']);
+
+        // Anything after the div still has to be kept apart from it
+        $this->assertHtmlGivesMarkdown('<h1><div>My</div>Title</h1>', "My\n\nTitle\n=========", $options);
+        $this->assertHtmlGivesMarkdown('<h1><div>Title</div><ul><li>a</li></ul></h1>', "Title\n\n- a\n\n\n============", $options);
+        $this->assertHtmlGivesMarkdown('<h1><a name="top"><div>My</div></a>Title</h1>', "<a name=\"top\">My\n\n</a>Title\n===========================", $options);
+
+        // Code and comments kept as HTML still end their line, whatever another converter adds after them
+        $converter = new class implements ConverterInterface {
+            public function convert(ElementInterface $element): string
+            {
+                return '==' . $element->getValue() . '==';
+            }
+
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['mark'];
+            }
+        };
+        $this->assertHtmlGivesMarkdown('<h3><mark><div><pre>a</pre></div></mark></h3>', "### ==<pre>a</pre>\n\n==", $options, [$converter]);
+        $this->assertHtmlGivesMarkdown('<h3><mark><div>a<!--b--></div></mark></h3>', "### ==a<!--b-->\n\n==", $options + ['preserve_comments' => true], [$converter]);
     }
 
     public function testSpacesFromStrippedBlocksDoNotMakeLinkDefinitions(): void
