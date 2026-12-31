@@ -62,6 +62,10 @@ final class EmphasisNeighbors
         $first = self::getFirst(\ltrim($content, $delimiter));
         $last  = self::getLast(\rtrim($content, $delimiter));
 
+        if ($delimiter !== '' && ! $this->isClearOfNested($element, $leading, $content, $trailing, $delimiter)) {
+            return false;
+        }
+
         $this->steps = 0;
         if ($leading === '' && ($delimiter === '_' || self::isPunctuation($first)) && ! self::isBoundary($this->getCharacterBefore($element, $delimiter))) {
             return false;
@@ -70,6 +74,80 @@ final class EmphasisNeighbors
         $this->steps = 0;
 
         return $trailing !== '' || ($delimiter !== '_' && ! self::isPunctuation($last)) || self::isBoundary($this->getCharacterAfter($element, $delimiter));
+    }
+
+    /**
+     * Whether the delimiters would still be matched with each other when there's other emphasis with the same character
+     * inside of them.
+     *
+     * Delimiters inside of a word can close emphasis as well as open it. Those in `*foo**bar***` only don't close the
+     * outer one because the lengths of both add up to a multiple of 3, which isn't so once it's in a longer run with others.
+     */
+    private function isClearOfNested(ElementInterface $element, string $leading, string $content, string $trailing, string $delimiter): bool
+    {
+        $count = (int) \preg_match_all('~\\\\.(*SKIP)(*FAIL)|' . \preg_quote($delimiter, '~') . '++~s', $content, $matches, \PREG_OFFSET_CAPTURE);
+        if ($count === 0) {
+            return true;
+        }
+
+        [$lastRun, $lastOffset] = $matches[0][$count - 1];
+        $startsNested           = $matches[0][0][1] === 0;
+        $endsNested             = $lastOffset + \strlen($lastRun) === \strlen($content);
+        if ($startsNested && $endsNested && $count === 2) {
+            return true;
+        }
+
+        $touchesBefore = $leading === '' && $this->isAfterDelimiter($element, $delimiter);
+        if (($startsNested && $touchesBefore) || ($endsNested && $trailing === '' && $this->isBeforeDelimiter($element, $delimiter))) {
+            return false;
+        }
+
+        if (! $startsNested && ! $touchesBefore) {
+            return true;
+        }
+
+        // Every other one opens emphasis, as nested emphasis has none of its own inside
+        for ($i = $startsNested ? 2 : 0; $i < $count; $i += 2) {
+            [$run, $offset] = $matches[0][$i];
+
+            $before = self::getLast((string) \substr($content, \max(0, $offset - 4), \min(4, $offset)));
+            $after  = self::getFirst((string) \substr($content, $offset + \strlen($run), 4));
+            if (\preg_match('~^\S\S$~u', $before . $after) === 1 && self::isPunctuation($before) === self::isPunctuation($after)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function isAfterDelimiter(ElementInterface $element, string $delimiter): bool
+    {
+        $this->steps = 0;
+        foreach ($element instanceof Element ? $element->getPrecedingSiblingValues() : [] as $value) {
+            if ($value !== '') {
+                return \substr($value, -1) === $delimiter && \substr($value, -2, 1) !== '\\';
+            }
+
+            if (++$this->steps > self::MAX_STEPS) {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    private function isBeforeDelimiter(ElementInterface $element, string $delimiter): bool
+    {
+        $this->steps = 0;
+        for ($sibling = $element->getNextSibling(); $sibling !== null; $sibling = $sibling->getNextSibling()) {
+            // Not skipping any delimiters gives those of emphasis, while the ones in text will be escaped
+            $character = $this->getFirstCharacter($sibling, '');
+            if ($character !== null) {
+                return $character === $delimiter && ! $sibling->isText();
+            }
+        }
+
+        return false;
     }
 
     /**

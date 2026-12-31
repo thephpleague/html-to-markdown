@@ -645,6 +645,45 @@ class HtmlConverterTest extends TestCase
     }
 
     /**
+     * @dataProvider provideNestedEmphasisNextToText
+     *
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('provideNestedEmphasisNextToText')]
+    public function testNestedEmphasisNextToText(string $html, string $expected, array $options = []): void
+    {
+        $this->assertHtmlGivesMarkdown($html, $expected, $options);
+    }
+
+    /**
+     * @return iterable<string, array<mixed>>
+     */
+    public static function provideNestedEmphasisNextToText(): iterable
+    {
+        yield 'bold twice in italics' => ['<p><em><strong>One</strong>two<strong>three</strong></em></p>', '<em>**One**two**three**</em>'];
+        yield 'italics twice in bold' => ['<p><b><i>One</i>two<i>three</i></b></p>', '<b>*One*two*three*</b>'];
+        yield 'only the second one inside of a word' => ['<p><b><i>One</i> two<i>three</i> four</b></p>', '<b>*One* two*three* four</b>'];
+        yield 'punctuation on both sides' => ['<p><b><i>One</i>, "<i>(two)</i>" three</b></p>', '<b>*One*, "*(two)*" three</b>'];
+        yield 'after other emphasis' => ['<p><strong>Note</strong><em>see<strong>this</strong></em></p>', '**Note**<em>see**this**</em>'];
+        yield 'at the start, after other emphasis' => ['<p><em>One</em><strong><em>two</em> three</strong></p>', '*One*<strong>*two* three</strong>'];
+        yield 'at the end, before other emphasis' => ['<p><i>One <b>two</b></i><b>three</b></p>', '<i>One **two**</i>**three**'];
+        yield 'before other emphasis with elements without output between them' => ['<p><i>One <b>two</b></i><!-- c --><b></b><b>three</b></p>', '<i>One **two**</i>**three**'];
+        yield 'whitespace outside of the tags' => ['<p>a <b><i>One</i>two<i>three</i> </b>b</p>', 'a <b>*One*two*three*</b> b'];
+        yield 'underscores with punctuation' => ['<p><b><i>One</i> (<i>(two)</i>) three</b></p>', '<b>_One_ (_(two)_) three</b>', ['bold_style' => '__', 'italic_style' => '_']];
+
+        yield 'spaces around the nested ones' => ['<p><em><strong>One</strong> two <strong>three</strong></em></p>', '***One** two **three***'];
+        yield 'one inside of a word' => ['<p><em>One<strong>two</strong>three</em></p>', '*One**two**three*'];
+        yield 'two inside of words' => ['<p><em>a<strong>b</strong>c<strong>d</strong>e</em></p>', '*a**b**c**d**e*'];
+        yield 'one at the start' => ['<p><b><i>One</i>two</b></p>', '***One*two**'];
+        yield 'nothing else inside' => ['<p><i>a</i><b><i>b</i></b><i>c</i></p>', '*a****b****c*'];
+        yield 'a space after other emphasis' => ['<p><em>One</em> <strong><em>two</em> three</strong></p>', '*One* ***two* three**'];
+        yield 'escaped asterisks around it' => ['<p>*<b><i>One</i> two <i>three</i></b>*</p>', '\****One* two *three***\*'];
+        yield 'escaped asterisks inside' => ['<p><b><i>One</i> 2*3*4 a<i>b</i></b></p>', '<b>*One* 2\*3\*4 a*b*</b>'];
+        yield 'another character' => ['<p><b><i>One</i>two<i>three</i></b></p>', '__*One*two*three*__', ['bold_style' => '__']];
+        yield 'strip_tags' => ['<p><b><i>One</i>two<i>three</i></b></p>', '***One*two*three***', ['strip_tags' => true]];
+    }
+
+    /**
      * @dataProvider provideEmphasisNextToText
      *
      * @param array<string, mixed> $options

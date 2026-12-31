@@ -20,6 +20,12 @@ $cases = [
             return '<p><a href="' . $url . '">' . $url . '</a></p>';
         },
     ],
+    'Nested emphasis inside of words' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<p><b>' . str_repeat('a<i>b</i>', $n) . '</b>' . str_repeat('<i>a<b>b</b></i><!----><b></b>', $n) . '</p>';
+        },
+    ],
     'Exclamation marks before links inside of raw HTML' => [
         'sizes' => [5000, 20000, 80000],
         'input' => static function (int $n): string {
