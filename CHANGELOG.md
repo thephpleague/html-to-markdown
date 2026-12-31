@@ -4,6 +4,8 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+## [5.3.1] - 2026-12-31
+
 ### Fixed
 
 - Fixed the `reversed` attribute of ordered lists and the `value` attribute of their items being ignored, so the numbers in the Markdown match the ones a browser shows, unless any of them is below 0 or above 999999999. Many Markdown parsers only use the first number of a list, and count up from there (#329)
@@ -621,7 +623,8 @@ not ideally set, so this releases fixes that. Moving forwards this should reduce
 ### Added
  - Initial release
 
-[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.3.0...master
+[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.3.1...master
+[5.3.1]: https://github.com/thephpleague/html-to-markdown/compare/5.3.0...5.3.1
 [5.3.0]: https://github.com/thephpleague/html-to-markdown/compare/5.2.11...5.3.0
 [5.2.11]: https://github.com/thephpleague/html-to-markdown/compare/5.2.10...5.2.11
 [5.2.10]: https://github.com/thephpleague/html-to-markdown/compare/5.2.9...5.2.10
