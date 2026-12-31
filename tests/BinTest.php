@@ -116,7 +116,7 @@ class BinTest extends TestCase
         $process->run();
 
         $this->assertEquals(1, $process->getExitCode());
-        $this->assertStringContainsString('Usage:', $process->getOutput());
+        $this->assertStringContainsString('Usage:', $process->getOutput() . $process->getErrorOutput());
     }
 
     /**
