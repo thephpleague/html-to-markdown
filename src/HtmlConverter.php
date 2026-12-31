@@ -1026,10 +1026,7 @@ class HtmlConverter implements HtmlConverterInterface
             $this->isAfterRawHtml = $wasAfterRawHtml;
         }
 
-        // After a paragraph, only a bullet or a number of 1 with something after it can start a list. On its own, a `-` would
-        // make a heading out of the paragraph instead.
-        $needsBlankLine = ($tag === 'ol' && \preg_match('~^\s*+1\. {1,2}\S~', $markdown) !== 1) || ($tag === 'ul' && \preg_match('~^\s*+[-*+] *+(?:\n|\z)~', $markdown) === 1);
-        if ($leadingBlankLine === '' && $needsBlankLine && ! $isInsideInlineMarkdown && ! $converter instanceof DefaultConverter) {
+        if ($leadingBlankLine === '' && ! $isInsideInlineMarkdown && ! $converter instanceof DefaultConverter && $this->needsBlankLineToStartList($element, $markdown)) {
             $leadingBlankLine = $this->getMissingBlankLine($element);
             if ($leadingBlankLine !== '' && \strpos($markdown, "\n") === 0) {
                 // The first item of a nested list already ends the line before it
@@ -1554,6 +1551,29 @@ class HtmlConverter implements HtmlConverterInterface
         }
 
         return false;
+    }
+
+    /**
+     * After a paragraph, only a bullet or a number of 1 with something after it can start a list. On its own, a `-` would
+     * make a heading out of the paragraph instead.
+     *
+     * @see https://spec.commonmark.org/0.31.2/#example-285
+     */
+    private function needsBlankLineToStartList(ElementInterface $element, string $markdown): bool
+    {
+        if ($element->getTagName() === 'ol') {
+            return \preg_match('~^\s*+1\. {1,2}\S~', $markdown) !== 1;
+        }
+
+        if ($element->getTagName() !== 'ul' || \preg_match('~^\s*+[-*+][ \t]*+(?:\n|\z)~', $markdown) !== 1) {
+            return false;
+        }
+
+        // Directly inside of another list, it either comes after an item, which can't be continued by a marker, or is at
+        // the start of that list, which gets the blank line itself
+        $parent = $element->getParent();
+
+        return $parent === null || ! \in_array($parent->getTagName(), ['ol', 'ul'], true);
     }
 
     private function getMissingBlankLine(ElementInterface $element): string
