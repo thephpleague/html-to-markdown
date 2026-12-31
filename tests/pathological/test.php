@@ -61,7 +61,7 @@ $cases = [
     'Line breaks at the edges of links' => [
         'sizes' => [1000, 4000, 16000],
         'input' => static function (int $n): string {
-            return '<b>' . str_repeat('<a href="u"><br>a<br></a> <a href="u"><br></a>', $n) . '<a href="u">' . str_repeat('<br> ', $n) . 'a' . str_repeat(' <br>', $n) . '</a></b>';
+            return '<b>' . str_repeat('<a href="u"><br>a<br></a> <a href="u"><br></a><i><br></i>', $n) . '<a href="u">' . str_repeat('<br> ', $n) . 'a' . str_repeat(' <br>', $n) . '</a></b>';
         },
     ],
     'Empty tags around links with line breaks' => [

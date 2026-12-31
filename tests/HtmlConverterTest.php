@@ -4641,17 +4641,56 @@ EOT;
         yield 'after an empty tag in a kept tag' => ['<p><span><i><b> </b></i><code></code><a href="u"><br>a</a></span></p>', '<span> [a](u)</span>'];
         yield 'before an empty tag and another' => ['<p><a href="u">a<br></a><b> </b><br>b</p>', "[a](u)   \nb"];
         yield 'before an empty tag and a nested list' => ['<ul><li><a href="u">a<br></a><b> </b><ul><li>b</li></ul></li></ul>', "- [a](u)\n    - b"];
+        yield 'after another in a tag' => ['<p>a<b><br></b><a href="u"><br>b</a></p>', "a  \n[b](u)"];
+        yield 'before another in a tag' => ['<p><a href="u">a<br></a><b><br></b>b</p>', "[a](u)  \nb"];
+        yield 'before another in nested tags' => ['<p><a href="u">a<br></a><span><b><br></b></span>b</p>', "[a](u)<span>  \n</span>b"];
         yield 'before a removed tag and another' => ['<p><a href="u">a<br></a><i>x</i><br>b</p>', "[a](u)  \nb", ['remove_nodes' => 'i']];
         yield 'in a removed tag' => ['<p>a<i>b<a href="u">c<br></a></i>d</p>', 'ad', ['remove_nodes' => 'i']];
         yield 'removed line break' => ['<p>a<a href="u"> <br>b</a></p>', 'a[ b](u)', ['remove_nodes' => 'br']];
         yield 'removed link' => ['<p>a<a href="u"><br>b<br></a>c</p>', 'ac', ['remove_nodes' => 'a']];
         yield 'preformatted code' => ['<pre>a<a href="u"><br><br>b</a></pre>', "```\na\n\nb\n```"];
 
+        // These are between other things in the link
+        yield 'icon above the text' => ['<p><a href="u"><span class="i"></span><br>a</a></p>', "[<span class=\"i\"></span>  \na](u)"];
+        yield 'icon below the text' => ['<p><a href="u">a<br><span class="i"></span></a> b</p>', "[a  \n<span class=\"i\"></span>](u) b"];
+
         // These aren't line breaks
         yield 'blocks' => ['<a href="u"><p>a</p></a><a href="v"><p>b</p></a>', '[a](u)[b](v)'];
         yield 'blocks with hard breaks' => ['<a href="u"><p>a</p></a><a href="v"><p>b</p></a>', '[a](u)[b](v)', ['hard_break' => true]];
         yield 'empty heading with hard breaks' => ['<p>a<a href="u"><h3></h3></a>b</p>', 'a[](u)b', ['hard_break' => true]];
         yield 'line feeds' => ["<p>a<a href=\"u\">\nb\n</a>c</p>", 'a[ b ](u)c'];
+    }
+
+    public function testLineBreaksOfOtherConvertersStayInLinks(): void
+    {
+        $custom   = new class implements ConverterInterface {
+            public function convert(ElementInterface $element): string
+            {
+                return ' / ';
+            }
+
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['br'];
+            }
+        };
+        $extended = new class extends HardBreakConverter {
+            public function convert(ElementInterface $element): string
+            {
+                return ' / ';
+            }
+        };
+
+        foreach ([$custom, $extended] as $lineBreakConverter) {
+            $converter = new HtmlConverter();
+            $converter->getEnvironment()->addConverter($lineBreakConverter);
+
+            $this->assertSame('[a / ](u)', $converter->convert('<p><a href="u">a<br></a></p>'));
+            $this->assertSame('c[ / a /  / ](u)b', $converter->convert('<p>c<a href="u"><br>a<br><br></a>b</p>'));
+        }
     }
 
     public function testPreserveWhitespace(): void

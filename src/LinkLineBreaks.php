@@ -102,7 +102,10 @@ final class LinkLineBreaks
             } while ($sibling !== null && self::isInvisible($sibling, $tagsToRemove));
 
             if ($sibling !== null) {
-                return [$node, $sibling->nodeName === 'br' || RawHtml::isBlockTag($sibling->nodeName) ? null : $sibling];
+                // Tags with nothing but line breaks in them count as one as well
+                $isLineBreak = self::isInvisible($sibling, \array_merge($tagsToRemove, ['br']));
+
+                return [$node, $isLineBreak || RawHtml::isBlockTag($sibling->nodeName) ? null : $sibling];
             }
         }
 

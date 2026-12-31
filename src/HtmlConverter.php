@@ -259,7 +259,8 @@ class HtmlConverter implements HtmlConverterInterface
             throw new \InvalidArgumentException('Invalid HTML was provided');
         }
 
-        if ($this->environment->getConverterByTag('a') instanceof LinkConverter) {
+        // Any other converter for a <br> could have output of its own, which belongs where the <br> is
+        if ($this->environment->getConverterByTag('a') instanceof LinkConverter && \get_class($this->environment->getConverterByTag('br')) === HardBreakConverter::class) {
             LinkLineBreaks::moveOutOfLinks($document, \explode(' ', Coerce::toString($this->getConfig()->getOption('remove_nodes') ?? '')));
         }
 
