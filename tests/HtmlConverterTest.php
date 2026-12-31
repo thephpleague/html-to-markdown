@@ -1818,7 +1818,6 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<table><tr><th>A</th><th>B</th></tr><tr><td colspan="2">a</td></tr><tr><td>b</td><td>c</td></tr></table>', "| A | B |\n|---|---|\n| a |  |\n| b | c |", $opt, $conv);
         $this->assertHtmlGivesMarkdown('<table><tr><th colspan="2" align="right">A</th></tr><tr><td>a</td><td>b</td></tr></table>', "| A |  |\n|--:|--:|\n| a | b |", $opt, $conv);
         $this->assertHtmlGivesMarkdown('<table><thead><tr><th rowspan="2">A</th><th>B</th></tr><tr><th>C</th></tr></thead><tbody><tr><td>a</td><td>b</td></tr></tbody></table>', "| A | B |\n|---|---|\n|  | C |\n| a | b |", $opt, $conv);
-        $this->assertHtmlGivesMarkdown('<table><tr><td rowspan="0" colspan="0">a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>', "| a | b |\n|---|---|\n| c | d |", $opt, $conv);
         $this->assertHtmlGivesMarkdown('<table><tr><th align="RIGHT">A</th></tr></table>', "| A |\n|--:|", $opt, $conv);
         $this->assertHtmlGivesMarkdown('<table><tr><th style="text-align:left">A</th></tr></table>', "| A |\n|:--|", $opt, $conv);
         $this->assertHtmlGivesMarkdown('<table><tr><th style="text-align: right;">A</th></tr></table>', "| A |\n|--:|", $opt, $conv);
@@ -1854,6 +1853,93 @@ class HtmlConverterTest extends TestCase
 </table>
 EOT;
         $this->assertHtmlGivesMarkdown($html, "|  | Batman | Robin | The Flash | Kid Flash |\n|---|---|---|---|---|\n| Skill | Smarts | Dex, acrobat | Super speed | Super speed |", $opt, $conv);
+    }
+
+    /**
+     * @dataProvider provideTablesWithSpans
+     */
+    #[DataProvider('provideTablesWithSpans')]
+    public function testCellsStayInTheirColumnsAroundSpans(string $rows, string $expected): void
+    {
+        $this->assertHtmlGivesMarkdown('<table><tr><th>A</th><th>B</th><th>C</th></tr>' . $rows . '</table>', "| A | B | C |\n|---|---|---|\n" . $expected, [], [new TableConverter()]);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideTablesWithSpans(): iterable
+    {
+        $row = '<tr><td>x</td><td>y</td><td>z</td></tr>';
+
+        yield 'rowspan and colspan' => ['<tr><td rowspan="2" colspan="2">a</td><td>b</td></tr><tr><td>c</td></tr>' . $row, "| a |  | b |\n|  |  | c |\n| x | y | z |"];
+        yield 'every column taken up' => ['<tr><td rowspan="2" colspan="3">a</td></tr><tr></tr>' . $row, "| a |  |  |\n|  |  |  |\n| x | y | z |"];
+        yield 'overlapping spans' => ['<tr><td>a</td><td rowspan="3">b</td><td>c</td></tr><tr><td colspan="2" rowspan="1">d</td><td>e</td></tr><tr><td>f</td><td>g</td></tr>' . $row, "| a | b | c |\n| d |  | e |\n| f |  | g |\n| x | y | z |"];
+        yield 'overlapping a longer rowspan' => ['<tr><td>a</td><td rowspan="4">b</td><td>c</td></tr><tr><td colspan="2" rowspan="2">d</td><td>e</td></tr><tr><td>f</td></tr><tr><td>g</td><td>h</td></tr>' . $row, "| a | b | c |\n| d |  | e |\n|  |  | f |\n| g |  | h |\n| x | y | z |"];
+        yield 'colspan after a shorter row' => ['<tr><td>a</td></tr><tr><td colspan="9">b</td></tr>', "| a |\n| b |  |  |"];
+        yield 'colspan wider than the table' => ['<tr><td colspan="100%">a</td></tr><tr><td>b</td><td colspan="1000">c</td></tr>', "| a |  |  |\n| b | c |  |"];
+        yield 'rowspan past the end of the table' => ['<tr><td rowspan="99999999999999999999">a</td><td>b</td><td>c</td></tr><tr><td>d</td><td>e</td></tr>', "| a | b | c |\n|  | d | e |"];
+        yield 'rowspan past the end of its row group' => ['<tbody><tr><td rowspan="9">a</td><td>b</td><td>c</td></tr></tbody><tbody>' . $row . '</tbody>', "| a | b | c |\n| x | y | z |"];
+        yield 'rowspan before a row group' => ['<tr><td rowspan="9">a</td><td>b</td><td>c</td></tr><tfoot>' . $row . '</tfoot>', "| a | b | c |\n| x | y | z |"];
+        yield 'rowspan after a row group' => ['<tbody><tr><td rowspan="9">a</td><td>b</td><td>c</td></tr></tbody>' . $row, "| a | b | c |\n| x | y | z |"];
+        yield 'rowspan of 0' => ['<tbody><tr><td rowspan="0">a</td><td>b</td><td>c</td></tr><tr><td>d</td><td>e</td></tr><tr><td>f</td><td>g</td></tr></tbody><tfoot>' . $row . '</tfoot>', "| a | b | c |\n|  | d | e |\n|  | f | g |\n| x | y | z |"];
+        yield 'colspan of 0' => ['<tr><td colspan="0">a</td><td>b</td><td>c</td></tr>', '| a | b | c |'];
+        yield 'invalid spans' => ['<tr><td rowspan="-2">a</td><td rowspan="1e3">b</td><td rowspan="x">c</td></tr><tr><td colspan="-2">d</td><td colspan="x">e</td><td colspan="">f</td></tr>' . $row, "| a | b | c |\n| d | e | f |\n| x | y | z |"];
+        yield 'spans in a nested table' => ['<tr><td rowspan="2">a</td><td><table><tr><td rowspan="9">b</td><td>c</td></tr><tr><td>d</td></tr></table></td><td>e</td></tr><tr><td>f</td><td>g</td></tr>', "| a | \\| b \\| c \\| \\|  \\| d \\| | e |\n|  | f | g |"];
+    }
+
+    public function testSpansInTheFirstRow(): void
+    {
+        $conv = [new TableConverter()];
+        $this->assertHtmlGivesMarkdown('<table><caption>Cap</caption><thead><tr><th rowspan="2">A</th><th colspan="2" style="text-align: center">B</th></tr><tr><th>C</th><th>D</th></tr></thead><tr><td>a</td><td>b</td><td>c</td></tr></table>', "Cap\n\n| A | B |  |\n|---|:-:|:-:|\n|  | C | D |\n| a | b | c |", [], $conv);
+
+        // The row after the table inside of this one starts a table of its own, with a delimiter for each column
+        $this->assertHtmlGivesMarkdown('<table><tr><td rowspan="2">a</td><td>b</td></tr><table><tr><td>x</td></tr></table><tr><td align="right">c</td></tr></table>', "| a | b |\n|---|---|\n| x |\n\n|  | c |\n|---|--:|", [], $conv);
+    }
+
+    public function testSpansDoNotReachOtherTablesOrDocuments(): void
+    {
+        $converter = new HtmlConverter();
+        $converter->getEnvironment()->addConverter(new TableConverter());
+
+        $spans = '<table><tr><td rowspan="9">a</td><td>b</td></tr></table>';
+        $table = '<table><tr><td>c</td></tr><tr><td>d</td></tr></table>';
+        $this->assertSame("| a | b |\n|---|---|\n\n| c |\n|---|\n| d |", $converter->convert($spans . $table));
+
+        $converter->convert('<div><tr><td rowspan="9">a</td></tr></div>');
+        $this->assertSame("| c |\n|---|\n| d |", $converter->convert($table));
+    }
+
+    public function testSpansCannotMakeAHugeTable(): void
+    {
+        $converter = new HtmlConverter();
+        $converter->getEnvironment()->addConverter(new TableConverter());
+
+        // As wide as the table, but not how wide that is
+        $this->assertSame("| a |\n|---|\n| b | c |", $converter->convert('<table><tr><td colspan="100%">a</td></tr><tr><td>b</td><td>c</td></tr></table>'));
+
+        $this->assertSame('| a ' . \str_repeat('|  ', 98) . "|\n" . \str_repeat('|---', 99) . '|', $converter->convert('<table><tr><td colspan="99">a</td></tr></table>'));
+
+        // Once there are too many, none of the rows after that have any
+        $lines = \explode("\n", $converter->convert('<table><tr>' . \str_repeat('<td>a</td>', 100) . '</tr>' . \str_repeat('<tr><td colspan="90">b</td><td colspan="2">c</td></tr>', 2000) . '</table>'));
+        $this->assertSame('| b ' . \str_repeat('|  ', 89) . '| c |  |', $lines[1001]);
+        $this->assertSame(['| b | c |'], \array_values(\array_unique(\array_slice($lines, 1700))));
+
+        // The limit is for the whole document, including tables inside of others
+        $table = '<table><tr>' . \str_repeat('<td rowspan="0">a</td>', 250) . '</tr>' . \str_repeat('<tr></tr>', 250) . '</table>';
+        foreach ([\str_repeat($table, 5), '<table><tr><td>' . \str_repeat($table, 5) . '</td></tr></table>'] as $html) {
+            $this->assertLessThan(120000, \substr_count($converter->convert($html), '|  '));
+        }
+    }
+
+    public function testSpansInAWideTable(): void
+    {
+        $converter = new HtmlConverter();
+        $converter->getEnvironment()->addConverter(new TableConverter());
+
+        $rows  = \str_repeat('<tr><th>a</th><td colspan="32">b</td><td colspan="32">c</td><td colspan="32">d</td></tr>', 50);
+        $lines = \explode("\n", $converter->convert('<table><tr><th>Day</th>' . \str_repeat('<th colspan="4">h</th>', 24) . '</tr>' . $rows . '</table>'));
+        $this->assertCount(52, $lines);
+        $this->assertSame('| a | b ' . \str_repeat('|  ', 31) . '| c ' . \str_repeat('|  ', 31) . '| d ' . \str_repeat('|  ', 31) . '|', $lines[51]);
     }
 
     /**

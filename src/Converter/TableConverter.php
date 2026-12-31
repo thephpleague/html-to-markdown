@@ -13,6 +13,10 @@ use League\HTMLToMarkdown\PreConverterInterface;
 
 class TableConverter implements ConverterInterface, PreConverterInterface, ConfigurationAwareInterface
 {
+    private const MIN_FILLERS      = 100000;
+    private const FILLERS_PER_CELL = 10;
+    private const FULL_WIDTH       = 100;
+
     /** @var Configuration */
     protected $config;
 
@@ -34,23 +38,39 @@ class TableConverter implements ConverterInterface, PreConverterInterface, Confi
     /** @var string|null */
     private $caption = null;
 
-    /** @var int */
-    private $rowIndex = 0;
-
-    /** @var int */
-    private $columnIndex = 0;
-
     /**
-     * The index of the row after the last one that each column is taken up in by a cell with a rowspan
+     * How many more rows each column is taken up in by a cell with a rowspan, including the current one
      *
      * @var array<int, int>
      */
     private $rowSpans = [];
 
+    /** @var int */
+    private $columnIndex = 0;
+
+    /**
+     * The most columns in any row so far
+     *
+     * @var int
+     */
+    private $columnCount = 0;
+
+    /**
+     * How many more empty cells can be added to the document for spans, which could otherwise make a small one huge.
+     * Without any left, the cells after a span move over.
+     *
+     * @var int
+     */
+    private $fillersLeft = self::MIN_FILLERS;
+
     public function preConvert(ElementInterface $element): void
     {
         $tag = $element->getTagName();
-        if ($tag === 'table') {
+        if ($tag === 'thead' || $tag === 'tbody' || $tag === 'tfoot') {
+            // No cell reaches into another row group
+            $this->rowSpans = [];
+        } elseif ($tag === 'table' && ! $element->isDescendantOf('table')) {
+            // Rows outside of a table could have left some behind. One inside of another starts with its own state.
             $this->resetSpans();
         }
 
@@ -74,6 +94,7 @@ class TableConverter implements ConverterInterface, PreConverterInterface, Confi
         switch ($element->getTagName()) {
             case 'table':
                 $this->columnAlignments = [];
+                $this->resetSpans();
                 if ($this->caption !== null && $this->caption !== '') {
                     $side = $this->config->getOption('table_caption_side');
                     // Kept apart from the rows, since it can contain a block of HTML which would take them in
@@ -93,16 +114,20 @@ class TableConverter implements ConverterInterface, PreConverterInterface, Confi
 
                 return '';
             case 'tr':
-                // Any columns before the last one taken up from above which the row doesn't reach are filled in as well
-                $lastSpannedColumn = $this->rowSpans === [] ? -1 : \max(\array_keys($this->rowSpans));
-                $value            .= \str_repeat('|  ', \max($lastSpannedColumn + 1 - $this->columnIndex, 0));
+                if ($this->rowSpans !== []) {
+                    $value .= $this->fillColumns(\max(\array_keys($this->rowSpans)) + 1 - $this->columnIndex);
+                }
 
-                $this->rowIndex++;
+                foreach ($this->rowSpans as $column => $rows) {
+                    if ($rows > 1) {
+                        $this->rowSpans[$column] = $rows - 1;
+                    } else {
+                        unset($this->rowSpans[$column]);
+                    }
+                }
+
+                $this->columnCount = \max($this->columnCount, $this->columnIndex);
                 $this->columnIndex = 0;
-                $rowIndex          = $this->rowIndex;
-                $this->rowSpans    = \array_filter($this->rowSpans, static function (int $endRow) use ($rowIndex): bool {
-                    return $endRow > $rowIndex;
-                });
 
                 $value .= "|\n";
                 if ($this->columnAlignments !== null) {
@@ -114,26 +139,7 @@ class TableConverter implements ConverterInterface, PreConverterInterface, Confi
                 return $value;
             case 'th':
             case 'td':
-                // Columns taken up by cells with a rowspan in rows above get an empty cell, and so do the extra ones
-                // of a colspan, so that the cells after them stay in their columns
-                $skipped = $this->skipSpannedColumns();
-                $colspan = \min(\max((int) $element->getAttribute('colspan'), 1), 1000);
-                $rowspan = \min(\max((int) $element->getAttribute('rowspan'), 1), 65534);
-                for ($i = 0; $i < $colspan; $i++) {
-                    if ($rowspan > 1) {
-                        $this->rowSpans[$this->columnIndex] = $this->rowIndex + $rowspan;
-                    }
-
-                    $this->columnIndex++;
-                }
-
-                if ($this->columnAlignments !== null) {
-                    $align = self::$alignments[$this->getAlignment($element)] ?? '---';
-
-                    for ($i = 0; $i < $colspan; $i++) {
-                        $this->columnAlignments[] = $align;
-                    }
-                }
+                [$before, $after] = $this->fillSpans($element);
 
                 $value  = \str_replace("\n", ' ', $value);
                 $escape = Coerce::toString($this->config->getOption('table_pipe_escape') ?? '\|');
@@ -145,12 +151,11 @@ class TableConverter implements ConverterInterface, PreConverterInterface, Confi
                 }, $value);
                 \assert($value !== null);
 
-                return $skipped . '| ' . NoBreakSpaces::trim($value) . ' ' . \str_repeat('|  ', $colspan - 1);
+                return $before . '| ' . NoBreakSpaces::trim($value) . ' ' . $after;
             case 'thead':
             case 'tbody':
             case 'tfoot':
-                // A rowspan doesn't reach past the end of its row group
-                $this->resetSpans();
+                $this->rowSpans = [];
 
                 return $value;
             case 'colgroup':
@@ -161,22 +166,87 @@ class TableConverter implements ConverterInterface, PreConverterInterface, Confi
         }
     }
 
-    private function skipSpannedColumns(): string
+    /**
+     * Returns the empty cells to put before and after a cell, so that those after it are in the right columns
+     *
+     * @return array{string, string}
+     */
+    private function fillSpans(ElementInterface $element): array
     {
-        $cells = '';
-        while (($this->rowSpans[$this->columnIndex] ?? 0) > $this->rowIndex) {
-            $cells .= '|  ';
-            $this->columnIndex++;
+        $taken = 0;
+        while (isset($this->rowSpans[$this->columnIndex + $taken])) {
+            $taken++;
         }
 
-        return $cells;
+        $before = $this->fillColumns($taken);
+
+        $column    = $this->columnIndex++;
+        $alignment = '---';
+        if ($this->columnAlignments !== null) {
+            $alignment                = self::$alignments[$this->getAlignment($element)] ?? '---';
+            $this->columnAlignments[] = $alignment;
+        }
+
+        $this->fillersLeft += self::FILLERS_PER_CELL;
+
+        // Often larger than the table, to make a cell as wide as the rest of it. How wide that is isn't known in the first row.
+        $colspan = self::getSpan($element, 'colspan');
+        if ($this->columnCount > 0) {
+            $colspan = \min($colspan, $this->columnCount - $column);
+        } elseif ($colspan >= self::FULL_WIDTH) {
+            $colspan = 1;
+        }
+
+        $after = $this->fillColumns($colspan - 1, $alignment);
+
+        $rowspan = self::getSpan($element, 'rowspan');
+        for (; $rowspan > 1 && $column < $this->columnIndex; $column++) {
+            $this->rowSpans[$column] = \max($rowspan, $this->rowSpans[$column] ?? 0);
+        }
+
+        return [$before, $after];
+    }
+
+    private function fillColumns(int $count, string $alignment = '---'): string
+    {
+        if ($count <= 0) {
+            return '';
+        }
+
+        if ($count > $this->fillersLeft) {
+            // Stopping for good keeps the rest of the rows consistent, and leaves no spans to go through for each of them
+            $this->fillersLeft = \PHP_INT_MIN;
+            $this->rowSpans    = [];
+
+            return '';
+        }
+
+        $this->fillersLeft -= $count;
+        $this->columnIndex += $count;
+        for ($i = 0; $this->columnAlignments !== null && $i < $count; $i++) {
+            $this->columnAlignments[] = $alignment;
+        }
+
+        return \str_repeat('|  ', $count);
+    }
+
+    private static function getSpan(ElementInterface $element, string $attribute): int
+    {
+        // Unlike a cast, this doesn't take 1e3 for 1000
+        $span = \preg_match('/^\s*\+?(\d+)/', $element->getAttribute($attribute), $matches) === 1 ? (int) $matches[1] : 1;
+        if ($span > 0) {
+            return $span;
+        }
+
+        // Only a rowspan can be 0, for all of the rows left in its group
+        return $attribute === 'rowspan' ? \PHP_INT_MAX : 1;
     }
 
     private function resetSpans(): void
     {
-        $this->rowIndex    = 0;
-        $this->columnIndex = 0;
         $this->rowSpans    = [];
+        $this->columnIndex = 0;
+        $this->columnCount = 0;
     }
 
     private function getAlignment(ElementInterface $element): string
@@ -194,15 +264,17 @@ class TableConverter implements ConverterInterface, PreConverterInterface, Confi
      *
      * @internal
      *
-     * @param array{array<int, string>|null, string|null} $state
+     * Without a state, this starts a new document. One without its last element keeps the number of cells which can still be added.
      *
-     * @return array{array<int, string>|null, string|null} The previous state
+     * @param array{0: array<int, string>|null, 1: string|null, 2?: array<int, int>, 3?: int, 4?: int, 5?: int} $state
+     *
+     * @return array{array<int, string>|null, string|null, array<int, int>, int, int, int} The previous state
      */
-    public function swapState(array $state = [[], null]): array
+    public function swapState(array $state = [[], null, [], 0, 0, self::MIN_FILLERS]): array
     {
-        $previous = [$this->columnAlignments, $this->caption];
+        $previous = [$this->columnAlignments, $this->caption, $this->rowSpans, $this->columnIndex, $this->columnCount, $this->fillersLeft];
 
-        [$this->columnAlignments, $this->caption] = $state;
+        [$this->columnAlignments, $this->caption, $this->rowSpans, $this->columnIndex, $this->columnCount, $this->fillersLeft] = $state + [2 => [], 3 => 0, 4 => 0, 5 => $this->fillersLeft];
 
         return $previous;
     }
