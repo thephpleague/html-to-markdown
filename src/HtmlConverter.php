@@ -1026,8 +1026,10 @@ class HtmlConverter implements HtmlConverterInterface
             $this->isAfterRawHtml = $wasAfterRawHtml;
         }
 
-        // After a paragraph, only a number of 1 with something after it can start a list
-        if ($leadingBlankLine === '' && $tag === 'ol' && ! $isInsideInlineMarkdown && ! $converter instanceof DefaultConverter && \preg_match('~^\s*+1\. {1,2}\S~', $markdown) !== 1) {
+        // After a paragraph, only a bullet or a number of 1 with something after it can start a list. On its own, a `-` would
+        // make a heading out of the paragraph instead.
+        $needsBlankLine = ($tag === 'ol' && \preg_match('~^\s*+1\. {1,2}\S~', $markdown) !== 1) || ($tag === 'ul' && \preg_match('~^\s*+[-*+] *+(?:\n|\z)~', $markdown) === 1);
+        if ($leadingBlankLine === '' && $needsBlankLine && ! $isInsideInlineMarkdown && ! $converter instanceof DefaultConverter) {
             $leadingBlankLine = $this->getMissingBlankLine($element);
             if ($leadingBlankLine !== '' && \strpos($markdown, "\n") === 0) {
                 // The first item of a nested list already ends the line before it

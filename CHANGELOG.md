@@ -4,6 +4,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+### Fixed
+
+- Fixed the text of a list item becoming a heading when it's followed by a nested bullet list which starts with an empty item, such as in `<ul><li>Shopping<ul><li></li><li>Milk</li></ul></li></ul>`. There's now a blank line before such a list.
+
 ## [5.3.0] - 2026-12-30
 
 ### Added

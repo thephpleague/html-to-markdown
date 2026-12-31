@@ -1720,6 +1720,22 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<ul><li><p>Item A</p>Text<ul><li>Nested A</li></ul></li></ul>', "- Item A\n    \n    Text\n    - Nested A");
     }
 
+    public function testNestedBulletListStartingWithAnEmptyItemHasABlankLineBeforeIt(): void
+    {
+        // Right after the text, the first `-` would make a heading out of it
+        $this->assertHtmlGivesMarkdown('<ul><li>Shopping<ul><li></li><li>Milk</li></ul></li></ul>', "- Shopping\n    \n    - \n    - Milk");
+        $this->assertHtmlGivesMarkdown('<ul><li>Shopping<ul><li><br></li><li>Milk</li></ul></li></ul>', "- Shopping\n    \n    - \n    - Milk");
+        $this->assertHtmlGivesMarkdown("<ol>\n<li>Shopping\n<ul>\n<li></li>\n</ul>\n</li>\n<li>Cooking</li>\n</ol>", "1. Shopping \n    \n    -\n2. Cooking");
+        $this->assertHtmlGivesMarkdown('<ul><li>a<ul><li>b<ul><li></li><li>c</li></ul></li></ul></li></ul>', "- a\n    - b\n        \n        - \n        - c");
+
+        // Other bullets would become part of the text
+        $this->assertHtmlGivesMarkdown('<ul><li>Shopping<ul><li></li><li>Milk</li></ul></li></ul>', "* Shopping\n    \n    * \n    * Milk", ['list_item_style' => '*']);
+
+        // Nothing changes where there already is one, or where only a later item is empty
+        $this->assertHtmlGivesMarkdown('<ul><li><p>Shopping</p><ul><li></li><li>Milk</li></ul></li></ul>', "- Shopping\n    \n    - \n    - Milk");
+        $this->assertHtmlGivesMarkdown('<ul><li>Shopping<ul><li>Milk</li><li></li></ul></li></ul>', "- Shopping\n    - Milk\n    -");
+    }
+
     public function testListItemsAreNumberedByWhatWasOutputBeforeThem(): void
     {
         $this->assertHtmlGivesMarkdown('<ol><!-- c --><li>A</li><span></span><li>B</li>text<li>C</li></ol>', "1. A\n<span></span>\n\n3. B\ntext\n\n5. C");
