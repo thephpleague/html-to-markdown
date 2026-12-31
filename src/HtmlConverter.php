@@ -259,6 +259,10 @@ class HtmlConverter implements HtmlConverterInterface
             throw new \InvalidArgumentException('Invalid HTML was provided');
         }
 
+        if ($this->environment->getConverterByTag('a') instanceof LinkConverter) {
+            LinkLineBreaks::moveOutOfLinks($document, \explode(' ', Coerce::toString($this->getConfig()->getOption('remove_nodes') ?? '')));
+        }
+
         // A converter could convert other HTML with this same instance partway through an element
         $wasInsideInlineMarkdown = $this->isInsideInlineMarkdown;
         $hadOutputBlock          = $this->hasOutputBlock;

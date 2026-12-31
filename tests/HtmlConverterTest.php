@@ -4579,6 +4579,81 @@ EOT;
         yield 'link without a destination' => ['<a>a<br><br>b</a>', "<a>a  \n  \nb</a>"];
     }
 
+    /**
+     * @dataProvider provideLinksWithLineBreaksAtTheirEdges
+     *
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('provideLinksWithLineBreaksAtTheirEdges')]
+    public function testLineBreaksAtTheEdgesOfLinksGoOutsideOfThem(string $html, string $expected, array $options = []): void
+    {
+        $this->assertHtmlGivesMarkdown($html, $expected, $options);
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: string, 2?: array<string, mixed>}>
+     */
+    public static function provideLinksWithLineBreaksAtTheirEdges(): iterable
+    {
+        yield 'at the end' => ['<p><a href="u">a<br></a>b</p>', "[a](u)  \nb"];
+        yield 'at the start' => ['<p>a<a href="u"><br>b</a></p>', "a  \n[b](u)"];
+        yield 'at both ends' => ['<p>a <a href="u"> <br> b <br> </a> c</p>', "a   \n[ b ](u)  \n c"];
+        yield 'at the end with hard breaks' => ['<p><a href="u">a<br></a>b</p>', "[a](u)\nb", ['hard_break' => true]];
+        yield 'at the start with hard breaks' => ['<p>a<a href="u"><br>b</a></p>', "a\n[b](u)", ['hard_break' => true]];
+        yield 'more than one' => ['<p>a<a href="u"><br><br>b<br><br></a>c</p>', "a  \n[b](u)  \nc"];
+        yield 'more than one with hard breaks' => ['<p>a<a href="u"><br><br>b<br><br></a>c</p>', "a\n[b](u)\nc", ['hard_break' => true]];
+        yield 'next to others' => ['<p>a<br><a href="u"><br>b<br></a><br>c</p>', "a  \n[b](u)  \nc"];
+        yield 'next to another link' => ['<p><a href="u">a<br></a><a href="v"><br>b</a></p>', "[a](u)  \n[b](v)"];
+        yield 'nothing else in the link' => ['<p>a<a href="u"><br></a>b</p>', "a[](u)  \nb"];
+        yield 'after an image' => ['<p><a href="u"><img src="i" alt="a"><br></a>b</p>', "[![a](i)](u)  \nb"];
+        yield 'autolink' => ['<p><a href="https://e.com">https://e.com<br></a>b</p>', "<https://e.com>  \nb"];
+        yield 'title' => ['<p><a href="u" title="t">a<br></a>b</p>', "[a](u \"t\")  \nb"];
+
+        // Whatever comes after it starts a line
+        yield 'list marker' => ['<p><a href="u">a<br></a>- b</p>', "[a](u)  \n\\- b"];
+        yield 'list marker in an item' => ['<ul><li><a href="u">a<br></a>1. b</li></ul>', "- [a](u)  \n    1\\. b"];
+        yield 'heading underline' => ['<p><a href="u">a<br></a>===</p>', "[a](u)  \n\\==="];
+        yield 'heading underline in a list item' => ['<ul><li><a href="u">a<br></a>--</li></ul>', "- [a](u)  \n    \\--"];
+        yield 'heading underline outside of a paragraph' => ['<a href="u">a<br></a>===', "[a](u)  \n\\==="];
+
+        yield 'heading underline before a link' => ['<p>a<br>===<a href="u"><br>b</a></p>', "a  \n\\===  \n[b](u)"];
+        yield 'text which looks like a link definition' => ['<p>a<a href="u"><br>b</a> [c]: d</p>', "a  \n[b](u) \\[c\\]&#58; d"];
+        yield 'end of bold text' => ['<p><b><a href="u">a<br></a></b>b</p>', "**[a](u)**  \nb"];
+        yield 'start of bold text' => ['<p>a<b><i><a href="u"><br>b</a></i></b></p>', "a  \n***[b](u)***"];
+        yield 'edges of bold text in an ATX heading' => ['<h3>a<b><a href="u"><br>b<br></a></b>c</h3>', '### a<br>**[b](u)**<br>c'];
+        yield 'end of a kept tag' => ['<p><span><a href="u">a<br></a></span>b</p>', "<span>[a](u)</span>  \nb"];
+        yield 'comments in the link' => ['<p>a<a href="u"><!-- b --><br>c<br><!-- d --></a>e</p>', "a  \n[c](u)  \ne"];
+        yield 'before a kept comment' => ['<p><a href="u">a<br></a><!-- b --><b>c</b></p>', "[a](u)<!-- b -->  \n**c**", ['preserve_comments' => true]];
+        yield 'code' => ['<p><a href="u_v">a<br></a><code>b_c</code></p>', "[a](u_v)  \n`b_c`"];
+
+        // It would end the emphasis or heading, or have no effect
+        yield 'in bold text' => ['<p><b>a<a href="u"><br>b<br></a>c</b></p>', "**a  \n[b](u)  \nc**"];
+        yield 'after another in bold text' => ['<p><b>a<br><a href="u"><br>b</a></b></p>', "**a  \n[b](u)**"];
+        yield 'after another in a heading' => ['<h1>a<br><a href="u"><br>b</a></h1>', "a  \n[b](u)\n=========="];
+        yield 'ATX heading' => ['<h3>a<a href="u"><br>b<br></a>c</h3>', '### a<br>[b](u)<br>c'];
+        yield 'edges of a paragraph' => ['<p><a href="u"><br>a<br></a></p>', '[a](u)'];
+        yield 'edges of a list item' => ['<ul><li><a href="u"><br>a<br></a></li><li>b</li></ul>', "- [a](u)\n- b"];
+        yield 'before a nested list' => ["<ul><li><a href=\"u\">a<br></a>\n<ul><li>b</li></ul></li></ul>", "- [a](u)\n    - b"];
+        yield 'before a kept tag' => ['<ul><li><a href="u">a<br></a><div>b</div></li></ul>', '- [a](u)<div>b</div>'];
+
+        yield 'before a comment and a nested list' => ['<ul><li><a href="u">a<br></a><!-- b --><ul><li>c</li></ul></li></ul>', "- [a](u)\n    - c"];
+        yield 'start of a kept tag in a paragraph' => ['<p><span><a href="u"><br>a</a></span></p>', '<span>[a](u)</span>'];
+        yield 'after an empty tag in a kept tag' => ['<p><span><i><b> </b></i><code></code><a href="u"><br>a</a></span></p>', '<span> [a](u)</span>'];
+        yield 'before an empty tag and another' => ['<p><a href="u">a<br></a><b> </b><br>b</p>', "[a](u)   \nb"];
+        yield 'before an empty tag and a nested list' => ['<ul><li><a href="u">a<br></a><b> </b><ul><li>b</li></ul></li></ul>', "- [a](u)\n    - b"];
+        yield 'before a removed tag and another' => ['<p><a href="u">a<br></a><i>x</i><br>b</p>', "[a](u)  \nb", ['remove_nodes' => 'i']];
+        yield 'in a removed tag' => ['<p>a<i>b<a href="u">c<br></a></i>d</p>', 'ad', ['remove_nodes' => 'i']];
+        yield 'removed line break' => ['<p>a<a href="u"> <br>b</a></p>', 'a[ b](u)', ['remove_nodes' => 'br']];
+        yield 'removed link' => ['<p>a<a href="u"><br>b<br></a>c</p>', 'ac', ['remove_nodes' => 'a']];
+        yield 'preformatted code' => ['<pre>a<a href="u"><br><br>b</a></pre>', "```\na\n\nb\n```"];
+
+        // These aren't line breaks
+        yield 'blocks' => ['<a href="u"><p>a</p></a><a href="v"><p>b</p></a>', '[a](u)[b](v)'];
+        yield 'blocks with hard breaks' => ['<a href="u"><p>a</p></a><a href="v"><p>b</p></a>', '[a](u)[b](v)', ['hard_break' => true]];
+        yield 'empty heading with hard breaks' => ['<p>a<a href="u"><h3></h3></a>b</p>', 'a[](u)b', ['hard_break' => true]];
+        yield 'line feeds' => ["<p>a<a href=\"u\">\nb\n</a>c</p>", 'a[ b ](u)c'];
+    }
+
     public function testPreserveWhitespace(): void
     {
         $this->assertHtmlGivesMarkdown('<a href="google.com">google.com</a> <code>test</code>', '[google.com](google.com) `test`');
