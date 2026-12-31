@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace League\HTMLToMarkdown\Converter;
 
 use League\HTMLToMarkdown\Coerce;
+use League\HTMLToMarkdown\Element;
 use League\HTMLToMarkdown\Configuration;
 use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\ElementInterface;
@@ -19,6 +20,13 @@ class ListItemConverter implements ConverterInterface, ConfigurationAwareInterfa
 
     /** @var string|null */
     protected $listItemStyle;
+
+    /**
+     * The last number given to an item of each ordered list, and that item's sibling position
+     *
+     * @var array<int, array{parent: ElementInterface, number: int, position: int, step: int}>
+     */
+    private $orderedListStates = [];
 
     public function setConfig(Configuration $config): void
     {
@@ -68,11 +76,7 @@ class ListItemConverter implements ConverterInterface, ConfigurationAwareInterfa
             return $prefix . $this->getMarker($this->listItemStyle, $value, $isIndented) . $value . "\n";
         }
 
-        if ($listType === 'ol' && ($parent = $element->getParent()) && \is_numeric($start = $parent->getAttribute('start'))) {
-            $number = (int) $start + $element->getSiblingPosition() - 1;
-        } else {
-            $number = $element->getSiblingPosition();
-        }
+        $number = $listType === 'ol' ? $this->getOrderedListNumber($element) : $element->getSiblingPosition();
 
         // Anything else isn't a list marker, which would leave the item's contents as part of a paragraph
         if ($number < 0 || $number > 999999999) {
@@ -86,6 +90,59 @@ class ListItemConverter implements ConverterInterface, ConfigurationAwareInterfa
         }
 
         return $prefix . $this->getMarker($number . '.', $value, $isIndented) . $value . "\n";
+    }
+
+    /**
+     * The number a browser would give this item, honoring the list's `start` and `reversed`
+     * attributes and any `value` attributes, while keeping the numbering by sibling position
+     * which the other contents of the list already cause
+     */
+    private function getOrderedListNumber(ElementInterface $element): int
+    {
+        $parent   = $element->getParent();
+        $position = $element->getSiblingPosition();
+        if ($parent === null) {
+            return $position;
+        }
+
+        foreach ($this->orderedListStates as $index => $state) {
+            if ($state['parent'] === $parent || ($state['parent'] instanceof Element && $parent instanceof Element && $state['parent']->equals($parent))) {
+                $number = $state['number'] + ($position - $state['position']) * $state['step'];
+                if (\is_numeric($value = $element->getAttribute('value'))) {
+                    $number = (int) $value;
+                }
+                $this->orderedListStates[$index]['number']   = $number;
+                $this->orderedListStates[$index]['position'] = $position;
+
+                return $number;
+            }
+        }
+
+        $isReversed = $parent->getAttribute('reversed') !== ''
+            || ($parent instanceof Element && $parent->hasAttribute('reversed'));
+        $step = $isReversed ? -1 : 1;
+
+        if (\is_numeric($start = $parent->getAttribute('start'))) {
+            $number = (int) $start;
+        } elseif ($isReversed) {
+            $number = 0;
+            foreach ($parent->getChildren() as $child) {
+                if ($child->getTagName() === 'li') {
+                    $number++;
+                }
+            }
+        } else {
+            $number = 1;
+        }
+        $number += ($position - 1) * $step;
+
+        if (\is_numeric($value = $element->getAttribute('value'))) {
+            $number = (int) $value;
+        }
+
+        $this->orderedListStates[] = ['parent' => $parent, 'number' => $number, 'position' => $position, 'step' => $step];
+
+        return $number;
     }
 
     /**

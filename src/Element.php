@@ -288,6 +288,14 @@ class Element implements ElementInterface
     /**
      * @internal
      */
+    public function hasAttribute(string $name): bool
+    {
+        return $this->node instanceof \DOMElement && $this->node->hasAttribute($name);
+    }
+
+    /**
+     * @internal
+     */
     public function appendElement(self $element): void
     {
         $this->node->appendChild($element->node);
