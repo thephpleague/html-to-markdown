@@ -1749,6 +1749,45 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<ul><li><p>Item A</p>Text<ul><li>Nested A</li></ul></li></ul>', "- Item A\n    \n    Text\n    - Nested A");
     }
 
+    public function testNestedBulletListStartingWithAnEmptyItemHasABlankLineBeforeIt(): void
+    {
+        // Right after the text, the first `-` would make a heading out of it
+        $this->assertHtmlGivesMarkdown('<ul><li>Shopping<ul><li></li><li>Milk</li></ul></li></ul>', "- Shopping\n    \n    - \n    - Milk");
+        $this->assertHtmlGivesMarkdown('<ul><li>Shopping<ul><li><br></li><li>Milk</li></ul></li></ul>', "- Shopping\n    \n    - \n    - Milk");
+        $this->assertHtmlGivesMarkdown("<ol>\n<li>Shopping\n<ul>\n<li></li>\n</ul>\n</li>\n<li>Cooking</li>\n</ol>", "1. Shopping \n    \n    -\n2. Cooking");
+        $this->assertHtmlGivesMarkdown('<ul><li>a<ul><li>b<ul><li></li><li>c</li></ul></li></ul></li></ul>', "- a\n    - b\n        \n        - \n        - c");
+
+        // Other bullets would become part of the text
+        $this->assertHtmlGivesMarkdown('<ul><li>Shopping<ul><li></li><li>Milk</li></ul></li></ul>', "* Shopping\n    \n    * \n    * Milk", ['list_item_style' => '*']);
+
+        // Nothing changes where there already is one, or where only a later item is empty
+        $this->assertHtmlGivesMarkdown('<ul><li><p>Shopping</p><ul><li></li><li>Milk</li></ul></li></ul>', "- Shopping\n    \n    - \n    - Milk");
+        $this->assertHtmlGivesMarkdown('<ul><li>Shopping<ul><li>Milk</li><li></li></ul></li></ul>', "- Shopping\n    - Milk\n    -");
+    }
+
+    public function testNestedBulletListStartingWithAnEmptyItemDirectlyInsideOfAListKeepsItTight(): void
+    {
+        // The item before it has already ended
+        $this->assertHtmlGivesMarkdown('<ul><li>Shopping</li><ul><li></li><li>Milk</li></ul></ul>', "- Shopping\n- \n- Milk");
+        $this->assertHtmlGivesMarkdown('<ol><li>Shopping</li><ul><li></li><li>Milk</li></ul></ol>', "1. Shopping\n- \n- Milk");
+
+        // Only the outer one of these comes after the text
+        $this->assertHtmlGivesMarkdown('<ul><li>Shopping<ul><ul><li></li><li>Milk</li></ul></ul></li></ul>', "- Shopping\n    \n    - \n    - Milk");
+        $this->assertHtmlGivesMarkdown('<ul><li>Shopping<ol><ul><li></li><li>Milk</li></ul></ol></li></ul>', "- Shopping\n    \n    - \n    - Milk");
+    }
+
+    public function testNestedBulletListWithATabAfterItsFirstMarkerHasABlankLineBeforeIt(): void
+    {
+        $itemConverter = new class extends ListItemConverter {
+            public function convert(ElementInterface $element): string
+            {
+                return \str_replace("- \n", "-\t\n", parent::convert($element));
+            }
+        };
+
+        $this->assertHtmlGivesMarkdown('<ul><li>Shopping<ul><li></li><li>Milk</li></ul></li></ul>', "- Shopping\n    \n    -\t\n    - Milk", [], [$itemConverter]);
+    }
+
     public function testListItemsAreNumberedByWhatWasOutputBeforeThem(): void
     {
         $this->assertHtmlGivesMarkdown('<ol><!-- c --><li>A</li><span></span><li>B</li>text<li>C</li></ol>', "1. A\n<span></span>\n\n3. B\ntext\n\n5. C");
