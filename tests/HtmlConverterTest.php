@@ -4416,6 +4416,7 @@ EOT;
 
         // Nothing is added where they're already apart, or without any text
         $this->assertHtmlGivesMarkdown('<ul><li>Hello<br><div>World</div></li></ul>', "- Hello  \n    World", $options);
+        $this->assertHtmlGivesMarkdown('<div>Hello<br> <section>World</section></div>', "Hello  \n World", $options);
         $this->assertHtmlGivesMarkdown('<div>Hello<div><p>World</p></div></div>', "Hello\n\nWorld", $options);
         $this->assertHtmlGivesMarkdown('<div>Hello<div><ul><li>World</li></ul></div></div>', "Hello\n\n- World", $options);
         $this->assertHtmlGivesMarkdown('<ul><li><div>Hello</div></li></ul>', '- Hello', $options);

@@ -1596,7 +1596,7 @@ class HtmlConverter implements HtmlConverterInterface
             }
 
             if ($end !== '' && PrecedingMarkdown::hasContent($node)) {
-                return PrecedingMarkdown::endsInBlankLine($node) ? null : $element->insertTextBefore($separator);
+                return PrecedingMarkdown::endsInNewline($node, []) ? null : $element->insertTextBefore($separator);
             }
 
             $node = $node->getParent();
