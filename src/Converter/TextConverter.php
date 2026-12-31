@@ -328,17 +328,23 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
     private function startsLineOutsideOfParagraph(ElementInterface $element, string $markdown): bool
     {
         $isInLink = false;
+        $around   = [];
         $parent   = $element->getParent();
         while ($parent !== null && ! RawHtml::isBlockTag($parent->getTagName())) {
             $isInLink = $isInLink || ($parent->getTagName() === 'a' && $parent->getAttribute('href') !== '');
-            $parent   = $parent->getParent();
+            if (! $this->isStrippedInlineTag($parent->getTagName())) {
+                $around[$parent->getTagName()] = true;
+            }
+
+            $parent = $parent->getParent();
         }
 
-        if ($parent !== null && $parent->getTagName() === 'body' && ($around = $element->getParent()) !== null) {
+        if ($parent !== null && $parent->getTagName() === 'body') {
             // Links take care of their own lines. With another tag or delimiter before the text, it isn't what starts the line.
             // Four spaces could make a code block out of it, where a backslash would show.
-            return ! $isInLink && PrecedingMarkdown::endsInNewline($element, [$around->getTagName() => true])
-                && ! PrecedingMarkdown::endsInSpaces($element, \strpos($markdown, ' ') === 0 ? 3 : 4);
+            return ! $isInLink
+                && (PrecedingMarkdown::endsInNewline($element, $around) || $this->startsDocument($element, $around))
+                && ! PrecedingMarkdown::endsInSpaces($element, \strpos($markdown, ' ') === 0 ? 3 : 4, $around);
         }
 
         if ($parent === null || ! \in_array($parent->getTagName(), ['blockquote', 'li'], true)) {
@@ -346,6 +352,40 @@ class TextConverter implements ConverterInterface, ConfigurationAwareInterface
         }
 
         return PrecedingMarkdown::endsInNewline($element, [$parent->getTagName() => true]);
+    }
+
+    /**
+     * Whether nothing but whitespace has been output before the text. Older versions of libxml mostly put it in a <p> there.
+     *
+     * @param array<string, mixed> $around Tags as keys, for which something is output before their contents
+     */
+    private function startsDocument(ElementInterface $element, array $around): bool
+    {
+        $siblings = 0;
+        for ($node = $element; $node !== null; $node = $node->getParent()) {
+            if (isset($around[$node->getTagName()]) || PrecedingMarkdown::hasContent($node, $siblings)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Whether nothing is output for an inline tag itself, only for what's in it
+     */
+    private function isStrippedInlineTag(string $tag): bool
+    {
+        if ($this->config === null) {
+            return false;
+        }
+
+        if ($tag === 'a') {
+            return (bool) $this->config->getOption('strip_placeholder_links', false);
+        }
+
+        return (bool) $this->config->getOption('strip_tags', false)
+            && ! \in_array($tag, StrikethroughConverter::addTags(['b', 'em', 'i', 'strong'], $this->config), true);
     }
 
     private function isOwnLineAfterBreak(ElementInterface $element): bool

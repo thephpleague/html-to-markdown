@@ -142,15 +142,25 @@ final class PrecedingMarkdown
     }
 
     /**
-     * Whether the Markdown output for the earlier siblings of the given element ends in at least that many spaces
+     * Whether at least that many spaces have been output right before the element, inside or outside of what it is in, up to
+     * anything with one of the given tags. Past a long run of empty siblings, it's just taken to be the case.
+     *
+     * @param array<string, mixed> $boundaries Tags as keys
      */
-    public static function endsInSpaces(ElementInterface $element, int $count): bool
+    public static function endsInSpaces(ElementInterface $element, int $count, array $boundaries): bool
     {
-        foreach (self::getSiblingValues($element) as $value) {
-            $text   = \rtrim($value, ' ');
-            $count -= \strlen($value) - \strlen($text);
-            if ($text !== '' || $count <= 0) {
-                break;
+        $siblings = 0;
+        for ($node = $element; $node !== null && ! isset($boundaries[$node->getTagName()]); $node = $node->getParent()) {
+            foreach (self::getSiblingValues($node) as $value) {
+                $text   = \rtrim($value, ' ');
+                $count -= \strlen($value) - \strlen($text);
+                if ($text !== '' || $count <= 0) {
+                    return $count <= 0;
+                }
+
+                if (++$siblings > self::MAX_SIBLINGS) {
+                    return true;
+                }
             }
         }
 

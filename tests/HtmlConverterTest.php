@@ -3920,6 +3920,37 @@ EOT;
         $this->assertHtmlGivesMarkdown('<b>a</b><br><span>- b</span>', "**a**  \n<span>- b</span>");
     }
 
+    public function testTextAtTheStartOfTheDocumentIsNotTakenForAList(): void
+    {
+        $this->assertHtmlGivesMarkdown('- a<br>- b', "\\- a  \n\\- b");
+        $this->assertHtmlGivesMarkdown('<html><body>- a<br>- b</body></html>', "\\- a  \n\\- b");
+        $this->assertHtmlGivesMarkdown("<body>\n1. a<br>\n2. b</body>", "1\\. a  \n2\\. b");
+        $this->assertHtmlGivesMarkdown('<b></b><!-- x -->- a<br>- b', "\\- a  \n\\- b");
+        $this->assertHtmlGivesMarkdown('<p>x</p>- a', '\\- a', ['remove_nodes' => 'p']);
+
+        // It would show in a code block
+        $this->assertHtmlGivesMarkdown('<body> <!-- x --> <!-- y --> <!-- z --> - a</body>', '    - a');
+
+        // Something else comes first on these lines
+        $this->assertHtmlGivesMarkdown('<body><i>- a</i></body>', '*- a*');
+        $this->assertHtmlGivesMarkdown('<body><span>- a</span></body>', '<span>- a</span>');
+        $this->assertHtmlGivesMarkdown('<body><img src="i">- a</body>', '![](i)- a');
+    }
+
+    public function testTextInAStrippedTagOutsideOfAnyBlockIsNotTakenForAList(): void
+    {
+        $this->assertHtmlGivesMarkdown('<b>a</b><br><span>- b<br>- c</span>', "**a**  \n\\- b  \n\\- c", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<b>a</b><br><u><span>1. b</span></u>', "**a**  \n1\\. b", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<p>a</p><a name="x">- b<br>- c</a>', "a\n\n\\- b  \n\\- c", ['strip_placeholder_links' => true]);
+
+        // Something else comes first on these lines
+        $this->assertHtmlGivesMarkdown('<b>a</b><br>x<span>- b</span>', "**a**  \nx- b", ['strip_tags' => true]);
+        $this->assertHtmlGivesMarkdown('<b>a</b><br><i><span>- b</span></i>', "**a**  \n*- b*", ['strip_tags' => true]);
+
+        // It would show in a code block
+        $this->assertHtmlGivesMarkdown('<p>a</p> <!-- x --> <!-- y --> <!-- z --> <a name="x"> - b</a>', "a\n\n     - b", ['strip_placeholder_links' => true]);
+    }
+
     public function testEscapedHtmlStaysEscapedWithoutConvertersForIt(): void
     {
         $html = '<h3>a</h3><p>&lt;b&gt; [x](y)</p><p><code>&lt;c|d&gt;</code></p><pre>&lt;e&gt;' . "\n" . '<code>&lt;f&gt;</code></pre>';
