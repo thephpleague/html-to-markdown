@@ -85,7 +85,7 @@ class DefaultConverter implements ConverterInterface, ConfigurationAwareInterfac
                 if ($this->config->getOption(RawHtml::IS_INSIDE_INLINE_MARKDOWN)) {
                     $newlines = \substr_count($markdown, "\n", \strlen($trimmed));
                     if ($newlines === 0) {
-                        return $trimmed . ($trimmed !== $markdown || $this->isFollowedInline($element) ? ' ' : '');
+                        return $trimmed . ($trimmed !== $markdown || RawHtml::isFollowedInline($element, $this->config) ? ' ' : '');
                     }
 
                     // What comes next might need a line of its own, such as after code kept as HTML
@@ -164,26 +164,6 @@ class DefaultConverter implements ConverterInterface, ConfigurationAwareInterfac
         \assert($text !== null);
 
         return $text;
-    }
-
-    /**
-     * Whether anything comes after a block on its line without a space of its own, which can also be after other
-     * stripped tags or emphasis around it
-     */
-    private function isFollowedInline(ElementInterface $element): bool
-    {
-        $node = $element;
-        while (($next = $node->getNextSibling()) === null) {
-            $node = $node->getParent();
-
-            // Another block takes care of what follows it, and a link would keep the space inside of it
-            if ($node === null || RawHtml::isBlockTag($node->getTagName()) || $node->getTagName() === 'a') {
-                return false;
-            }
-        }
-
-        // TextConverter can leave out text which is only spaces
-        return ! $next->isText() || \preg_match('/^\s++\S/u', $next->getValue()) !== 1;
     }
 
     /**
