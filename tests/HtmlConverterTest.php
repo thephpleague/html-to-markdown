@@ -1679,12 +1679,65 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<ol><li>  <h3> Item A</h3><p>Description</p></li><li>   Item B</li></ol>', "1. ###  Item A\n    \n    Description\n2. Item B");
         $this->assertHtmlGivesMarkdown('<ol start="120"><li>Item A</li><li>Item B</li></ol>', "120. Item A\n121. Item B");
         $this->assertHtmlGivesMarkdown('<ol start="0"><li>Item A</li><li>Item B</li></ol>', "0. Item A\n1. Item B");
-        $this->assertHtmlGivesMarkdown('<ol reversed><li>Item A</li><li>Item B</li><li>Item C</li></ol>', "3. Item A\n2. Item B\n1. Item C");
-        $this->assertHtmlGivesMarkdown('<ol start="10" reversed><li>Item A</li><li>Item B</li></ol>', "10. Item A\n9. Item B");
-        $this->assertHtmlGivesMarkdown('<ol><li value="5">Item A</li><li>Item B</li></ol>', "5. Item A\n6. Item B");
-        $this->assertHtmlGivesMarkdown('<ol><li>Item A</li><li value="5">Item B</li><li>Item C</li></ol>', "1. Item A\n5. Item B\n6. Item C");
-        $this->assertHtmlGivesMarkdown('<ol reversed><li>Item A</li><li value="5">Item B</li><li>Item C</li></ol>', "3. Item A\n5. Item B\n4. Item C");
         $this->assertHtmlGivesMarkdown('<ul><li>first item of first list</li><li>second item of first list</li></ul><ul><li>first item of second list</li></ul>', "- first item of first list\n- second item of first list\n\n* first item of second list", ['list_item_style_alternate' => '*']);
+    }
+
+    /**
+     * @dataProvider provideNumberedLists
+     */
+    #[DataProvider('provideNumberedLists')]
+    public function testNumberedLists(string $html, string $expected): void
+    {
+        $this->assertHtmlGivesMarkdown($html, $expected);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function provideNumberedLists(): iterable
+    {
+        yield 'reversed' => ['<ol reversed><li>a</li><li>b</li><li>c</li></ol>', "3. a\n2. b\n1. c"];
+        yield 'reversed with a start' => ['<ol start="7" reversed><li>a</li><li>b</li></ol>', "7. a\n6. b"];
+        yield 'value on the first item' => ['<ol start="3"><li value="5">a</li><li>b</li></ol>', "5. a\n6. b"];
+        yield 'value on a later item' => ['<ol><li>a</li><li value="5">b</li><li>c</li></ol>', "1. a\n5. b\n6. c"];
+        yield 'values in a reversed list' => ['<ol reversed start="4"><li value="9">a</li><li>b</li><li value="2">c</li><li>d</li></ol>', "9. a\n8. b\n2. c\n1. d"];
+        yield 'values read as browsers do' => ['<ol><li value="5px">a</li><li value="1e3">b</li><li value=" +7.9">c</li><li value="x">d</li><li value="">e</li></ol>', "5. a\n1. b\n7. c\n8. d\n9. e"];
+        yield 'value too large for browsers' => ['<ol><li>a</li><li value="99999999999999999999">b</li><li>c</li></ol>', "1. a\n2. b\n3. c"];
+        yield 'value without a marker' => ['<ol start="3"><li>a</li><li value="1000000000">b</li></ol>', "3. a\n4. b"];
+        yield 'negative value' => ['<ol start="3"><li>a</li><li value="-5">b</li></ol>', "3. a\n4. b"];
+        yield 'reversed down to 0' => ['<ol start="1" reversed><li>a</li><li>b</li></ol>', "1. a\n0. b"];
+        yield 'reversed below 0' => ['<ol start="1" reversed><li>a</li><li>b</li><li>c</li></ol>', "1. a\n2. b\n3. c"];
+        yield 'nested lists' => ['<ol reversed><li>a<ol><li>x</li><li value="4">y</li></ol></li><li>b<ol reversed><li>z</li><li>z</li></ol></li></ol>', "2. a\n    1. x\n    4. y\n1. b\n    \n    2. z\n    1. z"];
+        yield 'empty items' => ['<ol reversed><li></li><li>b</li><li></li></ol>', "3. \n2. b\n1. "];
+        yield 'other content' => ['<ol reversed>t<li>a</li><!-- c --><p>p</p> <li>b</li></ol>', "t\n\n2. a\n\np\n\n1. b"];
+        yield 'markers of different widths' => ['<ol start="100" reversed><li>a<pre>x</pre></li><li>b<p>c</p></li><li value="9"><pre>x</pre></li></ol>', "100. a\n     \n     ```\n     x\n     ```\n99. b\n    \n    c\n9.  ```\n    x\n    ```"];
+        yield 'unordered list' => ['<ul reversed><li value="5">a</li></ul>', '- a'];
+    }
+
+    public function testNumberedListsWithCustomItems(): void
+    {
+        $converter = new class extends ListItemConverter {
+            public function convert(ElementInterface $element): string
+            {
+                if ($element->getValue() === 'error') {
+                    throw new \LogicException();
+                }
+
+                return $element->getValue() === 'html' ? $element->getChildrenAsString() . "\n" : parent::convert($element);
+            }
+        };
+
+        $htmlConverter = new HtmlConverter();
+        $htmlConverter->getEnvironment()->addConverter($converter);
+        $html = '<ol reversed><li>html</li><li>b</li><li>c</li></ol>';
+        $this->assertSame("<li>html</li>\n2. b\n1. c", $htmlConverter->convert($html));
+
+        try {
+            $htmlConverter->convert('<ol reversed><li value="8">a</li><li>error</li></ol>');
+            $this->fail();
+        } catch (\LogicException $e) {
+            $this->assertSame("1. a\n2. b", $htmlConverter->convert('<ol><li>a</li><li>b</li></ol>'));
+        }
     }
 
     public function testNestedLists(): void

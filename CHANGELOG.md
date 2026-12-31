@@ -4,6 +4,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+### Fixed
+
+- Fixed the `reversed` attribute of ordered lists and the `value` attribute of their items being ignored, so the numbers in the Markdown match the ones a browser shows, unless any of them is below 0 or above 999999999. Many Markdown parsers only use the first number of a list, and count up from there (#329)
+
 ## [5.3.0] - 2026-12-30
 
 ### Added
