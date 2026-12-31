@@ -13,6 +13,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 - Fixed text running together after a link removed by `strip_placeholder_links` which has a block at its end, such as `<a name="top"><p>Hello</p></a>World` becoming `HelloWorld` (#332)
 - Fixed `bin/html-to-markdown` not waiting for input from STDIN, which made it show its help or leave out the rest of the HTML when that arrived late (#332)
 - Fixed cells with `rowspan` or `colspan` in tables converted with `TableConverter` shifting the cells after them into the wrong columns. The columns they take up are now filled in with empty cells, up to a limit for documents which would otherwise become huge (#242, #296)
+- Fixed bold and italic text with a line break before a block element, such as `<b>a<br><div>b</div></b>`, showing its `**` or `*` as text. The line break is now kept as `<br>` there.
 
 ## [5.3.0] - 2026-12-30
 

@@ -439,6 +439,63 @@ class HtmlConverterTest extends TestCase
     }
 
     /**
+     * @dataProvider provideBreaksBeforeKeptBlocks
+     *
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('provideBreaksBeforeKeptBlocks')]
+    public function testBreaksBeforeKeptBlocksInEmphasis(string $html, string $expected, array $options = [], bool $hasTableConverter = false): void
+    {
+        $converters = $hasTableConverter ? [new TableConverter()] : [];
+        $this->assertHtmlGivesMarkdown($html, $expected, $options, $converters);
+        $this->assertHtmlGivesMarkdown($html, \str_replace("  \n", "\n", $expected), $options + ['hard_break' => true], $converters);
+    }
+
+    /**
+     * @return iterable<string, array{0: string, 1: string, 2?: array<string, mixed>, 3?: bool}>
+     */
+    public static function provideBreaksBeforeKeptBlocks(): iterable
+    {
+        yield 'bold' => ['<b>a<br><div>b</div></b>', '**a<br><div>b</div>**'];
+        yield 'italic' => ['<p><em>a<br> <center>b</center></em> c</p>', '*a<br><center>b</center>* c'];
+        yield 'nested emphasis' => ['<b><i>a<br><div>b</div></i></b>', '***a<br><div>b</div>***'];
+        yield 'nested blocks' => ['<b>a<br><div>b<br><div>c</div></div></b>', '**a<br><div>b<br><div>c</div></div>**'];
+        yield 'list item' => ['<ul><li><b>a<br><div>b</div></b></li></ul>', '- **a<br><div>b</div>**'];
+        yield 'preformatted code' => ['<b>a<br><pre>b</pre></b>', '**a<br><pre>b</pre>**', ['strip_tags' => true]];
+        yield 'inline tag' => ['<b>a<br><span>b</span></b>', "**a  \n<span>b</span>**"];
+        yield 'escaped tag' => ['<b>a<br>&lt;div&gt;</b>', "**a  \n&lt;div&gt;**"];
+        yield 'without delimiters' => ['<b>a<br><div>b</div></b>', "a  \n<div>b</div>", ['bold_style' => '']];
+
+        // The paragraph has already ended there, and the line before it means something on its own
+        yield 'after a heading' => ['<b><h2>a</h2><div>b</div></b>', "**a\n-\n\n<div>b</div>**"];
+        yield 'after a thematic break' => ['<b>a<br><br><hr><div>b</div></b>', "**a<br>  \n  \n---\n\n<div>b</div>**"];
+        yield 'after a list' => ['<b><ul><li>a</li></ul><div>b</div></b>', "**- a\n\n<div>b</div>**"];
+        yield 'after a table' => ['<b>x<br><table><tr><td>1</td></tr></table><div>y</div></b>', "**x  \n| 1 |\n|---|\n\n<div>y</div>**", [], true];
+        yield 'heading in a link' => ['<a name="s"><h2>Section</h2><div>text</div></a>', "<a name=\"s\">Section\n-------\n\n<div>text</div></a>"];
+    }
+
+    public function testFencedCodeOfOtherConvertersInEmphasisIsKept(): void
+    {
+        $converter = new class implements ConverterInterface {
+            public function convert(ElementInterface $element): string
+            {
+                return "\n~~~html\n<ul>\n<li>x</li>\n</ul>\n~~~\n";
+            }
+
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['pre'];
+            }
+        };
+
+        $expected = "**a\n~~~html\n<ul>\n<li>x</li>\n</ul>\n~~~\n<div>b</div>**";
+        $this->assertHtmlGivesMarkdown('<b>a<pre>x</pre><div>b</div></b>', $expected, ['hard_break' => true], [$converter]);
+    }
+
+    /**
      * @dataProvider provideEmphasisWithConsecutiveBreaks
      *
      * @param array<string, mixed> $options
@@ -4564,7 +4621,7 @@ EOT;
         yield 'comment before a line break' => ['<!-- a --><br><pre>&lt;b&gt;</pre>', "<!-- a -->\n\n  \n\n```\n<b>\n```", ['preserve_comments' => true]];
         yield 'paragraphs in an unknown tag' => ['<x-y><p>a</p><p><code>&lt;b&gt;</code></p></x-y>', "<x-y>a\n\n<code>&#60;b&#62;</code>\n\n</x-y>"];
         yield 'code after an unknown tag with a block in it' => ['<x-y><p>a</p></x-y><p>1. <code>&lt;b&gt;</code></p><p><code>&lt;c&gt;</code></p>', "<x-y>a\n\n</x-y>\n\n1\\. <code>&#60;b&#62;</code>\n\n`<c>`"];
-        yield 'code after a block when an earlier one stays open' => ['<p><b>x<br><div>a</div></b></p><div>b</div><code>&lt;c&gt;</code>', "**x  \n<div>a</div>**\n\n<div>b</div>\n\n<code>&#60;c&#62;</code>"];
+        yield 'code after a block when an earlier one stays open' => ['<p><b>x<br><div>a</div></b></p><div>b</div><code>&lt;c&gt;</code>', "**x<br><div>a</div>**\n\n<div>b</div>\n\n<code>&#60;c&#62;</code>"];
         yield 'code in a paragraph after a block' => ['<div>a</div><p>b <code>&lt;c&gt;</code></p><p><code>&lt;d&gt;</code></p>', "<div>a</div>\n\nb <code>&#60;c&#62;</code>\n\n`<d>`"];
         yield 'code blocks in a stripped tag in bold text' => ['<b><div><pre>a</pre><pre>b</pre></div></b><pre>c</pre>', "**<pre>a</pre><pre>b</pre>** \n\n```\nc\n```", ['strip_tags' => true]];
         yield 'code blocks in a list in bold text' => ['<b><ul><li><pre>a</pre><pre>b</pre></li></ul></b><pre>c</pre>', "**- <pre>a</pre><pre>b</pre>** \n\n```\nc\n```"];
@@ -4744,7 +4801,7 @@ EOT;
         $this->assertHtmlGivesMarkdown('<a href="u"><section><p>a</p></section>b</a>', "[a  \nb](u)", $options);
         $this->assertHtmlGivesMarkdown('<a href="http://a.b/"><section><p>http://a.b/</p></section></a>', '<http://a.b/>', $options);
         $this->assertHtmlGivesMarkdown('<b><header><h1>a</h1></header><section><p>b</p></section><ul><li>c</li></ul></b>', "**a\n=\n\nb\n\n- c**", $options);
-        $this->assertHtmlGivesMarkdown('<b><section>a<br><div><pre>b</pre></div></section>c</b><pre>d</pre>', "**a  \n<pre>b</pre>\n\nc**\n\n```\nd\n```", $options);
+        $this->assertHtmlGivesMarkdown('<b><section>a<br><div><pre>b</pre></div></section>c</b><pre>d</pre>', "**a<br><pre>b</pre>\n\nc**\n\n```\nd\n```", $options);
 
         // Neither is a single line break lost, which can end HTML or start a heading
         $this->assertHtmlGivesMarkdown("<p><section><pre>a\n```\nb</pre></section><em>c</em></p>", "<pre>a&#10;&#96;&#96;&#96;&#10;b</pre>\n*c*", $options);

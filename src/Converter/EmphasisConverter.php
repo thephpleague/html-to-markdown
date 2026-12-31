@@ -13,6 +13,7 @@ use League\HTMLToMarkdown\EmphasisNeighbors;
 use League\HTMLToMarkdown\LineStart;
 use League\HTMLToMarkdown\NoBreakSpaces;
 use League\HTMLToMarkdown\PreConverterInterface;
+use League\HTMLToMarkdown\RawHtml;
 
 class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterface, PreConverterInterface
 {
@@ -134,6 +135,10 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
             $suffix = "\n\n";
         }
 
+        if (\trim($style) !== '') {
+            $content = $this->keepBlocksOffLineStarts($content);
+        }
+
         return $prefix . $style . $content . $style . $suffix;
     }
 
@@ -158,6 +163,24 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
         }
 
         return \str_replace('<br>', $this->config->getOption('hard_break') ? "\n" : "  \n", $value);
+    }
+
+    /**
+     * At the start of a line, the tag of a block would end the paragraph before the closing delimiters, unless a blank line
+     * already has
+     */
+    private function keepBlocksOffLineStarts(string $content): string
+    {
+        // Other converters can output fenced code, where the lines have to stay as they are
+        if (\preg_match('/^[ >]*+(?:`{3}|~{3})/m', $content) === 1) {
+            return $content;
+        }
+
+        $break = $this->config->getOption('hard_break') ? '' : ' {2}';
+
+        return \preg_replace_callback('~(?<![ \n])' . $break . '\n *+(?=<([a-z][a-z0-9]*+))~i', static function (array $matches): string {
+            return RawHtml::isBlockTag($matches[1]) ? '<br>' : $matches[0];
+        }, $content) ?? $content;
     }
 
     private function isRemoved(ElementInterface $element): bool

@@ -52,6 +52,12 @@ $cases = [
             return str_repeat('<div>a</div> <!-- b --><x-y>c</x-y>', $n) . '<div>' . str_repeat('<div>d</div>e', $n) . '</div><code>f</code>';
         },
     ],
+    'Breaks before kept blocks in emphasis' => [
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<b>' . str_repeat('a<br><div>b</div>', $n) . '</b>';
+        },
+    ],
     'Blocks in the text of a link' => [
         'sizes' => [5000, 20000, 80000],
         'input' => static function (int $n): string {
