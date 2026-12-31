@@ -4458,6 +4458,9 @@ EOT;
         };
         $this->assertHtmlGivesMarkdown('<div>Hello <figure><mark></mark></figure>World</div>', 'Hello World', $options, [$converter]);
 
+        // Scripts and styles don't break up the text around them
+        $this->assertHtmlGivesMarkdown('<div>Hello<script>World</script>!</div>', 'HelloWorld!', $options);
+
         // The tags are kept otherwise
         $this->assertHtmlGivesMarkdown('<ul><li>Hello<div>World</div></li></ul>', '- Hello<div>World</div>');
     }
