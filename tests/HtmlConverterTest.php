@@ -1801,6 +1801,67 @@ class HtmlConverterTest extends TestCase
         $this->assertHtmlGivesMarkdown('<ol><li><ul><li>a</li><li>b</li></ul></li></ol>', "1. - a\n    - b");
     }
 
+    public function testBlocksAfterTextInAListAtTheStartOfAListItem(): void
+    {
+        $this->assertHtmlGivesMarkdown('<ul><li><ul><li>a<p>b</p>c</li><li>d<p>e</p></li></ul></li><li>f</li></ul>', "-   - a\n        \n        b\n        \n        c\n    - d\n        \n        e\n- f");
+        $this->assertHtmlGivesMarkdown('<ul><li><ol><li>a<h3>b</h3></li></ol></li></ul>', "- 1. a\n        \n        ### b");
+        $this->assertHtmlGivesMarkdown('<ol><li><ol><li>a<hr>b</li></ol></li></ol>', "1. 1. a\n        \n        ---\n        \n        b");
+        $this->assertHtmlGivesMarkdown('<ol><li><ul><li>a<blockquote>b</blockquote></li></ul></li></ol>', "1. - a\n        \n        > b");
+        $this->assertHtmlGivesMarkdown('<ul><li><ul><li>a<table><tr><th>b</th></tr></table></li></ul></li></ul>', "-   - a\n        \n        | b |\n        |---|", [], [new TableConverter()]);
+
+        $this->assertHtmlGivesMarkdown('<ul><li><ol><li>a<ol start="3"><li>b</li></ol></li></ol></li></ul>', "- 1. a\n        \n        3. b");
+        $this->assertHtmlGivesMarkdown('<ul><li><ol><li><p>a</p> b<ul><li></li><li>c</li></ul></li></ol></li></ul>', "-   1. a\n        \n         b\n        \n        - \n        - c");
+
+        // Code and the HTML around it still stay on the same line
+        $this->assertHtmlGivesMarkdown("<ul><li><ul><li>a<pre>b\n c</pre><b>d</b></li></ul></li></ul>", '- - a<pre>b&#10; c</pre>**d**');
+        $this->assertHtmlGivesMarkdown('<ol><li><ul><li>a<details><pre>b</pre></details><b>c</b></li></ul></li></ol>', '1. - a<details><pre>b</pre></details>**c**');
+
+        // Nothing else changes how code is output, even in a later item
+        $this->assertHtmlGivesMarkdown('<ol><li><ul><li><div><ul><li></li></ul></div></li></ul></li><li><pre>- &lt;b&gt;</pre></li></ol>', "1. - <div>\n        - \n        \n        </div>\n2. <pre>&#45; &#60;b&#62;</pre>");
+
+        // So does whatever is inside of inline Markdown
+        $this->assertHtmlGivesMarkdown('<ul><li><ul><li><a href="/x">a<p>b</p></a></li></ul></li></ul>', '- - [ab](/x)');
+        $converter = new class extends EmphasisConverter {
+            /**
+             * @return string[]
+             */
+            public function getSupportedTags(): array
+            {
+                return ['section'];
+            }
+
+            protected function getNormTag(?ElementInterface $element): string
+            {
+                return 'em';
+            }
+        };
+        $this->assertHtmlGivesMarkdown('<ul><li><ul><li><section>a<p>b</p></section></li></ul></li></ul>', '- - *ab*', [], [$converter]);
+    }
+
+    public function testSpaceAtTheStartOfABlockInAListAtTheStartOfAListItem(): void
+    {
+        // Along with the spaces which the marker falls short of the lines after it, it would make a code block of them
+        $this->assertHtmlGivesMarkdown('<ul><li><ol><li>a<p> b</p></li></ol></li></ul>', "- 1. a\n        \n        b");
+        $this->assertHtmlGivesMarkdown('<ul><li><ul><li>a<h1> <b> b</b></h1></li></ul></li></ul>', "-   - a\n        \n        **b**\n        =======");
+        $this->assertHtmlGivesMarkdown('<ul><li><ul><li>a<h3></h3> <b> b</b></li></ul></li></ul>', "-   - a\n          **b**");
+        $this->assertHtmlGivesMarkdown('<ul><li><ul><li>a<h3></h3>b</li></ul></li></ul>', "-   - a\n        b");
+        $this->assertHtmlGivesMarkdown('<ol><li><ul><li><p>a</p> b</li></ul></li></ol>', "1.  - a\n        \n         b");
+        $this->assertHtmlGivesMarkdown('<ol><li><ul><li><code>a</code><p><code>b</code></p></li></ul></li></ol>', "1. - `a`\n        \n        `b`");
+
+        // Nothing changes where there's room for them
+        $this->assertHtmlGivesMarkdown('<ul><li><ol><li><p>a</p><p>b</p></li><li>c</li></ol></li></ul>', "- 1. a\n        \n        b\n    2. c");
+    }
+
+    public function testSeveralListsAtTheStartOfAListItem(): void
+    {
+        $this->assertHtmlGivesMarkdown('<ul><li><ol><li><ol><li>a<p>b</p></li></ol></li></ol></li></ul>', "-   1. 1. a\n            \n            b");
+        $this->assertHtmlGivesMarkdown('<ol><li><ol><li><ul><li><p>a</p><p> b</p></li></ul></li></ol></li></ol>', "1.  1.  - a\n            \n             b");
+        $this->assertHtmlGivesMarkdown('<ul><li><ol><li><ol><li>a</li><li>b</li></ol></li></ol></li></ul>', "-   1. 1. a\n        2. b");
+
+        // Nothing changes without any other lines
+        $this->assertHtmlGivesMarkdown('<ul><li><ol><li><ol><li>a</li></ol></li></ol></li></ul>', '- 1. 1. a');
+    }
+
     public function testNestedListAfterParagraphHasOneBlankLineBeforeIt(): void
     {
         $this->assertHtmlGivesMarkdown('<ul><li><p>Item A</p><ul><li>Nested A</li></ul></li></ul>', "- Item A\n    \n    - Nested A");

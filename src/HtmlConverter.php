@@ -760,6 +760,7 @@ class HtmlConverter implements HtmlConverterInterface
 
         // This has to be worked out first, since it depends on what came before the element
         $leadingBlankLine = $this->getLeadingBlankLine($element, $converter);
+        $canStartList     = ($tag === 'ol' || $tag === 'ul') && ! $this->cannotStartLine($element);
         $startsHtmlBlock  = $this->isKeptAsHtml($element, $converter) && $this->canStartHtmlBlock($element);
 
         if ($startsHtmlBlock) {
@@ -1039,7 +1040,15 @@ class HtmlConverter implements HtmlConverterInterface
             $this->isAfterRawHtml = $wasAfterRawHtml;
         }
 
-        if ($leadingBlankLine === '' && ! $isInsideInlineMarkdown && ! $converter instanceof DefaultConverter && $this->needsBlankLineToStartList($element, $markdown)) {
+        if ($isInsideInlineMarkdown && \trim($markdown) === '') {
+            $leadingBlankLine = '';
+            $canStartList     = false;
+        } elseif ($isInsideInlineMarkdown && $leadingBlankLine !== '') {
+            // In a list which comes first in an item, the lines after that are already indented further than its contents
+            $markdown = \ltrim($markdown, " \n");
+        }
+
+        if ($leadingBlankLine === '' && $canStartList && ! $converter instanceof DefaultConverter && $this->needsBlankLineToStartList($element, $markdown)) {
             $leadingBlankLine = $this->getMissingBlankLine($element);
             if ($leadingBlankLine !== '' && \strpos($markdown, "\n") === 0) {
                 // The first item of a nested list already ends the line before it
@@ -1400,6 +1409,21 @@ class HtmlConverter implements HtmlConverterInterface
         return $this->isInsideInlineMarkdown;
     }
 
+    /**
+     * Code could gain spaces in a fence in a list which comes first in an item, and anything after raw HTML decides how the
+     * code after it is output, so only other blocks can start a line there
+     */
+    private function cannotStartLine(ElementInterface $element): bool
+    {
+        return $this->isInsideInlineMarkdown && (
+            $element->getTagName() === 'pre'
+            || $this->isAfterRawHtml
+            || $this->isAfterUnknownTag
+            || $this->isInsideDelimiters($element)
+            || RawHtml::isInsideInlineMarkdown($element, $this->getConfig()->getOption(RawHtml::FLATTENS_TABLE_CELLS) === true, false)
+        );
+    }
+
     private function isKeptAsHtml(ElementInterface $element, ConverterInterface $converter): bool
     {
         $tag = $element->getTagName();
@@ -1533,7 +1557,7 @@ class HtmlConverter implements HtmlConverterInterface
             return '';
         }
 
-        if ($converter instanceof DefaultConverter || $this->isInsideInlineMarkdown() || $this->followsBlankLine($element)) {
+        if ($converter instanceof DefaultConverter || $this->cannotStartLine($element) || $this->followsBlankLine($element)) {
             return '';
         }
 

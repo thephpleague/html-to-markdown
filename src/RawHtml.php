@@ -127,10 +127,15 @@ final class RawHtml
      * where nothing which has to start a line of its own would be recognized
      *
      * @param bool $flattensTableCells Whether table cells are converted to Markdown, which puts each row on one line
+     * @param bool $includesLists      Whether that includes lists which come first in an item
      */
-    public static function isInsideInlineMarkdown(ElementInterface $element, bool $flattensTableCells): bool
+    public static function isInsideInlineMarkdown(ElementInterface $element, bool $flattensTableCells, bool $includesLists = true): bool
     {
         for ($node = $element->getParent(); $node !== null; $node = $node->getParent()) {
+            if (! $includesLists && \in_array($node->getTagName(), ['ol', 'ul'], true)) {
+                continue;
+            }
+
             if (self::putsContentsInline($node, $flattensTableCells)) {
                 return true;
             }
