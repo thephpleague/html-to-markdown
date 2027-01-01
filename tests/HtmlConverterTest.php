@@ -2122,6 +2122,100 @@ EOT;
         $this->assertHtmlGivesMarkdown(\sprintf($html, '<caption>Outer</caption>'), "Outer\n\nInner\n\n| a | \\| x \\| \\|---\\| |\n|---|---|", [], [$converter]);
     }
 
+    /**
+     * @dataProvider provideLineBreaksInTableCells
+     *
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('provideLineBreaksInTableCells')]
+    public function testPreservedLineBreaksInTableCells(string $cell, string $expected, array $options = []): void
+    {
+        foreach ([[], ['hard_break' => true], ['strip_tags' => true]] as $others) {
+            $others['table_preserve_line_breaks'] = true;
+            $this->assertHtmlGivesMarkdown('<table><tr><th>' . $cell . '</th></tr><tr><td>' . $cell . '</td></tr></table>', '| ' . $expected . " |\n|---|\n| " . $expected . ' |', $options + $others, [new TableConverter()]);
+        }
+    }
+
+    /**
+     * @return iterable<array<int, mixed>>
+     */
+    public static function provideLineBreaksInTableCells(): iterable
+    {
+        yield ['One<br>Two', 'One<br>Two'];
+        yield ['One<br><br>Two', 'One<br><br>Two'];
+        yield ["One<br>\n  Two", 'One<br> Two'];
+        yield ['<p>One<br>Two</p><p>Three</p>', 'One<br>Two  Three'];
+        yield ['<b>One<br>Two</b>', '**One<br>Two**'];
+        yield ['One<b><br></b>Two', 'One<br>Two'];
+        yield ['<b>One:<br></b>Two', '**One:**<br>Two'];
+        yield ['One<em><br> Two</em>', 'One<br> *Two*'];
+        yield ['<b><i>One<br><br></i></b>Two', '***One***<br><br>Two'];
+        yield ['<a href="u">One<br></a>Two', '[One](u)<br>Two'];
+        yield ['<a href="u">One<br>Two</a>', '[One<br>Two](u)'];
+        yield ['<b>One</b><br><i>Two</i>', '**One**<br>*Two*'];
+        yield ['One\\<br>Two', 'One\\\\<br>Two'];
+        yield ['One<br>|', 'One<br>\\|'];
+
+        yield ['<h2>One<br>Two</h2>', 'One<br>Two ----------'];
+        yield ['<blockquote>One<br>Two</blockquote>', '> One<br>Two'];
+        yield ['<h3>One<br><br><blockquote>Two</blockquote></h3>', '### One<br><br>> Two'];
+
+        // Nothing to separate at either end
+        yield ['<br>One<br> <br>&nbsp;', 'One'];
+        yield ['<p>One<br></p>', 'One'];
+        yield ['<br>', ''];
+        yield ['<h3><br></h3>One', 'One'];
+
+        // The tag would be shown as text in code
+        yield ['<code>a<br>b</code>', '`a b`'];
+        yield ['&lt;br&gt;One', '&lt;br&gt;One'];
+        yield ['One<br>Two', 'OneTwo', ['remove_nodes' => 'br']];
+    }
+
+    public function testLineBreaksInTableCellsByDefault(): void
+    {
+        $html = '<table><tr><td><br>One<br>Two<b><br><br>Three</b><br></td></tr></table>';
+        foreach ([[], ['table_preserve_line_breaks' => false], ['strip_tags' => true]] as $options) {
+            $this->assertHtmlGivesMarkdown($html, "| One   Two **Three** |\n|---|", $options, [new TableConverter()]);
+        }
+
+        $this->assertHtmlGivesMarkdown($html, "| One Two **Three** |\n|---|", ['hard_break' => true], [new TableConverter()]);
+    }
+
+    public function testPreservedLineBreaksAroundTableCells(): void
+    {
+        $options = ['table_preserve_line_breaks' => true];
+        $table   = [new TableConverter()];
+        $this->assertHtmlGivesMarkdown('<table><caption>a<br>b</caption><tr><td>x</td></tr></table>c<br>d', "a  \nb\n\n| x |\n|---|\n\nc  \nd", $options, $table);
+        $this->assertHtmlGivesMarkdown('<table><tr><td>a<br>b</td></tr></table>', "<table><tr><td>a  \nb</td></tr></table>", $options);
+        $this->assertHtmlGivesMarkdown('<table><tr><td><table><caption>a<br>b</caption><tr><td>c<br>d</td></tr></table></td></tr></table>', "| a<br>b  \\| c<br>d \\| |\n|---|", $options, $table);
+        $this->assertHtmlGivesMarkdown('<table><tr><td><del>a<br></del>b</td></tr></table>', "| ~~a~~<br>b |\n|---|", $options, [new TableConverter(), new StrikethroughConverter()]);
+    }
+
+    public function testPreservedLineBreaksBetweenListItemsInTableCells(): void
+    {
+        $options = ['table_preserve_line_breaks' => true];
+        $this->assertHtmlGivesMarkdown('<table><tr><td><ol><br><li>One<br>Two</li><br><li>Three</li></ol></td></tr></table>', "| 1. One<br>Two    2. Three |\n|---|", $options, [new TableConverter()]);
+        $this->assertHtmlGivesMarkdown('<table><tr><td><ol><li>One</li><p><br></p><li>Two</li><b><br><br></b><li>Three</li></ol></td></tr></table>', "| 1. One 2. Two       3. Three |\n|---|", $options, [new TableConverter()]);
+        $this->assertHtmlGivesMarkdown('<table><tr><td><menu><li>One</li><br><li>Two</li></menu></td></tr></table>', "| 1. One     2. Two |\n|---|", $options + ['strip_tags' => true], [new TableConverter()]);
+    }
+
+    public function testPreservedLineBreaksInTableCellsWithCustomConverters(): void
+    {
+        $options = ['table_preserve_line_breaks' => true];
+        $table   = new class extends TableConverter {
+        };
+        $this->assertHtmlGivesMarkdown('<table><tr><td>One<br>Two<br></td></tr></table>', "| One<br>Two |\n|---|", $options, [$table]);
+
+        $lineBreak = new class extends HardBreakConverter {
+            public function convert(ElementInterface $element): string
+            {
+                return $element->getAttribute('class') === 'space' ? ' ' : parent::convert($element);
+            }
+        };
+        $this->assertHtmlGivesMarkdown('<table><tr><td>a<br class="space">b<br>c</td></tr></table>', "| a b<br>c |\n|---|", $options, [new TableConverter(), $lineBreak]);
+    }
+
     public function testTableInACellWithoutAConverter(): void
     {
         $converter = new class extends TableConverter {

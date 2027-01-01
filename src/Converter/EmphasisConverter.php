@@ -110,8 +110,9 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
         }
 
         $style  = $this->getDelimiterFor($tag);
-        $prefix = $this->getOuterWhitespace($leading);
-        $suffix = $this->getOuterWhitespace($trailing);
+        $outer  = HardBreakConverter::isPreservedInCell($element, $this->config) ? $value : $spaced;
+        $prefix = $this->getOuterWhitespace((string) \substr($outer, 0, $start));
+        $suffix = $this->getOuterWhitespace((string) \substr($outer, $start + \strlen($content)));
 
         // Kept as HTML if the delimiters wouldn't be recognized next to what's around them, such as in `**Note:**text`
         if (! $this->config->getOption('strip_tags') && ! (new EmphasisNeighbors($this->config))->allowDelimiters($element, $leading, $content, $trailing, $style)) {
@@ -140,7 +141,7 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
     /**
      * With nothing but whitespace and breaks kept as HTML in it, there are no delimiters for those to be inside of,
      * so they're turned back into line breaks, unless they're still inside of other emphasis,
-     * or of a heading, which those would end
+     * or of a heading or table row, which those would end
      */
     private function withoutKeptBreaks(ElementInterface $element, string $value): string
     {
@@ -153,7 +154,7 @@ class EmphasisConverter implements ConverterInterface, ConfigurationAwareInterfa
             $tagNames = StrikethroughConverter::addTags(\array_merge($tagNames, self::TAGS), $this->config);
         }
 
-        if (! $element instanceof Element || $element->getLevelsInside($tagNames) > 0 || HeaderConverter::getHeadingAround($element) !== null) {
+        if (! $element instanceof Element || $element->getLevelsInside($tagNames) > 0 || HeaderConverter::getHeadingAround($element) !== null || HardBreakConverter::isPreservedInCell($element, $this->config)) {
             return $value;
         }
 

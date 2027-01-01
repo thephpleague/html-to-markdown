@@ -38,10 +38,16 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
     {
         $return = $this->config->getOption('hard_break') ? "\n" : "  \n";
 
+        $isPreserved = self::isPreservedInCell($element, $this->config);
+
         if ($element instanceof Element) {
             $insideHeading = $this->convertInsideHeading($element, $return);
-            if ($insideHeading !== null) {
+            if ($insideHeading !== null && ! ($isPreserved && \strpos($insideHeading, "\n") !== false)) {
                 return $insideHeading;
+            }
+
+            if ($isPreserved) {
+                return '<br>';
             }
 
             $insideEmphasis = $this->convertInsideEmphasis($element, $return);
@@ -59,6 +65,35 @@ class HardBreakConverter implements ConverterInterface, ConfigurationAwareInterf
     public function getSupportedTags(): array
     {
         return ['br'];
+    }
+
+    /**
+     * Whether a break in place of the element is kept as HTML because of the option for table cells. In a list, but not in
+     * any of its items, the tag would be counted as one of them.
+     *
+     * @internal
+     */
+    public static function isPreservedInCell(ElementInterface $element, Configuration $config): bool
+    {
+        if (! $config->getOption('table_preserve_line_breaks') || $config->getOption(RawHtml::FLATTENS_TABLE_CELLS) !== true) {
+            return false;
+        }
+
+        $isInItem = false;
+        for ($parent = $element->getParent(); $parent !== null; $parent = $parent->getParent()) {
+            $tag = $parent->getTagName();
+            if ($tag === 'td' || $tag === 'th') {
+                return true;
+            }
+
+            if (! $isInItem && \in_array($tag, ['menu', 'ol', 'ul'], true)) {
+                return false;
+            }
+
+            $isInItem = $isInItem || $tag === 'li';
+        }
+
+        return false;
     }
 
     /**

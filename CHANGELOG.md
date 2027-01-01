@@ -4,6 +4,10 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+### Added
+
+- Added a `table_preserve_line_breaks` option to keep `<br>` inside of table cells converted with `TableConverter`, such as `| One<br>Two |`, instead of turning it into spaces. It's off by default (#340)
+
 ### Fixed
 
 - Fixed text outside of any paragraph or other block becoming a list when it starts with something like `- ` or `1. ` at the start of the document, or after a line break or a block, such as in `<b>Shopping:</b><br>- Eggs` or `<h2>Steps</h2>1. Mix` (#334)
