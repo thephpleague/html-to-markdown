@@ -6,7 +6,7 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ### Added
 
-- Added a `table_preserve_line_breaks` option to keep `<br>` inside of table cells converted with `TableConverter`, such as `| One<br>Two |`, instead of turning it into spaces. It's off by default
+- Added a `table_preserve_line_breaks` option to keep `<br>` inside of table cells converted with `TableConverter`, such as `| One<br>Two |`, instead of turning it into spaces. It's off by default (#340)
 
 ### Fixed
 
