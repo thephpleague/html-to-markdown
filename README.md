@@ -225,6 +225,15 @@ $html = "<table><tr><th>A</th></tr><tr><td>a</td></tr></table>";
 $markdown = $converter->convert($html);
 ```
 
+Each row has to be on a single line, so `br` tags inside of a cell become spaces. Set `table_preserve_line_breaks` to `true` to keep them as HTML instead. Those at the start or end of a cell, at the end of a heading, in code, or between the items of a list are still left out or become spaces.
+
+```php
+$converter->getConfig()->setOption('table_preserve_line_breaks', true);
+$markdown = $converter->convert('<table><tr><th>One<br>Two</th></tr></table>'); // $markdown now contains "| One<br>Two |"
+```
+
+Only use this if whatever renders the Markdown allows raw HTML, as GitHub does for `br` tags. Renderers which escape HTML show the tag as text, and those which strip it run the words together, such as `OneTwo`.
+
 ### Strikethrough support
 
 Strikethrough isn't part of the original Markdown syntax either, so `del`, `s` and `strike` tags are only converted when you add the converter explicitly:

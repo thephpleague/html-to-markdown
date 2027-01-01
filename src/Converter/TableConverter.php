@@ -151,7 +151,7 @@ class TableConverter implements ConverterInterface, PreConverterInterface, Confi
                 }, $value);
                 \assert($value !== null);
 
-                return $before . '| ' . NoBreakSpaces::trim($value) . ' ' . $after;
+                return $before . '| ' . $this->trimCell($value) . ' ' . $after;
             case 'thead':
             case 'tbody':
             case 'tfoot':
@@ -164,6 +164,22 @@ class TableConverter implements ConverterInterface, PreConverterInterface, Confi
             default:
                 return '';
         }
+    }
+
+    /**
+     * Also removes line breaks kept as HTML, which have nothing to separate there
+     */
+    private function trimCell(string $value): string
+    {
+        if (! $this->config->getOption('table_preserve_line_breaks')) {
+            return NoBreakSpaces::trim($value);
+        }
+
+        // They're replaced by as many spaces rather than matched, as a long run of them would run out of the limit
+        $spaced  = \str_replace('<br>', '    ', $value);
+        $trimmed = NoBreakSpaces::trim($spaced);
+
+        return $trimmed === '' ? '' : \substr($value, (int) \strpos($spaced, $trimmed), \strlen($trimmed));
     }
 
     /**

@@ -207,6 +207,7 @@ class HtmlConverter implements HtmlConverterInterface
                 'use_autolinks' => true, // Set to true to use simple link syntax if possible. Will always use []() if set to false
                 'table_pipe_escape' => '\|', // Replacement string for pipe characters inside markdown table cells
                 'table_caption_side' => 'top', // Set to 'top' or 'bottom' to show <caption> content before or after table, null to suppress
+                'table_preserve_line_breaks' => false, // Set to true to keep <br> as HTML inside markdown table cells, instead of turning it into spaces
             ];
 
             $this->environment = Environment::createDefaultEnvironment($defaults);
@@ -1166,7 +1167,7 @@ class HtmlConverter implements HtmlConverterInterface
      */
     private function withoutLoneBreaks(Element $element, string $markdown): string
     {
-        if (\strpos($markdown, '<br>') === false || $element->getLevelsInside(StrikethroughConverter::addTags(self::EMPHASIS, $this->getConfig())) > 0 || HeaderConverter::getHeadingAround($element) !== null) {
+        if (\strpos($markdown, '<br>') === false || $element->getLevelsInside(StrikethroughConverter::addTags(self::EMPHASIS, $this->getConfig())) > 0 || HeaderConverter::getHeadingAround($element) !== null || HardBreakConverter::isPreservedInCell($element, $this->getConfig())) {
             return $markdown;
         }
 

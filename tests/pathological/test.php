@@ -79,6 +79,14 @@ $cases = [
             return str_repeat('<table>', 150) . str_repeat('<table><span></span></table>', $n);
         },
     ],
+    'Preserved line breaks in a table cell' => [
+        'options' => ['table_preserve_line_breaks' => true],
+        'extension' => 'table',
+        'sizes' => [5000, 20000, 80000],
+        'input' => static function (int $n): string {
+            return '<table><tr><td>' . str_repeat('<br>', $n) . str_repeat('a<br> <b><br></b><h1>b<br></h1>', $n) . str_repeat('<br>', $n) . '</td></tr></table>';
+        },
+    ],
     'Misplaced table cells' => [
         'extension' => 'table',
         'sizes' => [5000, 20000, 80000],
