@@ -58,6 +58,20 @@ $cases = [
             return '<a href="u">' . str_repeat('<h1>a</h1><p>b</p>- c<br><br>', $n) . '</a>';
         },
     ],
+    'Line breaks at the edges of links' => [
+        'sizes' => [1000, 4000, 16000],
+        'input' => static function (int $n): string {
+            return '<b>' . str_repeat('<a href="u"><br>a<br></a> <a href="u"><br></a><i><br></i>', $n) . '<a href="u">' . str_repeat('<br> ', $n) . 'a' . str_repeat(' <br>', $n) . '</a></b>';
+        },
+    ],
+    'Empty tags around links with line breaks' => [
+        'sizes' => [1000, 4000, 16000],
+        'input' => static function (int $n): string {
+            $empty = str_repeat('<b><i> </i></b><!-- a -->', $n);
+
+            return '<p>' . str_repeat('<span>', 50) . $empty . str_repeat('<a href="u"><br>a<br></a>', $n) . $empty . str_repeat('</span>', 50) . '</p>';
+        },
+    ],
     'Tables inside of nested tables' => [
         'extension' => 'table',
         'sizes' => [1000, 4000, 16000],
