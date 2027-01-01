@@ -179,7 +179,7 @@ class TableConverter implements ConverterInterface, PreConverterInterface, Confi
         $spaced  = \str_replace('<br>', '    ', $value);
         $trimmed = NoBreakSpaces::trim($spaced);
 
-        return $trimmed === '' ? '' : \substr($value, (int) \strpos($spaced, $trimmed), \strlen($trimmed));
+        return $trimmed === '' ? '' : (string) \substr($value, (int) \strpos($spaced, $trimmed), \strlen($trimmed));
     }
 
     /**
