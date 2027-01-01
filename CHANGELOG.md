@@ -4,6 +4,8 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 
 ## [Unreleased][unreleased]
 
+## [5.4.0] - 2027-01-01
+
 ### Added
 
 - Added a `table_preserve_line_breaks` option to keep `<br>` inside of table cells converted with `TableConverter`, such as `| One<br>Two |`, instead of turning it into spaces. It's off by default (#340)
@@ -635,7 +637,8 @@ not ideally set, so this releases fixes that. Moving forwards this should reduce
 ### Added
  - Initial release
 
-[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.3.1...master
+[unreleased]: https://github.com/thephpleague/html-to-markdown/compare/5.4.0...master
+[5.4.0]: https://github.com/thephpleague/html-to-markdown/compare/5.3.1...5.4.0
 [5.3.1]: https://github.com/thephpleague/html-to-markdown/compare/5.3.0...5.3.1
 [5.3.0]: https://github.com/thephpleague/html-to-markdown/compare/5.2.11...5.3.0
 [5.2.11]: https://github.com/thephpleague/html-to-markdown/compare/5.2.10...5.2.11
