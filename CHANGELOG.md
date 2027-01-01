@@ -13,8 +13,8 @@ Updates should follow the [Keep a CHANGELOG](http://keepachangelog.com/) princip
 - Fixed text outside of any paragraph or other block becoming a list when it starts with something like `- ` or `1. ` at the start of the document, or after a line break or a block, such as in `<b>Shopping:</b><br>- Eggs` or `<h2>Steps</h2>1. Mix` (#334)
 - Fixed the space after tags such as `<img>`, `<sub>` or `<mark>` getting lost before another tag with versions of libxml before 2.9.5 (#336)
 - Fixed line breaks at the start or end of a link getting lost, such as in `<a href="/x">One<br></a>Two`. They now go before or after the link, as a single one (#339)
-- Fixed blocks after text running into it in the items of a list which comes first in another item, such as `<ul><li><ul><li>One<p>Two</p></li></ul></li></ul>` becoming `- - OneTwo`
-- Fixed parts of a list which comes first in another item becoming code or part of the text before them, either because of a single space before them, such as in `<ol><li><ul><li><p>One</p> Two</li></ul></li></ol>`, or because there are several such lists
+- Fixed blocks after text running into it in the items of a list which comes first in another item, such as `<ul><li><ul><li>One<p>Two</p></li></ul></li></ul>` becoming `- - OneTwo` (#341)
+- Fixed parts of a list which comes first in another item becoming code or part of the text before them, either because of a single space before them, such as in `<ol><li><ul><li><p>One</p> Two</li></ul></li></ol>`, or because there are several such lists (#341)
 
 ## [5.3.1] - 2026-12-31
 
